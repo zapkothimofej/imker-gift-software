@@ -1,41 +1,82 @@
+import { Translation } from "./translation";
 import { formatDate, type Note } from "../lib/hive-state";
-import styles from "./note-history.module.css";
+import { Icon } from "./app-icon";
 
-type NoteHistoryProps = {
+import type { Translate } from "../hooks/use-language";
+
+type Props = {
+  t: Translate;
+  limit: number;
+  more: () => void;
   notes: Note[];
+  saved: string;
+  edit: (note: Note) => void;
+  create: () => void;
 };
 
-export function NoteHistory({ notes }: NoteHistoryProps) {
-  if (notes.length === 0) {
-    return <p className="empty">Для этого улья пока нет записей.</p>;
-  }
-
+export function NoteHistory({ t, notes, saved, edit, create, limit, more }: Props) {
+  if (!notes.length)
+    return (
+      <section className="empty">
+        <i>
+          <Icon name="book" size={32} />
+        </i>
+        <h2>{t("Записей пока нет", "Noch keine Einträge")}</h2>
+        <p>{t("Добавьте первый осмотр этого улья.", "Halte die erste Durchsicht dieses Volkes fest.")}</p>
+        <button className="primary honey" onClick={create}>
+          {t("Новая запись", "Neuer Eintrag")}
+        </button>
+      </section>
+    );
   return (
-    <div className={styles.notes}>
-      {notes.map((note, index) => (
-        <article className={styles.note} key={note.id}>
-          <header className={styles.header}>
-            <span>Запись {notes.length - index}</span>
-            <time>{formatDate(note.createdAt)}</time>
+    <section aria-label={t("Журнал", "Journal")}>
+      {notes.slice(0, limit).map((note) => (
+        <article key={note.id}>
+          <header>
+            <time dateTime={note.createdAt}>{formatDate(note.createdAt)}</time>
+            {saved === note.id && (
+              <small role="status">
+                <Icon name="check" size={15} />
+                {t("Сохранено", "Gespeichert")}
+              </small>
+            )}
+            <button
+              id={"edit-" + note.id}
+              aria-label={t("Изменить запись ", "Eintrag bearbeiten vom ") + formatDate(note.createdAt)}
+              onClick={() => edit(note)}
+            >
+              <i>
+                <Icon name="edit" size={19} />
+              </i>
+            </button>
           </header>
-          <div className={styles.body}>
-            <div className={styles.sections}>
-              {note.next ? (
-                <section className={`${styles.block} ${styles.next}`}>
-                  <h3>Следующий осмотр</h3>
-                  <p>{note.next}</p>
-                </section>
-              ) : null}
-              {note.done ? (
-                <section className={styles.block}>
-                  <h3>Сделано</h3>
-                  <p>{note.done}</p>
-                </section>
-              ) : null}
-            </div>
-          </div>
+          {note.done && (
+            <>
+              <h3>
+                <Icon name="check" size={16} />
+                {t("Сделано", "Erledigt")}
+              </h3>
+              <p>{note.done}</p>
+              <Translation key={note.done} text={note.done} t={t} />
+            </>
+          )}
+          {note.next && (
+            <>
+              <h3 className="next">
+                <Icon name="next" size={16} />
+                {t("Следующий осмотр", "Nächste Durchsicht")}
+              </h3>
+              <p>{note.next}</p>
+              <Translation key={note.next} text={note.next} t={t} />
+            </>
+          )}
         </article>
       ))}
-    </div>
+      {notes.length > limit && (
+        <button className="secondary" onClick={more}>
+          {t("Показать ещё", "Mehr anzeigen")}
+        </button>
+      )}
+    </section>
   );
 }

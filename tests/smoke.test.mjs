@@ -68,8 +68,8 @@ test("hive management prevents duplicates and supports deletion", async () => {
   assert.match(hook, /function removeHive/);
   assert.match(hook, /function renameHive/);
   assert.match(hook, /function reorderHive/);
-  assert.match(hook, /window\.confirm/);
-  assert.match(hook, /Порядок изменен/);
+  assert.match(selector, /Восстановить улей не\s+получится/);
+  assert.match(selector, /manager\.reorderHive/);
   assert.match(selector, /Удалить улей/);
   assert.match(selector, /Переименовать/);
   assert.match(selector, /onPointerDown/);

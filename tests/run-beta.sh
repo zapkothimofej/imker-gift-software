@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+db="imker_beta_test_$$"
+createdb "$db"
+trap 'dropdb "$db"' EXIT
+BETA_TEST_DATABASE_URL="postgres://localhost/$db" node --experimental-strip-types --test tests/beta.test.mjs

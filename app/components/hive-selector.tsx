@@ -1,212 +1,252 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { formatDate, type Hive, type Note } from "../lib/hive-state";
+import { useRef, useState } from "react";
+import { downloadBackup, formatDate } from "../lib/hive-state";
+import type { HiveManager } from "../hooks/use-hive-manager";
+import { Icon } from "./app-icon";
+import { Sheet } from "./sheet";
 import styles from "./hive-selector.module.css";
 
-type HiveSelectorProps = {
-  error: string;
-  hives: Hive[];
-  notes: Note[];
-  newHiveName: string;
-  selectedHive: Hive | undefined;
-  selectedHiveId: string;
-  onAddHive: () => void;
-  onNewHiveNameChange: (name: string) => void;
-  onReorderHive: (hiveId: string, targetHiveId: string) => void;
-  onRemoveHive: (hiveId: string) => void;
-  onRenameHive: (hiveId: string, name: string) => void;
-  onSelectHive: (hiveId: string) => void;
-};
-
-function formatNoteCount(count: number) {
+function formatNoteCount(count: number, language: string) {
+  if (language === "de")
+    return count === 0 ? "Keine Einträge" : count === 1 ? "1 Eintrag" : `${count} Einträge`;
   if (count === 0) return "нет записей";
   if (count % 10 === 1 && count % 100 !== 11) return `${count} запись`;
   if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) return `${count} записи`;
   return `${count} записей`;
 }
 
-export function HiveSelector({
-  error,
-  hives,
-  notes,
-  newHiveName,
-  selectedHive,
-  selectedHiveId,
-  onAddHive,
-  onNewHiveNameChange,
-  onReorderHive,
-  onRemoveHive,
-  onRenameHive,
-  onSelectHive
-}: HiveSelectorProps) {
-  const [renameName, setRenameName] = useState(selectedHive?.name ?? "");
-  const [draggingHiveId, setDraggingHiveId] = useState("");
-  const [dropHiveId, setDropHiveId] = useState("");
-  const dragStartRef = useRef<{ hiveId: string; x: number; y: number } | null>(null);
-  const didDragRef = useRef(false);
+type Panel = "add" | "manage" | "rename" | "delete";
 
-  useEffect(() => {
-    setRenameName(selectedHive?.name ?? "");
-  }, [selectedHive?.id, selectedHive?.name]);
+export function HiveSelector({ manager }: { manager: HiveManager }) {
+  const { t, language, speech, choose, storageError } = manager.locale;
+  const { data, hive, hiveNotes, error, setError } = manager;
+  const counts = new Map<string, number>();
+  for (const n of data.notes) counts.set(n.hiveId, (counts.get(n.hiveId) ?? 0) + 1);
+  const [panel, setPanel] = useState<Panel>();
+  const [name, setName] = useState("");
+  const [sorting, setSorting] = useState(false);
+  const [target, setTarget] = useState("");
+  const start = useRef("");
+  const titles = {
+    add: t("Новый улей", "Neues Volk"),
+    manage: t("Улей ", "Volk ") + hive.name,
+    rename: t("Переименовать улей", "Volk umbenennen"),
+    delete: t("Удалить улей " + hive.name + "?", "Volk " + hive.name + " löschen?")
+  };
 
-  function submitRename() {
-    if (!selectedHive) return;
-    onRenameHive(selectedHive.id, renameName);
-  }
-
-  function getHiveSummary(hiveId: string) {
-    const hiveNotes = notes.filter((note) => note.hiveId === hiveId);
-    const latestNote = hiveNotes.reduce<Note | undefined>(
-      (latest, note) =>
-        !latest || new Date(note.createdAt).getTime() > new Date(latest.createdAt).getTime() ? note : latest,
-      undefined
-    );
-
-    return {
-      count: hiveNotes.length,
-      latest: latestNote ? formatDate(latestNote.createdAt) : ""
-    };
-  }
-
-  const selectedHiveSummary = selectedHive ? getHiveSummary(selectedHive.id) : { count: 0, latest: "" };
-
-  function findHiveIdAtPoint(clientX: number, clientY: number) {
-    const target = document.elementFromPoint(clientX, clientY);
-    return target instanceof HTMLElement ? target.closest<HTMLElement>("[data-hive-id]")?.dataset.hiveId : undefined;
-  }
-
-  function handlePointerDown(event: PointerEvent<HTMLDivElement>, hiveId: string) {
-    dragStartRef.current = { hiveId, x: event.clientX, y: event.clientY };
-    didDragRef.current = false;
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-
-  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
-    const dragStart = dragStartRef.current;
-    if (!dragStart) return;
-
-    const distance = Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y);
-    if (distance < 8 && !didDragRef.current) return;
-
-    didDragRef.current = true;
-    setDraggingHiveId(dragStart.hiveId);
-
-    const targetHiveId = findHiveIdAtPoint(event.clientX, event.clientY);
-    setDropHiveId(targetHiveId && targetHiveId !== dragStart.hiveId ? targetHiveId : "");
-  }
-
-  function handlePointerUp(event: PointerEvent<HTMLDivElement>) {
-    const dragStart = dragStartRef.current;
-    if (!dragStart) return;
-
-    const targetHiveId = findHiveIdAtPoint(event.clientX, event.clientY) ?? dropHiveId;
-    if (didDragRef.current && targetHiveId && targetHiveId !== dragStart.hiveId) {
-      onReorderHive(dragStart.hiveId, targetHiveId);
-    } else if (!didDragRef.current) {
-      onSelectHive(dragStart.hiveId);
-    }
-
-    dragStartRef.current = null;
-    didDragRef.current = false;
-    setDraggingHiveId("");
-    setDropHiveId("");
+  function show(next?: Panel) {
+    setError("");
+    setPanel(next);
+    setName(next === "rename" ? hive.name : "");
   }
 
   return (
-    <section className="panel" aria-labelledby="hive-title">
-      <div className="section-head">
-        <h2 id="hive-title">Пасека</h2>
-        <span>{hives.length}</span>
-      </div>
-      <div className={styles.grid} role="list" aria-label="Ульи на пасеке">
-        {hives.map((hive) => {
-          const summary = getHiveSummary(hive.id);
-
+    <>
+      <header>
+        <h1>{t("Пасека", "Völker")}</h1>
+        <button onClick={() => setSorting(!sorting)}>
+          {sorting ? t("Готово", "Fertig") : t("Порядок", "Sortieren")}
+        </button>
+        {!sorting && (
+          <button
+            className="honey circle"
+            aria-label={t("Новый улей", "Neues Volk")}
+            onClick={() => show("add")}
+          >
+            <Icon name="plus" />
+          </button>
+        )}
+      </header>
+      <div className={styles.grid}>
+        {data.hives.map((item, index) => {
+          const active = !sorting && item.id === hive.id;
+          const count = counts.get(item.id) ?? 0;
           return (
-            <div
-              className={[
-                styles.tile,
-                hive.id === selectedHiveId ? styles.active : "",
-                hive.id === draggingHiveId ? styles.dragging : "",
-                hive.id === dropHiveId ? styles.dropTarget : ""
-              ].filter(Boolean).join(" ")}
-              data-hive-id={hive.id}
-              key={hive.id}
-              onPointerCancel={handlePointerUp}
-              onPointerDown={(event) => handlePointerDown(event, hive.id)}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              role="listitem"
-            >
+            <div key={item.id} data-hive-id={item.id}>
               <button
-                aria-current={hive.id === selectedHiveId ? "true" : undefined}
-                aria-label={hive.name}
-                className={styles.select}
-                onClick={() => onSelectHive(hive.id)}
-                type="button"
+                className={styles.tile}
+                aria-pressed={active}
+                data-target={target === item.id}
+                aria-label={t("Улей ", "Volk ") + item.name}
+                title={item.name}
+                onClick={() => {
+                  if (!sorting) manager.select(item.id);
+                }}
+                onKeyDown={(e) => {
+                  if (!sorting) return;
+                  const delta = (
+                    { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 } as Record<string, number>
+                  )[e.key];
+                  if (delta && data.hives[index + delta]) {
+                    e.preventDefault();
+                    manager.reorderHive(item.id, data.hives[index + delta].id);
+                  }
+                }}
+                onPointerDown={(e) => {
+                  if (!sorting || !e.isPrimary) return;
+                  if (e.pointerType === "touch" && !(e.target as Element).closest("[data-handle]")) return;
+                  start.current = item.id;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  if (start.current && e.isPrimary) setTarget(at(e.clientX, e.clientY));
+                }}
+                onPointerCancel={() => {
+                  start.current = "";
+                  setTarget("");
+                }}
+                onPointerUp={(e) => {
+                  if (!start.current || !e.isPrimary) return;
+                  manager.reorderHive(start.current, at(e.clientX, e.clientY));
+                  start.current = "";
+                  setTarget("");
+                }}
               >
-                <span className={styles.hiveName}>{hive.name}</span>
-                <span aria-hidden="true" className={styles.hiveMeta}>
-                  {formatNoteCount(summary.count)}
+                <span>
+                  {t("Улей", "Volk")} {item.name}
                 </span>
+                {sorting ? (
+                  <i data-handle="">
+                    <Icon name="drag" />
+                  </i>
+                ) : (
+                  active && <Icon name="check" />
+                )}
+                <small>{formatNoteCount(count, language)}</small>
               </button>
             </div>
           );
         })}
       </div>
-      <div className={styles.addRow}>
-        <input
-          aria-label="Название нового улья"
-          inputMode="text"
-          onChange={(event) => onNewHiveNameChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") onAddHive();
-          }}
-          placeholder="Новый улей"
-          value={newHiveName}
-        />
-        <button className={styles.addButton} onClick={onAddHive} type="button">
-          Добавить
-        </button>
-      </div>
-      {selectedHive ? (
-        <div className={styles.detailCard}>
-          <div className={styles.detailHead}>
+      {sorting ? (
+        <p className={styles.hint}>
+          {t("Перетащите улей за значок справа", "Zum Verschieben am rechten Symbol ziehen")}
+        </p>
+      ) : (
+        <>
+          <div className={styles.details}>
             <div>
-              <span className={styles.renameLabel}>Выбранный улей</span>
-              <h3>Улей {selectedHive.name}</h3>
+              <h2>
+                {t("Улей", "Volk")} {hive.name}
+              </h2>
+              {hiveNotes.length
+                ? t("Последняя запись ", "Letzter Eintrag am ") + formatDate(hiveNotes[0].createdAt)
+                : t("Нет записей", "Keine Einträge")}
             </div>
-            <span className={styles.detailCount}>
-              {formatNoteCount(selectedHiveSummary.count)}
-            </span>
-          </div>
-          {selectedHiveSummary.latest ? (
-            <p className={styles.latestNote}>Последняя запись: {selectedHiveSummary.latest}</p>
-          ) : null}
-          <div className={styles.renameRow}>
-            <input
-              aria-label="Переименовать выбранный улей"
-              inputMode="text"
-              onChange={(event) => setRenameName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") submitRename();
-              }}
-              value={renameName}
-            />
-            <button className={styles.renameButton} onClick={submitRename} type="button">
-              Переименовать
-            </button>
             <button
-              aria-label={`Удалить улей ${selectedHive.name}`}
-              className={styles.deleteButton}
-              onClick={() => onRemoveHive(selectedHive.id)}
-              type="button"
+              className="circle"
+              aria-label={t("Управление ульем", "Volk verwalten")}
+              onClick={() => show("manage")}
             >
-              Удалить
+              <Icon name="dots" />
             </button>
           </div>
-        </div>
-      ) : null}
-      {error ? <p className="error compact">{error}</p> : null}
-    </section>
+          <div className={styles.languages}>
+            {(["language", "speech"] as const).map((key) => (
+              <label key={key}>
+                {key === "language"
+                  ? t("Язык / Sprache", "Sprache / Язык")
+                  : t("Язык диктовки", "Diktiersprache")}
+                <select
+                  value={key === "language" ? language : speech}
+                  onChange={(e) => {
+                    setError("");
+                    choose(key, e.target.value);
+                  }}
+                >
+                  <option lang="ru" value="ru">
+                    Русский
+                  </option>
+                  <option lang="de" value="de">
+                    Deutsch
+                  </option>
+                </select>
+              </label>
+            ))}
+            {storageError && (
+              <p role="alert">
+                {t("Не удалось сохранить язык.", "Sprache konnte nicht gespeichert werden.")}
+              </p>
+            )}
+          </div>
+          <button className={styles.backup} onClick={() => downloadBackup(JSON.stringify(data))}>
+            <Icon name="download" size={18} />
+            {t("Скачать резервную копию", "Sicherung herunterladen")}
+          </button>
+        </>
+      )}
+      {!panel && error && <p role="alert">{error}</p>}
+      {panel && (
+        <Sheet t={t} key={panel} title={titles[panel]} close={() => show()}>
+          {panel === "manage" ? (
+            <>
+              <button className="secondary" onClick={() => show("rename")}>
+                {t("Переименовать", "Umbenennen")}
+              </button>
+              <button
+                className="danger"
+                onClick={() => (data.hives.length === 1 ? manager.removeHive() : show("delete"))}
+              >
+                {t("Удалить улей", "Volk löschen")}
+              </button>
+            </>
+          ) : panel === "delete" ? (
+            <>
+              <p>
+                {hiveNotes.length > 0 &&
+                  t("Все записи этого улья будут удалены. ", "Alle Einträge dieses Volkes werden gelöscht. ")}
+                {t("Восстановить улей не получится.", "Das lässt sich nicht rückgängig machen.")}
+              </p>
+              <button
+                className="primary delete"
+                onClick={() => {
+                  if (manager.removeHive()) show();
+                }}
+              >
+                {t("Удалить", "Löschen")}
+              </button>
+              <button className="secondary" onClick={() => show()}>
+                {t("Отмена", "Abbrechen")}
+              </button>
+            </>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (manager.renameHive(name, panel === "add")) show();
+              }}
+            >
+              <input
+                aria-label={
+                  panel === "add"
+                    ? t("Название нового улья", "Name des neuen Volkes")
+                    : t("Переименовать выбранный улей", "Ausgewähltes Volk umbenennen")
+                }
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? "hive-error" : undefined}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError("");
+                }}
+                placeholder={t("Номер или название", "Nummer oder Name")}
+              />
+              {error && (
+                <p id="hive-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <button className="primary honey">
+                {panel === "add" ? t("Добавить", "Hinzufügen") : t("Сохранить", "Speichern")}
+              </button>
+            </form>
+          )}
+          {error && panel !== "add" && panel !== "rename" && <p role="alert">{error}</p>}
+        </Sheet>
+      )}
+    </>
   );
+}
+
+function at(x: number, y: number) {
+  return document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-hive-id]")?.dataset.hiveId ?? "";
 }

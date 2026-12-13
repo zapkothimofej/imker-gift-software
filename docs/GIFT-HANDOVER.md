@@ -9,12 +9,11 @@
 5. Home-Screen-App oeffnen, Mikrofon erlauben, eine russische Testnotiz diktieren.
 6. Testnotiz speichern, App schliessen, App neu oeffnen und pruefen, ob die Notiz noch da ist.
 
-## Safari-Daten
+## Update auf dem bisherigen iPhone
 
-Die lokalen Notizen verschwinden nicht im normalen Alltag. Kritisch sind diese Faelle:
+1. Offene Eingaben speichern. Dieselbe installierte App und dieselbe HTTPS-Adresse beibehalten.
+2. Nach der Veröffentlichung die App mit Internetverbindung vollständig schließen und über das bisherige Symbol öffnen. Nicht löschen oder neu installieren.
+3. Im Journal den richtigen Stock auswählen und die bisherigen Einträge prüfen. Bei unerwartet leerem Journal erst die bisherige App und Adresse prüfen, keine Website-Daten löschen.
+4. Unter „Пасека“ über „Скачать резервную копию“ die JSON-Datei mit allen Stöcken und Notizen in Dateien sichern. Die Datei enthält Klartext. Der Export ist manuell, es gibt keinen automatischen Cloud-Abgleich und keinen Dateiimport in der App.
 
-- Safari-Website-Daten fuer diese Domain werden manuell geloescht.
-- Die Home-Screen-Web-App wird geloescht.
-- Das Handy wird gewechselt oder Safari-Daten werden nicht migriert.
-
-Fuer das Geburtstags-MVP ist lokale Speicherung okay. Fuer dauerhafte Nutzung braucht die App spaeter Export, Backup oder Sync.
+Die Daten liegen lokal im Speicher der Web-App. Das Löschen der App oder der Safari-Website-Daten, Speicherbereinigung und ein Gerätewechsel können Datenverlust verursachen. Die App schreibt beim Start keine Standardwerte. Bei Lesefehlern bleiben vorhandene Rohdaten unangetastet und können, sofern lesbar, heruntergeladen werden.

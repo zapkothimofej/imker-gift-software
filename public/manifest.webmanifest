@@ -4,8 +4,8 @@
   "description": "Быстрые записи по ульям",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8f4e7",
-  "theme_color": "#f5c542",
+  "background_color": "#f6f5f0",
+  "theme_color": "#f6f5f0",
   "lang": "ru",
   "icons": [
     {

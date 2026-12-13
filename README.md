@@ -2,7 +2,7 @@
 
 Ein Geburtstagsprojekt fuer eine persoenliche Imker-Software.
 
-Der aktuelle Stand ist bewusst ein Discovery- und Planungsgeruest. Der konkrete App-Stack wird erst festgelegt, nachdem die wichtigsten Produkt-, Nutzungs- und Geraetefragen beantwortet sind.
+Die russischsprachige Web-App ist als persönliche Stockkarte im Einsatz. Der [Veröffentlichungsplan](docs/VEROEFFENTLICHUNGSPLAN.md) enthält den Marktvergleich, den Preistest und die nächsten Schritte für eine öffentliche Version.
 
 ## Ziele
 
@@ -13,13 +13,21 @@ Der aktuelle Stand ist bewusst ein Discovery- und Planungsgeruest. Der konkrete 
 
 ## MVP-Stand
 
-- Russische PWA fuer das iPhone.
+- PWA für das iPhone mit russischer und deutscher Oberfläche.
 - Startbestand: Stoecke `1` bis `8`.
 - Neue Stoecke koennen angelegt werden.
 - Pro Stock werden `Сделано` und `В следующий раз` gespeichert.
 - Notizen bleiben im lokalen Speicher des Handys.
 - Spracheingabe laeuft ueber eine Server-Route zu ElevenLabs Speech-to-Text.
 - Der ElevenLabs-Key liegt nur in `ELEVENLABS_API_KEY`, nicht im Browser-Code.
+
+## Sprachen und Übersetzung
+
+Unter **Пасека → Язык / Sprache** lässt sich die Oberfläche umstellen. Die Diktiersprache ist separat wählbar. Beide Einstellungen starten auf Russisch und bleiben auf dem Gerät gespeichert.
+
+Bei russischem Text erscheint im Diktat und im Journal die Option **На немецкий** bzw. **Auf Deutsch übersetzen**. Erst nach Bestätigung geht der Inhalt dieses Feldes über Vercel AI Gateway an OpenAI. Die Übersetzung benötigt Internet, kann Fehler enthalten und wird nur vorübergehend angezeigt. Journal und Sicherung behalten die Originale.
+
+Die Route verwendet Vercel OIDC oder einen serverseitigen `AI_GATEWAY_API_KEY`. Für lokale Tests mit dem verknüpften Vercel-Projekt kann ein Entwicklungstoken über `vercel env pull` bezogen werden. Anfragen können Kosten verursachen. Die Begrenzung auf 15 Anfragen pro Minute und IP gilt je laufender Serverinstanz. Vor einer öffentlichen Freigabe den Zugriff und das Ausgabenlimit zentral absichern.
 
 ## Projektstruktur
 

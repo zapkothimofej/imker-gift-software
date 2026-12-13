@@ -26,7 +26,7 @@ export async function POST(request: Request) {
 
   const outbound = new FormData();
   outbound.append("model_id", "scribe_v2");
-  outbound.append("language_code", "ru");
+  outbound.append("language_code", inbound.get("language") === "de" ? "de" : "ru");
   outbound.append("tag_audio_events", "false");
   outbound.append("no_verbatim", "true");
   outbound.append("file", audio, audio.name || "recording.webm");

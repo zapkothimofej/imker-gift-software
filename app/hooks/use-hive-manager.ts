@@ -1,135 +1,133 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { createId, DEFAULT_HIVES, initialState, type Hive, type Note } from "../lib/hive-state";
+import { useEffect, useRef, useState } from "react";
+import {
+  createId,
+  initialState,
+  parseState,
+  STORAGE_KEY,
+  type Note,
+  type StoredState
+} from "../lib/hive-state";
 
-type UseHiveManagerProps = {
-  notes: Note[];
-  setNotes: Dispatch<SetStateAction<Note[]>>;
-  setStatus: Dispatch<SetStateAction<string>>;
-};
+import { useLanguage } from "./use-language";
 
-function normalizeHiveName(value: string) {
-  return value.trim().replace(/\s+/g, " ").toLowerCase();
-}
+export function useHiveManager() {
+  const locale = useLanguage();
+  const { t } = locale;
+  const [data, setData] = useState(initialState);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const raw = useRef<string | null>(null);
+  const [selectedId, select] = useState("");
+  const { hives, notes } = data;
+  const hive = hives.find((h) => h.id === selectedId) ?? hives[0];
+  const hiveNotes = notes.filter((n) => n.hiveId === hive.id);
 
-export function useHiveManager({ notes, setNotes, setStatus }: UseHiveManagerProps) {
-  const [hives, setHives] = useState<Hive[]>(initialState.hives);
-  const [selectedHiveId, setSelectedHiveId] = useState(DEFAULT_HIVES[0].id);
-  const [newHiveName, setNewHiveName] = useState("");
-  const [hiveError, setHiveError] = useState("");
-
-  const selectedHive = hives.find((hive) => hive.id === selectedHiveId) ?? hives[0];
-  const hiveNotes = useMemo(
-    () => notes.filter((note) => note.hiveId === selectedHiveId),
-    [notes, selectedHiveId]
-  );
-
-  function addHive() {
-    const name = newHiveName.trim();
-    if (!name) {
-      setHiveError("Введите номер улья.");
-      return;
+  // Loading must never write the default state, even on Strict Mode remounts.
+  useEffect(() => {
+    try {
+      raw.current = localStorage.getItem(STORAGE_KEY);
+      if (raw.current !== null) setData(parseState(raw.current));
+      setReady(true);
+    } catch {
+      setError("read");
     }
+  }, []);
 
-    const normalizedName = normalizeHiveName(name);
-    const alreadyExists = hives.some((hive) => normalizeHiveName(hive.name) === normalizedName);
-
-    if (alreadyExists) {
-      setHiveError("Улей с таким номером уже есть.");
-      return;
-    }
-
-    const hive = { id: createId("hive"), name };
-    setHives((current) => [...current, hive]);
-    setSelectedHiveId(hive.id);
-    setNewHiveName("");
-    setHiveError("");
-    setStatus("Улей добавлен");
+  function fail(message: string) {
+    setError(message);
+    return false;
   }
 
-  function renameHive(hiveId: string, nextName: string) {
-    const name = nextName.trim();
-    if (!name) {
-      setHiveError("Введите номер улья.");
-      return;
+  function commit(changes: Partial<StoredState>) {
+    if (!ready) return false;
+    const updated = { ...data, ...changes };
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== raw.current) {
+        return fail(
+          t(
+            "Данные изменились в другом окне. Скопируйте свой текст и обновите страницу.",
+            "Daten in einem anderen Fenster geändert. Bitte den Text kopieren und die Seite neu laden."
+          )
+        );
+      }
+      const serialized = JSON.stringify(updated);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      raw.current = serialized;
+    } catch {
+      return fail(
+        t(
+          "Не удалось сохранить. Проверьте свободное место и повторите попытку.",
+          "Speichern fehlgeschlagen. Bitte den freien Speicher prüfen und erneut versuchen."
+        )
+      );
     }
+    setData(updated);
+    setError("");
+    return true;
+  }
 
-    const normalizedName = normalizeHiveName(name);
+  function saveNote(done: string, next: string, original?: Note) {
+    const note = original
+      ? { ...original, done, next }
+      : { id: createId("note"), hiveId: hive.id, createdAt: new Date().toISOString(), done, next };
+    const updated = original ? notes.map((n) => (n.id === original.id ? note : n)) : [note, ...notes];
+    return commit({ notes: updated }) ? note.id : null;
+  }
+
+  function renameHive(value: string, adding = false) {
+    const name = value.trim();
+    if (!name) return fail(t("Введите номер улья.", "Bitte Nummer oder Namen eingeben."));
+    const normalize = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
     const alreadyExists = hives.some(
-      (hive) => hive.id !== hiveId && normalizeHiveName(hive.name) === normalizedName
+      (h) => (adding || h.id !== hive.id) && normalize(h.name) === normalize(name)
     );
-
-    if (alreadyExists) {
-      setHiveError("Улей с таким номером уже есть.");
-      return;
-    }
-
-    setHives((current) =>
-      current.map((hive) => (hive.id === hiveId ? { ...hive, name } : hive))
-    );
-    setHiveError("");
-    setStatus("Улей переименован");
+    if (alreadyExists) return fail(t("Улей с таким номером уже есть.", "Dieses Volk gibt es bereits."));
+    const id = adding ? createId("hive") : hive.id;
+    const updated = adding ? [...hives, { id, name }] : hives.map((h) => (h.id === id ? { ...h, name } : h));
+    if (!commit({ hives: updated })) return false;
+    select(id);
+    return true;
   }
 
-  function removeHive(hiveId: string) {
-    const hive = hives.find((current) => current.id === hiveId);
-    if (!hive) return;
-
-    if (hives.length <= 1) {
-      setHiveError("Нельзя удалить последний улей.");
-      return;
-    }
-
-    const hasNotes = notes.some((note) => note.hiveId === hiveId);
-    const message = hasNotes
-      ? `Удалить улей ${hive.name} и все его записи?`
-      : `Удалить улей ${hive.name}?`;
-
-    if (!window.confirm(message)) {
-      return;
-    }
-
-    const remainingHives = hives.filter((current) => current.id !== hiveId);
-    setHives(remainingHives);
-    setNotes((current) => current.filter((note) => note.hiveId !== hiveId));
-
-    if (selectedHiveId === hiveId) {
-      setSelectedHiveId(remainingHives[0].id);
-    }
-
-    setHiveError("");
-    setStatus("Улей удален");
-  }
-
-  function reorderHive(hiveId: string, targetHiveId: string) {
-    const currentIndex = hives.findIndex((hive) => hive.id === hiveId);
-    const targetIndex = hives.findIndex((hive) => hive.id === targetHiveId);
-
-    if (currentIndex < 0 || targetIndex < 0 || currentIndex === targetIndex) return;
-
-    setHives((current) => {
-      const reordered = [...current];
-      const [movedHive] = reordered.splice(currentIndex, 1);
-      reordered.splice(targetIndex, 0, movedHive);
-      return reordered;
+  function removeHive() {
+    if (hives.length <= 1)
+      return fail(t("Нельзя удалить последний улей.", "Das letzte Volk kann nicht gelöscht werden."));
+    return commit({
+      hives: hives.filter((h) => h.id !== hive.id),
+      notes: notes.filter((n) => n.hiveId !== hive.id)
     });
-    setHiveError("");
-    setStatus("Порядок изменен");
+  }
+
+  function reorderHive(id: string, target: string) {
+    const from = hives.findIndex((h) => h.id === id);
+    const to = hives.findIndex((h) => h.id === target);
+    if (from < 0 || to < 0 || from === to) return;
+    const updated = [...hives];
+    updated.splice(to, 0, ...updated.splice(from, 1));
+    commit({ hives: updated });
   }
 
   return {
-    addHive,
-    hiveError,
+    locale,
+    data,
+    ready,
+    error:
+      error === "read"
+        ? t(
+            "Не удалось прочитать данные. Запись отключена, чтобы сохранить оригинал.",
+            "Daten konnten nicht gelesen werden. Zum Schutz des Originals ist das Speichern deaktiviert."
+          )
+        : error,
+    setError,
+    hive,
     hiveNotes,
-    hives,
-    newHiveName,
-    reorderHive,
-    removeHive,
+    select,
+    saveNote,
     renameHive,
-    selectedHive,
-    selectedHiveId,
-    setHiveError,
-    setHives,
-    setNewHiveName,
-    setSelectedHiveId
+    removeHive,
+    reorderHive,
+    original: raw.current
   };
 }
+
+export type HiveManager = ReturnType<typeof useHiveManager>;
