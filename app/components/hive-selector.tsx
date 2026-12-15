@@ -1,26 +1,19 @@
-import { useRef, useState } from "react";
-import { downloadBackup, formatDate } from "../lib/hive-state";
+import { hiveName, noteCounts } from "../lib/journal-sync";
+import { CloudPanel } from "./cloud-panel";
+import { useMemo, useRef, useState } from "react";
+import { formatDate, hiveCardLabel } from "../lib/hive-state";
 import type { HiveManager } from "../hooks/use-hive-manager";
 import { Icon } from "./app-icon";
 import { Sheet } from "./sheet";
 import styles from "./hive-selector.module.css";
 
-function formatNoteCount(count: number, language: string) {
-  if (language === "de")
-    return count === 0 ? "Keine Einträge" : count === 1 ? "1 Eintrag" : `${count} Einträge`;
-  if (count === 0) return "нет записей";
-  if (count % 10 === 1 && count % 100 !== 11) return `${count} запись`;
-  if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) return `${count} записи`;
-  return `${count} записей`;
-}
-
 type Panel = "add" | "manage" | "rename" | "delete";
 
 export function HiveSelector({ manager }: { manager: HiveManager }) {
   const { t, language, speech, choose, storageError } = manager.locale;
-  const { data, hive, hiveNotes, error, setError } = manager;
-  const counts = new Map<string, number>();
-  for (const n of data.notes) counts.set(n.hiveId, (counts.get(n.hiveId) ?? 0) + 1);
+  const { data, hive, visible, archived, displayName, hiveNotes, error, setError } = manager;
+  const singleColony = manager.account && visible.length === 1;
+  const counts = useMemo(() => noteCounts(data.notes), [data.notes]);
   const [panel, setPanel] = useState<Panel>();
   const [name, setName] = useState("");
   const [sorting, setSorting] = useState(false);
@@ -28,24 +21,26 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
   const start = useRef("");
   const titles = {
     add: t("Новый улей", "Neues Volk"),
-    manage: t("Улей ", "Volk ") + hive.name,
+    manage: t("Улей ", "Volk ") + displayName(hive),
     rename: t("Переименовать улей", "Volk umbenennen"),
-    delete: t("Удалить улей " + hive.name + "?", "Volk " + hive.name + " löschen?")
+    delete: manager.account
+      ? t("Убрать улей " + displayName(hive) + " в архив?", "Volk " + displayName(hive) + " archivieren?")
+      : t("Удалить улей " + displayName(hive) + "?", "Volk " + displayName(hive) + " löschen?")
   };
 
   function show(next?: Panel) {
     setError("");
     setPanel(next);
-    setName(next === "rename" ? hive.name : "");
+    setName(next === "rename" ? hiveName(hive) : "");
   }
 
   return (
     <>
       <header>
         <h1>{t("Пасека", "Völker")}</h1>
-        <button onClick={() => setSorting(!sorting)}>
+        {!manager.account && <button onClick={() => setSorting(!sorting)}>
           {sorting ? t("Готово", "Fertig") : t("Порядок", "Sortieren")}
-        </button>
+        </button>}
         {!sorting && (
           <button
             className="honey circle"
@@ -56,29 +51,35 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
           </button>
         )}
       </header>
-      <div className={styles.grid}>
-        {data.hives.map((item, index) => {
+      {!singleColony && <div className={styles.grid}>
+        {visible.map((item, index) => {
           const active = !sorting && item.id === hive.id;
           const count = counts.get(item.id) ?? 0;
+          const description = displayName(item);
+          const { label, title, summary } = hiveCardLabel(description, count, language);
           return (
             <div key={item.id} data-hive-id={item.id}>
               <button
                 className={styles.tile}
+                aria-label={label}
                 aria-pressed={active}
                 data-target={target === item.id}
-                aria-label={t("Улей ", "Volk ") + item.name}
-                title={item.name}
+                aria-describedby={"colony-count-" + index}
+                data-long={description.length > 5}
+                title={label}
                 onClick={() => {
                   if (!sorting) manager.select(item.id);
                 }}
                 onKeyDown={(e) => {
                   if (!sorting) return;
+                  const grid = e.currentTarget.parentElement?.parentElement;
+                  const columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 2;
                   const delta = (
-                    { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 } as Record<string, number>
+                    { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns } as Record<string, number>
                   )[e.key];
-                  if (delta && data.hives[index + delta]) {
+                  if (delta && visible[index + delta]) {
                     e.preventDefault();
-                    manager.reorderHive(item.id, data.hives[index + delta].id);
+                    manager.reorderHive(item.id, visible[index + delta].id);
                   }
                 }}
                 onPointerDown={(e) => {
@@ -101,32 +102,30 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
                   setTarget("");
                 }}
               >
-                <span>
-                  {t("Улей", "Volk")} {item.name}
-                </span>
+                <span>{title}</span>
                 {sorting ? (
                   <i data-handle="">
                     <Icon name="drag" />
                   </i>
                 ) : (
-                  active && <Icon name="check" />
+                  active && <Icon name="check" size={20} />
                 )}
-                <small>{formatNoteCount(count, language)}</small>
               </button>
+              <small id={"colony-count-" + index}>{summary}</small>
             </div>
           );
         })}
-      </div>
+      </div>}
       {sorting ? (
         <p className={styles.hint}>
           {t("Перетащите улей за значок справа", "Zum Verschieben am rechten Symbol ziehen")}
         </p>
       ) : (
         <>
-          <div className={styles.details}>
+          <div className={styles.details} data-single={!!singleColony}>
             <div>
               <h2>
-                {t("Улей", "Volk")} {hive.name}
+                {t("Улей", "Volk")} {displayName(hive)}
               </h2>
               {hiveNotes.length
                 ? t("Последняя запись ", "Letzter Eintrag am ") + formatDate(hiveNotes[0].createdAt)
@@ -140,6 +139,18 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
               <Icon name="dots" />
             </button>
           </div>
+          {manager.archivedFallback && <button className="secondary" onClick={() => manager.restoreHive(hive.id)}>
+            {t("Вернуть улей из архива", "Volk aus dem Archiv holen")}
+          </button>}
+          {archived.length > 0 && <details className={styles.archive}>
+            <summary>{t("Архив", "Archiv")} ({archived.length})<Icon name="down" size={18} /></summary>
+            {archived.map(item => (
+              <div key={item.id}>
+                <span>{t("Улей ", "Volk ")}{displayName(item)}</span>
+                <button onClick={() => manager.restoreHive(item.id)}>{t("Вернуть", "Wiederherstellen")}</button>
+              </div>
+            ))}
+          </details>}
           <div className={styles.languages}>
             {(["language", "speech"] as const).map((key) => (
               <label key={key}>
@@ -168,10 +179,7 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
               </p>
             )}
           </div>
-          <button className={styles.backup} onClick={() => downloadBackup(JSON.stringify(data))}>
-            <Icon name="download" size={18} />
-            {t("Скачать резервную копию", "Sicherung herunterladen")}
-          </button>
+          <CloudPanel manager={manager} />
         </>
       )}
       {!panel && error && <p role="alert">{error}</p>}
@@ -182,27 +190,32 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
               <button className="secondary" onClick={() => show("rename")}>
                 {t("Переименовать", "Umbenennen")}
               </button>
-              <button
+              {singleColony ? (
+                <p className={styles.hint}>{t(
+                  "Чтобы убрать этот улей в архив, сначала добавьте второй.",
+                  "Zum Archivieren brauchst du ein weiteres aktives Volk."
+                )}</p>
+              ) : <button
                 className="danger"
-                onClick={() => (data.hives.length === 1 ? manager.removeHive() : show("delete"))}
+                onClick={() => (visible.length === 1 ? manager.removeHive() : show("delete"))}
               >
-                {t("Удалить улей", "Volk löschen")}
-              </button>
+                {manager.account ? t("В архив", "Archivieren") : t("Удалить улей", "Volk löschen")}
+              </button>}
             </>
           ) : panel === "delete" ? (
             <>
-              <p>
-                {hiveNotes.length > 0 &&
+              {manager.account ? <p>{t("Все записи сохранятся. Вы сможете вернуть улей из архива.", "Alle Einträge bleiben erhalten. Du kannst das Volk jederzeit aus dem Archiv holen.")}</p> : <p>
+                {hiveNotes.length + manager.trash.length > 0 &&
                   t("Все записи этого улья будут удалены. ", "Alle Einträge dieses Volkes werden gelöscht. ")}
                 {t("Восстановить улей не получится.", "Das lässt sich nicht rückgängig machen.")}
-              </p>
+              </p>}
               <button
-                className="primary delete"
+                className={manager.account ? "primary honey" : "primary delete"}
                 onClick={() => {
                   if (manager.removeHive()) show();
                 }}
               >
-                {t("Удалить", "Löschen")}
+                {manager.account ? t("В архив", "Archivieren") : t("Удалить", "Löschen")}
               </button>
               <button className="secondary" onClick={() => show()}>
                 {t("Отмена", "Abbrechen")}
@@ -216,6 +229,8 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
               }}
             >
               <input
+                autoComplete="off"
+                enterKeyHint="done"
                 aria-label={
                   panel === "add"
                     ? t("Название нового улья", "Name des neuen Volkes")

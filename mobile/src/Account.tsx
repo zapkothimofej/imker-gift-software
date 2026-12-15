@@ -1,3 +1,5 @@
+import { AnnualPlan } from "./AnnualPlan";
+import { palette } from "../../app/lib/appearance";
 import { sessionToken } from "./session-token";
 import {
   createContext,
@@ -9,13 +11,12 @@ import {
 } from "react";
 import {
   Alert,
+  Image,
   ActivityIndicator,
+  AppState,
   Platform,
   Text,
-  TextInput,
   Pressable,
-  ScrollView,
-  KeyboardAvoidingView,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -23,10 +24,18 @@ import * as SecureStore from "expo-secure-store";
 import storage from "expo-sqlite/kv-store";
 import { STORAGE_KEY } from "../../app/lib/hive-state";
 import { Provider, useApiary } from "./store";
-import { Button, s } from "./ui";
-import { ApiaryArt } from "./ApiaryArt";
+import { Button, FieldInput, Icon, danger, ink, line, muted, s } from "./ui";
+import { AccessPage } from "./AccessPage";
 
-import { ClerkProvider, useAuth, useSignIn } from "@clerk/expo";
+import Constants from "expo-constants";
+import { useSSO } from "@clerk/expo/experimental";
+import {
+  callback,
+  loginResult,
+  signInProviders,
+  type Strategy,
+} from "./social-login";
+import { ClerkProvider, useAuth, useClerk, useSignIn } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { resourceCache } from "@clerk/expo/resource-cache";
 
@@ -66,9 +75,11 @@ export function AccountGate({ children }: { children: ReactNode }) {
   if (!key)
     return (
       <SafeAreaView style={s.page}>
-        <Text style={s.body}>
-          Clerk ist nicht eingerichtet. / Вход не настроен.
-        </Text>
+        <View style={[s.content, { justifyContent: "center" }]}>
+          <Text style={s.body} accessibilityRole="alert">
+            Anmeldung nicht eingerichtet. / Вход не настроен.
+          </Text>
+        </View>
       </SafeAreaView>
     );
   return (
@@ -85,11 +96,18 @@ export function AccountGate({ children }: { children: ReactNode }) {
 }
 function Gate({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, userId, sessionId } = useAuth();
-  const [german, setGerman] = useState(true);
+  const [german, setGerman] = useState(
+    () => !/^ru\b/i.test(Intl.DateTimeFormat().resolvedOptions().locale),
+  );
   if (!isLoaded)
     return (
       <View style={[s.page, { justifyContent: "center" }]}>
-        <ActivityIndicator accessibilityLabel="Clerk" />
+        <ActivityIndicator
+          color={ink}
+          accessibilityLabel={
+            german ? "Anmeldung wird geladen" : "Загрузка формы входа"
+          }
+        />
       </View>
     );
   if (!isSignedIn)
@@ -216,6 +234,7 @@ function Access({
           </Text>
           {!deleting && (
             <Button
+              icon="exit"
               label={t("Abmelden", "Выйти")}
               onPress={() => leave(false)}
             />
@@ -225,29 +244,47 @@ function Access({
     );
   if (failed)
     return (
-      <SafeAreaView style={s.page}>
-        <View style={s.content}>
-          <Text style={s.body}>
-            {t(
-              "Beta-Zugang nicht bestätigt. Prüfe deine Einladung, Plattform und Verbindung.",
-              "Доступ не подтверждён. Проверьте приглашение, платформу и подключение.",
-            )}
-          </Text>
-          <Button
-            label={t("Erneut versuchen", "Повторить")}
-            onPress={() => {
-              setFailed(false);
-              setRetry((v) => v + 1);
-            }}
-          />
-          <Button label={t("Abmelden", "Выйти")} onPress={() => leave(false)} />
-        </View>
-      </SafeAreaView>
+      <AccessPage german={german}>
+        <Text
+          style={[s.title, { textAlign: "center" }]}
+          accessibilityRole="header"
+        >
+          {t("Zugang prüfen", "Проверка доступа")}
+        </Text>
+        <Text
+          style={[s.body, { textAlign: "center" }]}
+          accessibilityRole="alert"
+        >
+          {t(
+            "Beta-Zugang nicht bestätigt. Prüfe deine Einladung, Plattform und Verbindung.",
+            "Доступ не подтверждён. Проверьте приглашение, платформу и подключение.",
+          )}
+        </Text>
+        <Button
+          icon="repeat"
+          label={t("Erneut versuchen", "Повторить")}
+          onPress={() => {
+            setFailed(false);
+            setRetry((v) => v + 1);
+          }}
+        />
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed }) => [s.quietButton, s.row, pressed && s.pressed]}
+          onPress={() => leave(false)}
+        >
+          <Icon name="exit" size={20} />
+          <Text style={s.label}>{t("Abmelden", "Выйти")}</Text>
+        </Pressable>
+      </AccessPage>
     );
   if (!seat)
     return (
       <View style={[s.page, { justifyContent: "center" }]}>
-        <ActivityIndicator accessibilityLabel="Beta" />
+        <ActivityIndicator
+          color={ink}
+          accessibilityLabel={t("Zugang wird geprüft", "Проверка доступа")}
+        />
       </View>
     );
   const storageKey = STORAGE_KEY + "." + seat.id;
@@ -272,16 +309,106 @@ function Login({
   setGerman: (v: boolean) => void;
 }) {
   const { signIn } = useSignIn();
+  const clerk = useClerk();
+  const { frontendApi } = clerk;
+  // Prefer Clerk's already loaded instance settings. Older SDKs may omit them.
+  const factors = (
+    clerk as typeof clerk & {
+      __internal_environment?: {
+        userSettings?: { authenticatableSocialStrategies?: string[] };
+      };
+    }
+  ).__internal_environment?.userSettings?.authenticatableSocialStrategies;
+  const { startSSOFlow } = useSSO();
+  const [remoteProviders, setRemoteProviders] = useState<Strategy[] | null>(
+    null,
+  );
+  const expoGo = Constants.executionEnvironment === "storeClient";
+  const knownProviders = signInProviders(factors);
+  const providers = expoGo
+    ? []
+    : knownProviders.length
+      ? knownProviders
+      : (remoteProviders ?? []);
+  const [pending, setPending] = useState<Strategy | null>(null);
+  const hasProviders = knownProviders.length > 0;
+  useEffect(() => {
+    // Expo Go cannot receive the app's custom URL scheme. An offline Clerk
+    // startup may initially supply an empty list even on a native build.
+    if (!frontendApi || expoGo || hasProviders) return;
+    let active = true;
+    let request: AbortController | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    async function refresh(retryOnce: boolean) {
+      if (!active || request) return;
+      clearTimeout(retry);
+      const controller = new AbortController();
+      request = controller;
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(
+          "https://" + frontendApi + "/v1/environment",
+          {
+            signal: controller.signal,
+            credentials: "omit",
+          },
+        );
+        if (!response.ok) throw new Error("Clerk settings unavailable");
+        const enabled = signInProviders(
+          (await response.json())?.auth_config?.first_factors,
+        );
+        if (active) setRemoteProviders(enabled);
+      } catch {
+        if (active && retryOnce)
+          retry = setTimeout(() => void refresh(false), 3000);
+      } finally {
+        clearTimeout(timeout);
+        request = undefined;
+      }
+    }
+    void refresh(true);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refresh(false);
+    });
+    return () => {
+      active = false;
+      clearTimeout(retry);
+      request?.abort();
+      subscription.remove();
+    };
+  }, [frontendApi, expoGo, hasProviders]);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"provider" | "code" | "login">();
   const t = (de: string, ru: string) => (german ? de : ru);
-  async function submit() {
-    if (busy) return;
+  const fieldLabel = sent
+    ? t("E-Mail-Code", "Код из письма")
+    : t("E-Mail-Adresse", "Электронная почта");
+  const valid = sent
+    ? /^\d{6}$/.test(code)
+    : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  async function social(strategy: Strategy) {
+    if (busy || sent || !providers.includes(strategy)) return;
     setBusy(true);
-    setError("");
+    setPending(strategy);
+    setError(undefined);
+    try {
+      const result = await startSSOFlow({ strategy, redirectUrl: callback });
+      if (loginResult(result) === "incomplete")
+        throw new Error("Incomplete login");
+    } catch {
+      setError("provider");
+    } finally {
+      setPending(null);
+      setBusy(false);
+    }
+  }
+  async function submit() {
+    if (busy || !valid) return;
+    setBusy(true);
+    setError(undefined);
     try {
       if (!sent) {
         const { error } = await signIn.emailCode.sendCode({
@@ -293,186 +420,336 @@ function Login({
       }
       const { error } = await signIn.emailCode.verifyCode({ code });
       if (error || signIn.status !== "complete") {
-        setError(
-          t("Code ungültig oder abgelaufen.", "Код неверный или устарел."),
-        );
+        setError("code");
         return;
       }
       const result = await signIn.finalize();
       if (result.error) throw result.error;
     } catch {
-      setError(
-        t(
-          "Anmeldung fehlgeschlagen. Prüfe Einladung und Verbindung.",
-          "Не удалось войти. Проверьте приглашение и подключение.",
-        ),
-      );
+      setError("login");
     } finally {
       setBusy(false);
     }
   }
   return (
-    <SafeAreaView style={s.page}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[s.content, { justifyContent: "center" }]}
+    <AccessPage german={german} switchLanguage={() => setGerman(!german)}>
+      <View style={{ gap: 6 }}>
+        <Text
+          style={[
+            s.title,
+            { fontSize: 40, letterSpacing: -1.9, textAlign: "center" },
+          ]}
+          accessibilityRole="header"
         >
+          {sent
+            ? t("Code eingeben", "Введите код")
+            : t("Ins Logbuch", "Войти в дневник")}
+        </Text>
+        <Text
+          style={[
+            s.body,
+            { fontSize: 16, color: "#70563b", textAlign: "center" },
+          ]}
+        >
+          {sent
+            ? t(
+                "Wenn diese Adresse eingeladen ist, erhältst du dort einen sechsstelligen Code.",
+                "Если адрес в списке участников, на него придёт шестизначный код.",
+              )
+            : t(
+                "Melde dich mit der Adresse aus deiner Beta-Einladung an.",
+                "Используйте адрес из приглашения на закрытое тестирование.",
+              )}
+        </Text>
+        {sent && (
+          <Text style={[s.label, { fontSize: 16, textAlign: "center" }]}>
+            {email.trim()}
+          </Text>
+        )}
+      </View>
+      <View style={{ gap: 8 }}>
+        <Text style={[s.label, { fontSize: 15 }]}>{fieldLabel}</Text>
+        <FieldInput
+          key={String(sent)}
+          accessibilityLabel={fieldLabel}
+          invalid={error === "code"}
+          style={
+            sent && {
+              fontSize: 25,
+              lineHeight: 32,
+              fontWeight: "600",
+              letterSpacing: 9,
+              textAlign: "center",
+              fontVariant: ["tabular-nums"],
+            }
+          }
+          editable={!busy}
+          keyboardType={sent ? "number-pad" : "email-address"}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete={sent ? "one-time-code" : "email"}
+          placeholder={
+            sent ? "000000" : t("name@beispiel.de", "name@example.com")
+          }
+          value={sent ? code : email}
+          maxLength={sent ? undefined : 254}
+          returnKeyType={sent ? "go" : "send"}
+          onSubmitEditing={submit}
+          onChangeText={(text) => {
+            setError(undefined);
+            if (sent) setCode(text.replace(/\D/g, "").slice(0, 6));
+            else setEmail(text);
+          }}
+        />
+        {error && (
+          <Text accessibilityRole="alert" style={[s.hint, { color: danger }]}>
+            {error === "provider"
+              ? t(
+                  "Anmeldung nicht abgeschlossen. Nutze die eingeladene Adresse oder den E-Mail-Code.",
+                  "Войти не удалось. Используйте адрес из приглашения или код из письма.",
+                )
+              : error === "code"
+                ? t(
+                    "Code ungültig oder abgelaufen.",
+                    "Код неверный или устарел.",
+                  )
+                : t(
+                    "Anmeldung fehlgeschlagen. Prüfe Einladung und Verbindung.",
+                    "Не удалось войти. Проверьте приглашение и подключение.",
+                  )}
+          </Text>
+        )}
+        <View style={{ marginTop: 8 }}>
+          <Button
+            icon="next"
+            label={
+              busy && !pending
+                ? sent
+                  ? t("Code wird geprüft …", "Проверяем код…")
+                  : t("Code wird gesendet …", "Отправляем код…")
+                : sent
+                  ? t("Anmelden", "Войти")
+                  : t("Code anfordern", "Получить код")
+            }
+            disabled={busy || !valid}
+            onPress={submit}
+          />
+        </View>
+        {sent && (
           <Pressable
-            style={{ alignSelf: "flex-end", padding: 10 }}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy }}
+            style={({ pressed }) => [s.quietButton, pressed && s.pressed]}
+            disabled={busy}
             onPress={() => {
-              setGerman(!german);
-              setError("");
+              void signIn.reset();
+              setSent(false);
+              setCode("");
+              setError(undefined);
             }}
           >
-            <Text style={s.label}>{t("Русский", "Deutsch")}</Text>
-          </Pressable>
-          <View style={{ alignItems: "center" }}>
-            <ApiaryArt width={156} />
-          </View>
-          <Text style={s.title}>
-            {sent
-              ? t("Code eingeben", "Введите код")
-              : t("Imkerjournal", "Пасека")}
-          </Text>
-          <Text style={s.body}>
-            {sent
-              ? t(
-                  "Falls " +
-                    email.trim() +
-                    " für die Beta eingeladen ist, erhältst du einen Code.",
-                  "Если " +
-                    email.trim() +
-                    " в списке участников, вам придёт код.",
-                )
-              : t(
-                  "Geschlossene Beta für eingeladene Imkerinnen und Imker.",
-                  "Закрытое тестирование по приглашению.",
-                )}
-          </Text>
-          <View style={s.card}>
-            <Text style={s.label}>
-              {sent ? t("Anmeldecode", "Код входа") : "E-Mail"}
+            <Text
+              style={[
+                s.hint,
+                { textAlign: "center", color: busy ? muted : ink },
+              ]}
+            >
+              {t(
+                "Adresse ändern oder neuen Code anfordern",
+                "Изменить адрес или запросить новый код",
+              )}
             </Text>
-            <TextInput
-              key={String(sent)}
-              style={[s.body, { minHeight: 48 }]}
-              editable={!busy}
-              keyboardType={sent ? "number-pad" : "email-address"}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete={sent ? "one-time-code" : "email"}
-              placeholder={sent ? "123456" : "name@example.com"}
-              value={sent ? code : email}
-              maxLength={sent ? 6 : 254}
-              onChangeText={sent ? setCode : setEmail}
-            />
-            {error && (
-              <Text accessibilityRole="alert" style={{ color: "#a63621" }}>
-                {error}
-              </Text>
-            )}
-            <Button
-              label={
-                busy
-                  ? "…"
-                  : sent
-                    ? t("Anmelden", "Войти")
-                    : t("Code anfordern", "Получить код")
-              }
-              disabled={
-                busy ||
-                (sent
-                  ? !/^\d{6}$/.test(code)
-                  : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-              }
-              onPress={submit}
-            />
-            {sent && (
+          </Pressable>
+        )}
+      </View>
+      {!sent && providers.length > 0 && (
+        <View style={{ gap: 10 }}>
+          <View style={[s.row, { gap: 14, marginBottom: 4 }]}>
+            <View style={s.divider} />
+            <Text style={[s.hint, { fontSize: 14 }]}>{t("oder", "или")}</Text>
+            <View style={s.divider} />
+          </View>
+          {providers.map((strategy) => {
+            const apple = strategy === "oauth_apple";
+            const name = apple ? "Apple" : "Google";
+            const label = t(
+              "Mit " + name + " fortfahren",
+              "Войти через " + name,
+            );
+            return (
               <Pressable
-                disabled={busy}
-                onPress={() => {
-                  void signIn.reset();
-                  setSent(false);
-                  setCode("");
-                  setError("");
+                key={strategy}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityState={{
+                  busy: pending === strategy,
+                  disabled: busy,
                 }}
+                disabled={busy}
+                onPress={() => social(strategy)}
+                style={({ pressed }) => [
+                  s.button,
+                  s.row,
+                  {
+                    backgroundColor: pressed ? "#fffaf0" : palette.surface,
+                    borderWidth: 1,
+                    borderColor: "#dfcfb4",
+                    opacity:
+                      pressed || (busy && pending !== strategy) ? 0.6 : 1,
+                  },
+                ]}
               >
-                <Text style={[s.hint, { padding: 8 }]}>
-                  {t(
-                    "Andere E-Mail oder neuer Code",
-                    "Изменить адрес или запросить код",
-                  )}
+                {pending === strategy ? (
+                  <ActivityIndicator color={ink} />
+                ) : (
+                  <Image
+                    source={
+                      apple
+                        ? require("../assets/apple.png")
+                        : require("../assets/google.png")
+                    }
+                    style={{
+                      width: 21,
+                      height: 21,
+                      tintColor: apple ? "black" : undefined,
+                    }}
+                    resizeMode="contain"
+                  />
+                )}
+                <Text style={[s.label, { fontSize: 16, textAlign: "center" }]}>
+                  {label}
                 </Text>
               </Pressable>
-            )}
-          </View>
-          <Text style={s.hint}>
-            {t(
-              "Völker und gespeicherte Durchsichten werden mit deinem Konto in der Cloud synchronisiert.",
-              "Ульи и сохранённые осмотры синхронизируются с вашим аккаунтом в облаке.",
-            )}
-          </Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+            );
+          })}
+        </View>
+      )}
+      <Text style={[s.hint, { textAlign: "center", fontSize: 14 }]}>
+        {t(
+          "Die App synchronisiert deine Völker und Einträge mit deinem Konto in der Cloud.",
+          "Ульи и записи синхронизируются через облако.",
+        )}
+      </Text>
+    </AccessPage>
   );
 }
+
+function AccountAction({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: "repeat" | "exit" | "trash";
+  label: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const color = icon === "trash" ? danger : disabled ? muted : ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      style={({ pressed }) => [
+        s.row,
+        {
+          minHeight: 52,
+          borderTopWidth: 1,
+          borderColor: line,
+          paddingVertical: 8,
+        },
+        pressed && s.pressed,
+      ]}
+      onPress={onPress}
+    >
+      <Icon name={icon} size={20} color={color} />
+      <Text style={[s.label, { color, fontSize: 16 }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function AccountSettings() {
   const current = useContext(account);
   const { t, phase, sync, data } = useApiary();
   if (!current) return null;
   return (
-    <View style={s.card}>
-      <Text style={s.label}>{current.email}</Text>
-      <Text style={s.hint} accessibilityLiveRegion="polite">
-        {phase === "synced"
-          ? t("Журнал синхронизирован.", "Journal synchronisiert.")
-          : phase === "syncing"
-            ? t("Синхронизация…", "Synchronisierung läuft …")
-            : phase === "conflict"
-              ? t(
-                  "Конфликт данных. Обе версии сохранены.",
-                  "Datenkonflikt. Beide Versionen bleiben erhalten.",
-                )
-              : phase === "large"
-                ? t(
-                    "Журнал слишком большой для загрузки.",
-                    "Journal zu groß für die Synchronisierung.",
-                  )
-                : phase === "auth"
-                  ? t(
-                      "Войдите снова для синхронизации.",
-                      "Zur Synchronisierung bitte erneut anmelden.",
-                    )
-                  : data.dirty
-                    ? t(
-                        "Изменения на устройстве. Отправим их при подключении.",
-                        "Änderungen lokal gespeichert. Die App versucht es automatisch erneut.",
-                      )
-                    : t(
-                        "Нет связи с облаком. Повторим позже.",
-                        "Cloud nicht erreichbar. Die App versucht es automatisch erneut.",
-                      )}
+    <View style={[s.card, { gap: 0, paddingBottom: 6 }]}>
+      <Text
+        accessibilityRole="header"
+        style={[s.title, { fontSize: 23, letterSpacing: -0.8 }]}
+      >
+        {t("Мой аккаунт", "Mein Konto")}
       </Text>
-      <Pressable
-        accessibilityRole="button"
+      <Text style={[s.hint, { marginTop: 4 }]}>{current.email}</Text>
+      <View style={[s.row, { gap: 8, marginTop: 9, marginBottom: 14 }]}>
+        <Icon
+          name={
+            phase === "synced"
+              ? "cloud"
+              : phase === "syncing"
+                ? "repeat"
+                : "offline"
+          }
+          color={phase === "synced" ? palette.leaf : muted}
+          size={19}
+        />
+        <Text
+          style={[
+            s.hint,
+            { flex: 1 },
+            phase === "synced" && { color: palette.leaf },
+          ]}
+          accessibilityLiveRegion="polite"
+        >
+          {phase === "synced"
+            ? t("Синхронизировано", "Synchronisiert")
+            : phase === "syncing"
+              ? t("Синхронизация…", "Synchronisierung läuft …")
+              : phase === "conflict"
+                ? t(
+                    "Конфликт данных. Обе версии сохранены.",
+                    "Datenkonflikt. Beide Versionen bleiben erhalten.",
+                  )
+                : phase === "large"
+                  ? t(
+                      "Журнал слишком большой для загрузки.",
+                      "Journal zu groß für die Synchronisierung.",
+                    )
+                  : phase === "auth"
+                    ? t(
+                        "Войдите снова для синхронизации.",
+                        "Zur Synchronisierung bitte erneut anmelden.",
+                      )
+                    : data.dirty
+                      ? t(
+                          "Изменения на устройстве. Отправим их при подключении.",
+                          "Änderungen lokal gespeichert. Die App versucht es automatisch erneut.",
+                        )
+                      : t(
+                          "Нет связи с облаком. Повторим позже.",
+                          "Cloud nicht erreichbar. Die App versucht es automatisch erneut.",
+                        )}
+        </Text>
+      </View>
+      <AccountAction
+        icon="repeat"
+        label={t("Синхронизировать", "Jetzt synchronisieren")}
         disabled={phase === "syncing"}
         onPress={sync}
-        style={{ minHeight: 44, justifyContent: "center" }}
-      >
-        <Text style={[s.label, { textAlign: "center" }]}>
-          {t("Синхронизировать", "Jetzt synchronisieren")}
-        </Text>
-      </Pressable>
-      <Button
+      />
+      {(__DEV__ || process.env.EXPO_PUBLIC_DODO_TEST === "1") &&
+        (Platform.OS === "ios" || Platform.OS === "android") && (
+          <AnnualPlan key={current.email} getToken={current.getToken} server={server} />
+        )}
+      <AccountAction
+        icon="exit"
         label={t("Выйти", "Abmelden")}
         onPress={() => current.leave(false)}
       />
-      <Pressable
+      <AccountAction
+        icon="trash"
+        label={t("Удалить аккаунт", "Konto löschen")}
         onPress={() =>
           Alert.alert(
             t("Удалить аккаунт?", "Konto löschen?"),
@@ -490,16 +767,7 @@ export function AccountSettings() {
             ],
           )
         }
-      >
-        <Text
-          style={[
-            s.label,
-            { color: "#a63621", padding: 10, textAlign: "center" },
-          ]}
-        >
-          {t("Удалить аккаунт", "Konto löschen")}
-        </Text>
-      </Pressable>
+      />
     </View>
   );
 }

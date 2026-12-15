@@ -2,26 +2,35 @@
   "name": "imker-gift-software",
   "version": "0.1.0",
   "private": true,
-  "description": "Discovery scaffold for a personal beekeeping software gift.",
+  "description": "Imker Logbuch für Durchsichten, Diktat und die gemeinsame Stockkarte auf Web und Mobilgeräten.",
   "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "tsc --noEmit",
-    "test": "node --test tests/smoke.test.mjs",
+    "test": "node --test tests/smoke.test.mjs tests/beta-build.test.mjs",
     "test:ui": "npm run build && node --test tests/ui.test.mjs",
-    "test:all": "npm test && npm run test:ui"
+    "test:all": "npm test && npm run test:logic && npm run test:ui",
+    "test:beta": "sh tests/run-beta.sh",
+    "icons": "node scripts/build-icons.mjs",
+    "covers": "node scripts/build-share-covers.mjs",
+    "test:logic": "node --experimental-strip-types --test tests/web-logic.test.mjs",
+    "test:account": "node --env-file-if-exists=.env.local --test tests/account.test.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.9.0"
   },
   "dependencies": {
     "@clerk/backend": "^3.39.0",
+    "@clerk/localizations": "^4.29.5",
+    "@clerk/react": "^6.22.1",
+    "@clerk/shared": "^4.53.3",
     "@types/node": "^20.19.25",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vercel/oidc": "^6.0.0",
+    "dodopayments": "^2.66.0",
     "next": "^16.0.8",
     "postgres": "^4.3.0",
     "react": "^19.2.1",
@@ -29,7 +38,8 @@
     "typescript": "^5.9.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.59.1"
+    "@playwright/test": "^1.59.1",
+    "sharp": "^0.35.6"
   },
   "overrides": {
     "postcss": "^8.5.10"

@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -19,6 +20,10 @@ import {
 import {
   journal,
   mergeJournal,
+  hiveEntries,
+  hiveName,
+  hiveLists,
+  hasAdditions,
   receiveJournal,
   JournalConflict,
 } from "../../app/lib/journal-sync";
@@ -54,6 +59,7 @@ function load(key: string, german: boolean): State | null {
     ) as StoredState & Partial<State>;
     return {
       ...data,
+      ...journal(data),
       selected:
         data.hives.find((h) => h.id === data.selected)?.id ?? data.hives[0].id,
       german: data.german ?? german,
@@ -102,6 +108,7 @@ export function Provider({
   useEffect(() => {
     if (!accountId || !getToken) return;
     const tokenForSync = getToken;
+    let refreshed = false;
     let active = true,
       running = false,
       queued = false;
@@ -138,7 +145,8 @@ export function Provider({
           },
           body: JSON.stringify({
             accountId,
-            revision: sent.revision,
+            // Older versions cached immutable originals without change history.
+            revision: refreshed ? sent.revision : 0,
             journal: sent.dirty ? journal(sent) : undefined,
           }),
         });
@@ -160,6 +168,7 @@ export function Provider({
         if (!active || !current || removing?.current) return;
         if (!Number.isSafeInteger(result.revision) || result.revision < 0)
           throw new Error();
+        if (result.revision < sent.revision) throw new JournalConflict();
         if (!result.journal) {
           if (!result.revision) {
             if (!sent.dirty) {
@@ -178,8 +187,7 @@ export function Provider({
           ? receiveJournal(result.journal, current)
           : current;
         const dirty = result.journal
-          ? merged.hives.length !== result.journal.hives.length ||
-            merged.notes.length !== result.journal.notes.length
+          ? hasAdditions(merged, result.journal)
           : current.dirty;
         if (result.journal || !current.lastSync)
           commit({
@@ -192,6 +200,7 @@ export function Provider({
             dirty,
             lastSync: Date.now(),
           });
+        refreshed = true;
         setPhase(dirty ? "waiting" : "synced");
         if (dirty) queued = true;
       } catch (error) {
@@ -278,19 +287,24 @@ export function Provider({
 export function useApiary() {
   const { data, save, phase, sync, refresh } = useContext(Context)!;
   // Separate colonies with the same name can be added independently offline.
+  const { visible } = useMemo(() => hiveLists(data.hives), [data.hives]);
   const names = new Map<string, number>();
-  for (const h of data.hives) {
-    const key = h.name.toLowerCase();
+  for (const h of visible) {
+    const key = hiveName(h).toLowerCase();
     names.set(key, (names.get(key) ?? 0) + 1);
   }
   const displayName = (h: State["hives"][number]) =>
-    (names.get(h.name.toLowerCase()) ?? 0) > 1
-      ? h.name + " · " + h.id.slice(-5)
-      : h.name;
-  const hive = data.hives.find((h) => h.id === data.selected)!;
+    (names.get(hiveName(h).toLowerCase()) ?? 0) > 1
+      ? hiveName(h) + " · " + h.id.slice(-5)
+      : hiveName(h);
+  const hive = visible.find((h) => h.id === data.selected) ?? visible[0];
+  const { active: notes, trash } = useMemo(
+    () => hiveEntries(data.notes, hive.id),
+    [data.notes, hive.id],
+  );
   const t = (ru: string, de: string) => (data.german ? de : ru);
   return {
-    data,
+    data: { ...data, hives: visible, selected: hive.id },
     save,
     hive,
     displayName,
@@ -299,6 +313,7 @@ export function useApiary() {
     refreshing: phase === "refreshing",
     refresh,
     sync,
-    notes: data.notes.filter((n) => n.hiveId === hive.id),
+    notes,
+    trash,
   };
 }

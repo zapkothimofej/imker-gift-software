@@ -35,14 +35,16 @@ try {
         const [old] =
           await tx`select platform from beta_accounts where email=${email}`;
         if (old?.platform === platform) continue;
-        if (old)
+        if (old && old.platform !== "web")
           throw new Error(
             "Eine Adresse ist für beide Plattformen eingetragen.",
           );
         const result = await tx`insert into beta_accounts(email,platform,seat)
           select ${email},${platform},n from generate_series(1,15) n
           where not exists(select 1 from beta_accounts where platform=${platform} and seat=n)
-          order by n limit 1`;
+          order by n limit 1
+          on conflict(email) do update set platform=excluded.platform,seat=excluded.seat
+          where beta_accounts.platform='web'`;
         if (!result.count)
           throw new Error("Keine freien Plätze für " + platform);
       }

@@ -1,5 +1,14 @@
+import { iconPaths as paths, palette } from "../../app/lib/appearance";
+import { isDeleted } from "../../app/lib/journal-sync";
+import { IntroTarget } from "./MedovaIntro";
 import { HiveSheet } from "./HiveSheet";
-import { useCallback, useState, type Ref, type ReactNode } from "react";
+import {
+  useContext,
+  useCallback,
+  useState,
+  type Ref,
+  type ReactNode,
+} from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -10,6 +19,8 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
+  type TextInputProps,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -17,24 +28,8 @@ import Svg, { Path } from "react-native-svg";
 import { ApiaryArt } from "./ApiaryArt";
 import { useApiary } from "./store";
 
-const paths = {
-  stop: "M6 6H18V18H6Z",
-  mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3",
-  book: "M5 5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1-2-2ZM5 19q0-2 2-2h12M9 7h6M9 11h4",
-  hive: "M2 8l10-6 10 6M4 7v13h16V7M4 11h16M4 15h16M10 18h4M3 20h18",
-  edit: "M4 16 16.7 3.3a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4",
-  down: "M6 9l6 6 6-6",
-  close: "M6 6L18 18M6 18L18 6",
-  bookmark: "M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z",
-  plus: "M5 12h14M12 5v14",
-  check: "M4 12l5 5L20 6",
-  next: "M4 12h16M14 6l6 6-6 6",
-};
-export const ink = "#29251e",
-  paper = "#f8f6ef",
-  muted = "#65645d",
-  honey = "#ffbe38",
-  line = "#e7e4db";
+export const { ink, paper, muted, honey, line, rust: danger } = palette;
+
 export function Icon({
   name,
   color = ink,
@@ -63,20 +58,35 @@ export const s = StyleSheet.create({
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",
-    padding: 20,
+    paddingHorizontal: 22,
+    paddingVertical: 18,
     gap: 14,
     flexGrow: 1,
   },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  divider: { height: 1, flex: 1, backgroundColor: palette.field },
+  iconTarget: {
+    width: 46,
+    height: 46,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconFace: {
+    width: 35,
+    height: 35,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: paper,
+  },
   title: {
+    fontFamily: "Vollkorn",
     fontSize: 34,
-    fontWeight: "700",
-    letterSpacing: -1.3,
+    letterSpacing: -1.45,
     color: ink,
   },
   card: {
     padding: 18,
-    boxShadow: "0 2px 4px rgba(65,44,7,0.035)",
     borderRadius: 20,
     borderWidth: 1,
     borderColor: line,
@@ -84,23 +94,61 @@ export const s = StyleSheet.create({
     gap: 10,
   },
   label: {
+    fontFamily: "Onest",
     fontSize: 17,
     letterSpacing: -0.35,
     fontWeight: "600",
     color: ink,
     flexShrink: 1,
   },
-  body: { fontSize: 17, color: ink, lineHeight: 24 },
-  hint: { fontSize: 15, color: muted, lineHeight: 21 },
+  body: {
+    fontFamily: "Onest",
+    fontSize: 17,
+    color: ink,
+    lineHeight: 24,
+    letterSpacing: -0.2,
+  },
+  hint: {
+    fontFamily: "Onest",
+    fontSize: 15,
+    color: muted,
+    lineHeight: 21,
+    letterSpacing: -0.18,
+  },
+  focusedCard: { borderWidth: 2, borderColor: honey, padding: 17 },
+  noteInput: {
+    minHeight: 76,
+    textAlignVertical: "top",
+    paddingHorizontal: 0,
+    paddingVertical: 2,
+  },
+  field: {
+    minHeight: 56,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.field,
+    backgroundColor: palette.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  },
+  quietButton: {
+    minHeight: 48,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 14,
+    paddingHorizontal: 10,
+  },
+  pressed: { backgroundColor: "#f4eddd" },
   button: {
     backgroundColor: honey,
     minHeight: 56,
-    borderRadius: 18,
+    borderRadius: 17,
     justifyContent: "center",
     paddingHorizontal: 14,
   },
   pill: {
     minHeight: 44,
+    minWidth: 44,
     alignSelf: "flex-start",
     maxWidth: "100%",
     borderRadius: 24,
@@ -110,53 +158,97 @@ export const s = StyleSheet.create({
     backgroundColor: "white",
   },
 });
+export function FieldInput({
+  invalid,
+  style,
+  ...props
+}: TextInputProps & { invalid?: boolean }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <TextInput
+      {...props}
+      placeholderTextColor={muted}
+      cursorColor="#95610a"
+      selectionColor="#c4860a"
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={[
+        s.body,
+        s.field,
+        style,
+        (focused || invalid) && {
+          borderWidth: 2,
+          paddingHorizontal: 15,
+          paddingVertical: 10,
+          borderColor: invalid ? danger : "#935618",
+        },
+      ]}
+    />
+  );
+}
+
 export function Button({
   label,
   disabled,
   onPress,
-  icon = "check",
+  icon,
 }: {
   label: string;
   disabled?: boolean;
   onPress: () => void;
   icon?: keyof typeof paths;
 }) {
-  const color = disabled ? "#766f60" : ink;
+  const color = disabled ? muted : ink;
+  const glyph = icon && <Icon name={icon} color={color} size={20} />;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         s.button,
         s.row,
-        disabled && { backgroundColor: "#eae7dd" },
-        Platform.OS !== "android" && pressed && { backgroundColor: "#f4ad21" },
+        disabled && { backgroundColor: palette.disabled },
+        pressed && { backgroundColor: "#f4ad21" },
       ]}
     >
-      <Icon name={icon} color={color} size={20} />
-      <Text style={[s.label, { color }]}>{label}</Text>
+      {icon !== "next" && glyph}
+      <Text style={[s.label, { color, fontSize: 16, textAlign: "center" }]}>
+        {label}
+      </Text>
+      {icon === "next" && glyph}
     </Pressable>
   );
 }
-export function FieldLabel({ next = false }: { next?: boolean }) {
-  const { t } = useApiary();
+export function FieldLabel({
+  t,
+  next = false,
+  compact = false,
+}: {
+  t: ReturnType<typeof useApiary>["t"];
+  next?: boolean;
+  compact?: boolean;
+}) {
+  const color = next ? "#875a13" : "#427054";
   return (
-    <View style={s.row}>
+    <View style={[s.row, compact && { gap: 6 }]}>
       <View
-        style={{
-          backgroundColor: next ? "#fff0c8" : "#e6f0df",
-          padding: 6,
-          borderRadius: 16,
-        }}
+        style={
+          !compact && {
+            backgroundColor: next ? palette.cream : "#e6f0df",
+            padding: 6,
+            borderRadius: 16,
+          }
+        }
       >
         <Icon
           name={next ? "next" : "check"}
-          size={19}
-          color={next ? "#945b05" : "#3f6938"}
+          size={compact ? 16 : 19}
+          color={color}
         />
       </View>
-      <Text style={s.label}>
+      <Text style={[s.label, compact && { fontSize: 15, color }]}>
         {next
           ? t("Следующий осмотр", "Nächste Durchsicht")
           : t("Сделано", "Erledigt")}
@@ -166,8 +258,10 @@ export function FieldLabel({ next = false }: { next?: boolean }) {
 }
 export function HiveList({ onSelect }: { onSelect: () => void }) {
   const { data, hive, save, t, displayName } = useApiary();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 360;
   const last = new Map<string, string>();
-  for (const note of data.notes)
+  for (const note of data.notes.filter((n) => !isDeleted(n)))
     if (!last.has(note.hiveId)) last.set(note.hiveId, note.createdAt);
   const date = new Intl.DateTimeFormat(t("ru-RU", "de-DE"), {
     day: "numeric",
@@ -192,27 +286,25 @@ export function HiveList({ onSelect }: { onSelect: () => void }) {
                 paddingVertical: 10,
                 borderTopWidth: i ? StyleSheet.hairlineWidth : 0,
                 borderColor: line,
-                backgroundColor:
-                  Platform.OS !== "android" && pressed
-                    ? "#f4eddd"
-                    : active
-                      ? "#fff3d4"
-                      : "white",
+                backgroundColor: active ? palette.cream : "white",
               },
+              pressed && s.pressed,
             ]}
             onPress={() => {
               if (save({ selected: h.id })) onSelect();
             }}
           >
             <Icon name="hive" color={active ? "#8e5500" : muted} />
-            <Text style={[s.label, { flex: 1 }]}>
-              {t("Улей", "Volk")} {displayName(h)}
-            </Text>
-            <Text style={[s.hint, { fontSize: 14 }]}>
-              {visit
-                ? date.format(new Date(visit))
-                : t("Нет записей", "Keine Einträge")}
-            </Text>
+            <View style={[!stacked && s.row, { flex: 1 }]}>
+              <Text style={[s.label, !stacked && { flex: 1 }]}>
+                {t("Улей", "Volk")} {displayName(h)}
+              </Text>
+              <Text style={[s.hint, { fontSize: 14 }]}>
+                {visit
+                  ? date.format(new Date(visit))
+                  : t("Нет записей", "Keine Einträge")}
+              </Text>
+            </View>
             <View
               style={{
                 width: 24,
@@ -237,6 +329,7 @@ export function HiveList({ onSelect }: { onSelect: () => void }) {
 }
 export function Page({
   title,
+  subtitle,
   children,
   picker = true,
   refreshable = false,
@@ -244,6 +337,7 @@ export function Page({
   action,
 }: {
   title: string;
+  subtitle?: string;
   children: ReactNode;
   picker?: boolean;
   refreshable?: boolean;
@@ -254,6 +348,7 @@ export function Page({
   const [open, setOpen] = useState(false);
   const closeSheet = useCallback(() => setOpen(false), []);
   const { width, fontScale, height } = useWindowDimensions();
+  const introHive = useContext(IntroTarget);
   const artWidth = Math.min(154, Math.round(width * 0.37));
   const showArt = picker && width >= 355 && fontScale <= 1.12 && height > 640;
   return (
@@ -280,10 +375,11 @@ export function Page({
           contentContainerStyle={s.content}
         >
           <View style={[s.row, { marginBottom: 4 }]}>
-            <View style={{ flex: 1, gap: 12 }}>
+            <View style={{ flex: 1, gap: subtitle ? 4 : 12 }}>
               <Text accessibilityRole="header" style={s.title}>
                 {title}
               </Text>
+              {subtitle && <Text style={s.hint}>{subtitle}</Text>}
               {picker && (
                 <Pressable
                   accessibilityRole="button"
@@ -294,19 +390,23 @@ export function Page({
                   style={({ pressed }) => [
                     s.row,
                     s.pill,
-                    Platform.OS !== "android" &&
-                      pressed && { backgroundColor: "#fff1cc" },
+                    { paddingVertical: 6 },
+                    pressed && s.pressed,
                   ]}
                 >
                   <Icon name="hive" size={20} />
-                  <Text numberOfLines={1} style={s.label}>
+                  <Text numberOfLines={3} style={[s.label, { fontSize: 16 }]}>
                     {t("Улей", "Volk")} {displayName(hive)}
                   </Text>
                   <Icon name="down" size={17} />
                 </Pressable>
               )}
             </View>
-            {showArt && <ApiaryArt width={artWidth} />}
+            {showArt && (
+              <View collapsable={false} ref={introHive}>
+                <ApiaryArt width={artWidth} />
+              </View>
+            )}
             {action}
           </View>
           {children}
@@ -324,14 +424,22 @@ export function Page({
           >
             <ScrollView contentContainerStyle={s.content}>
               <View style={[s.row, { justifyContent: "space-between" }]}>
-                <Text style={[s.title, { fontSize: 27, flexShrink: 1 }]}>
+                <Text
+                  accessibilityRole="header"
+                  style={[s.title, { fontSize: 27, flexShrink: 1 }]}
+                >
                   {t("Выбрать улей", "Volk auswählen")}
                 </Text>
                 <Pressable
                   accessibilityLabel={t("Закрыть", "Schließen")}
                   accessibilityRole="button"
                   onPress={() => setOpen(false)}
-                  style={[s.pill, s.row]}
+                  style={({ pressed }) => [
+                    s.pill,
+                    s.row,
+                    { alignSelf: "center" },
+                    pressed && s.pressed,
+                  ]}
                 >
                   <Icon name="close" size={18} />
                 </Pressable>

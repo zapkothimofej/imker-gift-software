@@ -71,7 +71,10 @@ export function liveScribe(
     clearTimeout(timeout);
     abort.abort();
     releaseAudio();
-    socket?.close();
+    if (socket) {
+      socket.onclose = socket.onmessage = socket.onerror = null;
+      socket.close();
+    }
     queue.length = 0;
     resolve(text);
   }

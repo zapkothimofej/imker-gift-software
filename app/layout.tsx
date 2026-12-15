@@ -1,10 +1,29 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
+import { siteOrigin } from "./lib/brand";
+import { palette } from "./lib/appearance";
 import "./globals.css";
 
+const colors = Object.fromEntries(
+  Object.entries(palette).map(([name, value]) => ["--" + name, value])
+) as React.CSSProperties;
+
+const onest = localFont({
+  src: "./fonts/onest-latin.woff2",
+  weight: "100 900",
+  variable: "--onest",
+});
+const vollkorn = localFont({
+  src: "./fonts/vollkorn-latin.woff2",
+  weight: "640",
+  variable: "--vollkorn",
+  adjustFontFallback: "Times New Roman",
+});
+
 export const metadata: Metadata = {
-  title: "Пасека",
-  description: "Быстрые записи по ульям",
-  manifest: "/manifest.webmanifest",
+  metadataBase: new URL(siteOrigin),
+  title: "Imker Logbuch",
+  description: "Durchsichten und Notizen zu deinen Bienenvölkern",
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
@@ -15,15 +34,16 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
-    title: "Пасека"
+    statusBarStyle: "black-translucent"
   }
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f6f5f0",
+  // The journal uses the same paper background in both system appearances.
+  colorScheme: "light",
+  themeColor: palette.paper,
   interactiveWidget: "resizes-content",
   viewportFit: "cover"
 };
@@ -34,7 +54,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ru">
+    <html lang="de" className={onest.variable + " " + vollkorn.variable} style={colors}>
+      <head>
+        <meta name="apple-mobile-web-app-title" content="Imker Logbuch" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+      </head>
       <body>{children}</body>
     </html>
   );

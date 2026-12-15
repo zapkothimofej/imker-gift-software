@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   AppState,
   Linking,
-  Modal,
   Pressable,
   Platform,
   ScrollView,
@@ -18,9 +17,11 @@ import {
   useAudioRecorder,
 } from "expo-audio";
 import { File } from "expo-file-system";
+import { AppModal } from "./AppModal";
+import { palette } from "../../app/lib/appearance";
 import { useApiary } from "./store";
-import { Button, FieldLabel, Icon, ink, s } from "./ui";
-import { transcribe } from "./transcribe";
+import { Button, FieldLabel, honey, Icon, ink, s } from "./ui";
+import { DictationLimit, transcribe } from "./transcribe";
 
 type Phase =
   | "starting"
@@ -29,6 +30,7 @@ type Phase =
   | "stopping"
   | "ready"
   | "sending"
+  | "limit"
   | "failed"
   | "silent"
   | "error";
@@ -141,8 +143,9 @@ export function Dictation({
       }
       closed.current = true;
       onText(text);
-    } catch {
-      if (!closed.current) setPhase("failed");
+    } catch (error) {
+      if (!closed.current)
+        setPhase(error instanceof DictationLimit ? "limit" : "failed");
     } finally {
       clearTimeout(timeout);
       request.current = null;
@@ -227,6 +230,10 @@ export function Dictation({
       "Не удалось записать звук. Попробуйте ещё раз.",
       "Aufnahme fehlgeschlagen. Bitte erneut versuchen.",
     ),
+    limit: t(
+      "Диктовка временно недоступна. Закройте окно и введите текст вручную.",
+      "Diktatlimit erreicht. Schließe das Fenster und tippe deine Notiz ein.",
+    ),
     failed: t(
       "Не удалось распознать речь. Проверьте интернет.",
       "Übertragung fehlgeschlagen. Bitte prüfe deine Verbindung.",
@@ -237,7 +244,7 @@ export function Dictation({
     ),
   }[phase];
   return (
-    <Modal
+    <AppModal
       transparent
       animationType={Platform.OS === "android" ? "none" : "fade"}
       onShow={start}
@@ -266,15 +273,18 @@ export function Dictation({
         >
           <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
             <View style={{ alignItems: "center", gap: 8 }}>
-              <Text style={s.hint}>
+              <Text style={[s.hint, { textAlign: "center" }]}>
                 {t("Улей", "Volk")} {name}
               </Text>
-              <FieldLabel next={next} />
+              <FieldLabel t={t} next={next} />
               <View
                 style={{
-                  backgroundColor: recording ? "#fbe6df" : "#fff0c8",
+                  backgroundColor: recording ? "#fbe6df" : palette.cream,
                   borderRadius: 32,
-                  padding: 15,
+                  width: 64,
+                  height: 64,
+                  alignItems: "center",
+                  justifyContent: "center",
                   marginTop: 8,
                 }}
               >
@@ -283,7 +293,7 @@ export function Dictation({
                 ) : (
                   <Icon
                     name="mic"
-                    color={recording ? "#b13522" : ink}
+                    color={recording ? palette.rust : ink}
                     size={32}
                   />
                 )}
@@ -310,16 +320,22 @@ export function Dictation({
                       accessibilityRole="button"
                       accessibilityState={{ selected: language === lang }}
                       onPress={() => setLanguage(lang)}
-                      style={[
+                      style={({ pressed }) => [
                         s.row,
                         s.pill,
-                        language === lang && {
-                          backgroundColor: "#fff0c8",
-                          borderColor: "#ffbe38",
+                        {
+                          flexShrink: 1,
+                          justifyContent: "center",
+                          alignSelf: "stretch",
                         },
+                        language === lang && {
+                          backgroundColor: palette.cream,
+                          borderColor: honey,
+                        },
+                        pressed && s.pressed,
                       ]}
                     >
-                      <Text style={s.label}>
+                      <Text style={[s.label, { textAlign: "center" }]}>
                         {lang === "de" ? "Deutsch" : "Русский"}
                       </Text>
                     </Pressable>
@@ -327,8 +343,8 @@ export function Dictation({
                 </View>
                 <Text style={[s.hint, { textAlign: "center" }]}>
                   {t(
-                    "Для распознавания запись отправляется в ElevenLabs через интернет.",
-                    "Zur Texterkennung wird die Aufnahme über das Internet an ElevenLabs gesendet.",
+                    "Запись отправляется на сервер для распознавания речи.",
+                    "Deine Aufnahme wird zur Spracherkennung an einen Server gesendet.",
                   )}
                 </Text>
                 <Button
@@ -356,11 +372,7 @@ export function Dictation({
               accessibilityRole="button"
               disabled={phase === "stopping"}
               onPress={cancel}
-              style={{
-                minHeight: 44,
-                justifyContent: "center",
-                alignItems: "center",
-              }}
+              style={({ pressed }) => [s.quietButton, pressed && s.pressed]}
             >
               <Text style={s.label}>
                 {canSend
@@ -371,6 +383,6 @@ export function Dictation({
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }

@@ -1,19 +1,25 @@
-# Gift Handover
+# Imker Logbuch auf dem iPhone
 
-## Vor dem Uebergeben
+## Beim ersten Start
 
-1. `ELEVENLABS_API_KEY` in Vercel Production setzen.
-2. Production neu deployen.
-3. Auf dem Ziel-iPhone in Safari oeffnen: `https://imker-gift-software.vercel.app`.
-4. Ueber den Teilen-Button zum Home-Bildschirm hinzufuegen.
-5. Home-Screen-App oeffnen, Mikrofon erlauben, eine russische Testnotiz diktieren.
-6. Testnotiz speichern, App schliessen, App neu oeffnen und pruefen, ob die Notiz noch da ist.
+1. In Safari [imker.thimofej.de](https://imker.thimofej.de) öffnen und auf **App öffnen** tippen.
+2. E-Mail-Adresse eingeben und den Code aus dem Postfach bestätigen. Bei einer aktiven Sitzung öffnet sich die Durchsicht direkt.
+3. Über **Teilen** zum **Home-Bildschirm** hinzufügen. Die App über den Bienenstock starten. Je nach Gerätekonfiguration kann eine erneute Anmeldung nötig sein.
+4. Unter **Völker → Sprache / Язык** die Oberfläche wählen. Direkt darunter lässt sich die Diktiersprache unabhängig davon einstellen.
+5. Am gewünschten Volk einen kurzen Eintrag tippen oder das Mikrofon starten und danach stoppen. Den erkannten Text prüfen und **Eintrag speichern** antippen.
+6. Im Journal den Eintrag prüfen. Über das Wolkensymbol kontrollieren, dass der Status **Synchronisiert** lautet. Nach dem erneuten Öffnen dasselbe Volk auswählen und den Eintrag prüfen.
 
-## Update auf dem bisherigen iPhone
+## Bisheriges iPhone und ältere Webadresse
 
-1. Offene Eingaben speichern. Dieselbe installierte App und dieselbe HTTPS-Adresse beibehalten.
-2. Nach der Veröffentlichung die App mit Internetverbindung vollständig schließen und über das bisherige Symbol öffnen. Nicht löschen oder neu installieren.
-3. Im Journal den richtigen Stock auswählen und die bisherigen Einträge prüfen. Bei unerwartet leerem Journal erst die bisherige App und Adresse prüfen, keine Website-Daten löschen.
-4. Unter „Пасека“ über „Скачать резервную копию“ die JSON-Datei mit allen Stöcken und Notizen in Dateien sichern. Die Datei enthält Klartext. Der Export ist manuell, es gibt keinen automatischen Cloud-Abgleich und keinen Dateiimport in der App.
+1. Eine bestehende Installation zunächst behalten. Offene Eingaben speichern. Das bisherige Journal auf demselben Gerät, in derselben App und unter derselben Adresse öffnen. Unter **Völker → Sicherung herunterladen** oder **Пасека → Скачать резервную копию** die JSON-Datei in „Dateien“ sichern. Sie enthält die Notizen im Klartext.
+2. Beim ersten Anmelden kann das lokale Journal ins Konto kopiert werden. Bei einem anderen Konto die angezeigte Adresse genau prüfen. Das Original bleibt im bisherigen Browser.
+3. Beim Wechsel vom [alten Weblink](https://imker-gift-software.vercel.app) kann ein zweites Fenster die Übernahme durchführen. Im Konto unter **Völker → Vom bisherigen Weblink kopieren** lässt sich der Vorgang noch einmal starten. Wenn das alte Gerät ein eigenes Speicherfach nutzt, die zuvor gesicherte Datei unter **Sicherungsdatei auswählen** einlesen und die Ergänzung bestätigen.
+4. Anzahl der Völker und den letzten Eintrag prüfen. Bei einem unerwartet leeren Journal zuerst Adresse, Browser und Konto kontrollieren. Safari-Website-Daten und alte Installationen aufbewahren, bis die Übernahme geprüft ist.
 
-Die Daten liegen lokal im Speicher der Web-App. Das Löschen der App oder der Safari-Website-Daten, Speicherbereinigung und ein Gerätewechsel können Datenverlust verursachen. Die App schreibt beim Start keine Standardwerte. Bei Lesefehlern bleiben vorhandene Rohdaten unangetastet und können, sofern lesbar, heruntergeladen werden.
+## Vor der Fahrt zum Stand
+
+Das Kontojournal öffnen, solange noch Empfang besteht. In der geöffneten App kannst du ohne Netz tippen und speichern. Der Abgleich läuft weiter, sobald wieder Netz da ist. Diktat und Übersetzung brauchen Internet. Entwürfe im offenen Tab immer vor dem Schließen speichern.
+
+## Technische Übergabe
+
+Das Diktat verwendet den serverseitigen `ELEVENLABS_API_KEY`. Im Browser und in der installierten App ist dafür kein eigener Schlüssel nötig. Nach einem Schlüsselwechsel das neue Deployment und einen kurzen Testsatz prüfen. Bei fehlendem Mikrofonzugriff bleibt die Texteingabe verfügbar.

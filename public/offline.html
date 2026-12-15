@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf7ef">
+  <title>Imker Logbuch</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100svh;background:#faf7ef;color:#392616;font:17px/1.5 system-ui,sans-serif}
+    main{text-align:center;width:min(410px,90%);padding-block:32px}h1{font:700 36px/1.1 Georgia,serif;letter-spacing:-.04em;margin:12px 0}
+    p{margin:0 auto 24px;color:#6a6154;text-wrap:balance}a{display:block;color:inherit;text-decoration:none;padding:15px;font-weight:600;border-radius:17px}
+    a:focus-visible{outline:3px solid #845312;outline-offset:3px}a+a{margin-top:8px}
+    @media(hover:hover) and (pointer:fine){main a:first-of-type:hover{background:#ffb528}a+a:hover{text-decoration:underline;text-underline-offset:.2em}}
+    a:first-of-type{background:#ffc044}[hidden]{display:none}
+    @media(display-mode:standalone){body{min-height:100lvh}}
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/apiary.svg" width="136" height="109" alt="">
+    <h1>Du bist offline</h1>
+    <p>Sobald du wieder Netz hast, kannst du das Journal in deinem Konto öffnen.</p>
+    <a href="/app/cloud">Erneut versuchen</a>
+    <a href="/app?local=1" hidden>Lokales Journal öffnen</a>
+  </main>
+  <script>
+    try {
+      const links = document.links;
+      if (localStorage.getItem("imker-language") === "ru") {
+        document.documentElement.lang = "ru";
+        document.title = "Дневник пчеловода";
+        document.querySelector("h1").textContent = "Нет сети";
+        document.querySelector("p").textContent = "Когда появится связь, вы сможете открыть дневник в аккаунте.";
+        links[0].textContent = "Повторить";
+        links[1].textContent = "Открыть местный дневник";
+      }
+      if (localStorage.getItem("imker-pwa-state-v1")) links[1].hidden = false;
+    } catch {}
+  </script>
+</body>
+</html>

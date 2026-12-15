@@ -1,0 +1,67 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Medova · Biene</title>
+<style>body{margin:0;padding:0}button{display:block;width:100%;padding:0;border:0;border-radius:18px;overflow:hidden;background:#ffe19a;cursor:pointer;position:relative}svg{display:block;width:100%}span{position:absolute;bottom:12px;right:14px;font:22px system-ui;color:#562e16aa}button:focus-visible{outline:3px solid #562e16;outline-offset:-4px}</style>
+<style>nav{display:flex;justify-content:center;gap:6px;margin:10px 0}nav button{font:500 13px system-ui;width:auto;padding:8px 12px;color:#562e16;background:#ffe19a}nav button:active{background:#ffbf54}</style><button aria-label="Logo wechseln"><div></div></button><nav><button>Wort → Biene</button><button>Biene → Wort</button><button>Beides</button></nav>
+<script>
+const [scale,width,letters]=[0.02783203125, 184.6916015625, [[0, "M1806 0H1179V71Q1213 72 1266.5 78.0Q1320 84 1340 95Q1371 114 1385.5 138.5Q1400 163 1400 200V1232H1385L901 23H851L390 1257H377V410Q377 287 392.5 223.0Q408 159 440 131Q462 110 531.0 91.0Q600 72 621 71V0H48V71Q93 75 142.5 86.0Q192 97 219 119Q254 147 267.0 205.0Q280 263 280 399V1125Q280 1188 265.0 1228.0Q250 1268 222 1293Q191 1320 146.0 1333.0Q101 1346 57 1348V1419H541L947 355L1294 1245Q1313 1294 1326.5 1347.5Q1340 1401 1341 1419H1804V1348Q1776 1347 1732.5 1339.0Q1689 1331 1669 1324Q1635 1312 1623.0 1284.0Q1611 1256 1611 1223V200Q1611 165 1623.0 141.0Q1635 117 1669 99Q1687 89 1733.0 80.5Q1779 72 1806 71Z"], [50.15302734375, "M948 232Q886 114 782.0 44.0Q678 -26 543 -26Q424 -26 334.5 16.0Q245 58 187 130Q129 202 100.5 298.0Q72 394 72 501Q72 597 102.5 689.5Q133 782 192 856Q249 927 333.5 970.5Q418 1014 523 1014Q631 1014 708.0 980.0Q785 946 833 887Q879 831 901.5 755.0Q924 679 924 590V524H271Q271 427 289.5 348.0Q308 269 348 209Q387 151 450.0 117.5Q513 84 600 84Q689 84 753.5 125.5Q818 167 878 275ZM727 608Q727 664 717.5 728.0Q708 792 687 835Q664 881 624.0 910.0Q584 939 521 939Q416 939 346.5 851.5Q277 764 271 608Z"], [75.00673828125, "M1152 18 808 -4 793 10V102L785 104Q733 46 656.5 9.0Q580 -28 499 -28Q415 -28 336.5 9.5Q258 47 200 115Q141 184 106.5 281.0Q72 378 72 495Q72 602 109.0 698.0Q146 794 211 866Q272 933 360.5 973.0Q449 1013 541 1013Q610 1013 676.5 995.5Q743 978 791 951V1294Q791 1336 777.0 1370.5Q763 1405 738 1423Q710 1442 662.5 1450.5Q615 1459 560 1463V1525L963 1548L978 1533V203Q978 168 991.5 143.5Q1005 119 1031 102Q1050 90 1086.0 87.0Q1122 84 1152 83ZM791 191V768Q783 794 765.0 824.0Q747 854 720 879Q691 904 652.0 920.5Q613 937 561 937Q501 937 450.5 906.0Q400 875 361 817Q324 761 302.5 674.5Q281 588 281 483Q281 399 297.0 330.5Q313 262 351 203Q386 147 440.5 113.0Q495 79 570 79Q650 79 702.5 114.0Q755 149 791 191Z"], [105.03720703124999, "M1033 503Q1033 399 1000.0 298.5Q967 198 906 128Q837 48 746.0 9.0Q655 -30 542 -30Q448 -30 363.0 5.5Q278 41 212 109Q147 176 108.5 272.5Q70 369 70 489Q70 720 204.5 867.0Q339 1014 557 1014Q764 1014 898.5 874.5Q1033 735 1033 503ZM826 501Q826 576 811.0 659.5Q796 743 766 801Q734 863 682.0 900.5Q630 938 555 938Q478 938 423.5 900.0Q369 862 335 796Q303 735 290.0 657.0Q277 579 277 506Q277 410 292.5 328.5Q308 247 342 183Q376 119 427.5 82.5Q479 46 555 46Q680 46 753.0 167.0Q826 288 826 501Z"], [133.06376953125, "M1046 925Q1001 917 960.5 892.5Q920 868 891 806Q832 672 769.0 526.5Q706 381 638 221Q618 175 595.5 112.0Q573 49 554 -9H476Q381 226 301.0 419.5Q221 613 135 816Q115 862 70.5 887.5Q26 913 -19 920V986H437V916Q407 915 362.0 903.5Q317 892 317 872Q317 869 322.0 856.5Q327 844 332 828Q373 726 448.0 543.0Q523 360 570 248Q606 334 660.5 462.0Q715 590 778 748Q788 775 797.0 798.5Q806 822 806 846Q806 863 789.5 876.5Q773 890 750 900Q727 910 705.0 915.0Q683 920 669 922V986H1046Z"], [158.6689453125, "M1006 18Q959 1 923.5 -9.5Q888 -20 843 -20Q765 -20 718.5 16.5Q672 53 659 123H653Q588 51 513.5 13.0Q439 -25 334 -25Q223 -25 151.5 43.0Q80 111 80 221Q80 278 96.0 323.0Q112 368 144 404Q169 434 210.0 457.5Q251 481 287 495Q332 512 469.5 558.0Q607 604 655 630V729Q655 742 649.5 779.0Q644 816 626 849Q606 886 569.5 913.5Q533 941 466 941Q420 941 380.5 925.5Q341 910 325 893Q325 873 334.5 834.0Q344 795 344 762Q344 727 312.5 698.0Q281 669 225 669Q175 669 151.5 704.5Q128 740 128 784Q128 830 160.5 872.0Q193 914 245 947Q290 975 354.0 994.5Q418 1014 479 1014Q563 1014 625.5 1002.5Q688 991 739 953Q790 916 816.5 852.5Q843 789 843 689Q843 546 840.0 435.5Q837 325 837 194Q837 155 850.5 132.0Q864 109 892 93Q907 84 939.5 83.0Q972 82 1006 82ZM657 546Q572 521 508.0 497.0Q444 473 389 437Q339 403 310.0 356.5Q281 310 281 246Q281 163 324.5 124.0Q368 85 435 85Q506 85 560.0 119.5Q614 154 651 201Z"]]]
+const unit=x=>Math.min(1,Math.max(0,x)),out=x=>1-(1-unit(x))**3
+function frame(t){
+ const ease=(a,b)=>{let v=unit((t-a)/(b-a));return v*v*(3-2*v)}
+ const move=ease(0,760),body=ease(305,1010),fill=ease(205,555)
+ const head=ease(465,895),wings=ease(555,1000)
+ const x=240+(120.4-width/2)*(1-move),y=140+10*body-2.2*Math.sin(Math.PI*body)
+ const tilt=-9*body-2.6*Math.sin(Math.PI*body)
+ const flap=(.5-.5*Math.cos((t-600)*.024))*ease(600,820)*(1-ease(895,1200))
+ const size=.82+body
+ const word=letters.map(([a,d],i)=>{
+ if(i===3)return ''
+ const f=ease(Math.abs(i-3)*18,640+Math.abs(i-3)*15),z=1-f
+ return `<path opacity="${1-f*f*(3-2*f)}" transform="translate(${(a-120.4)*z+(i<3?-16:16)*f} ${13.7*z}) scale(${scale*z} ${-scale*z})" d="${d}"/>`
+ }).join('')
+ const wing=(a,w,c)=>`<g transform="translate(-2 -10) rotate(${a}) scale(${w} ${1-.31*flap})"><path d="M0 0C-14 -7 -19 -36 -3 -36C13 -36 14 -14 0 0Z" fill="${c}" stroke="#562e16" stroke-width="2.7"/></g>`
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270"><defs><linearGradient id="gold" x1="25%" x2="70%" y1="0%" y2="100%"><stop stop-color="#ffb628"/><stop offset=".62" stop-color="#f39818"/><stop offset="1" stop-color="#df740c"/></linearGradient></defs>
+ <rect width="480" height="270" fill="#ffe19a"/>
+
+ <g transform="translate(${x} ${y}) rotate(${tilt})" fill="#562e16">
+ ${word}
+ <g transform="scale(${size}) translate(${3.5*body} -1)">
+ <g transform="translate(0 -10) scale(${wings}) translate(0 10)">
+ ${wing(11+15*flap,.91,'#fff1c8')}
+ ${wing(-40-18*flap,1.08,'#fffbee')}
+
+ </g>
+ <path transform="translate(${-17-15*body} 1) scale(${head}) translate(32 -1)" opacity="${head}" fill="#562e16" d="M-26 -4L-39 1 -25 6Z"/>
+ <rect x="${-17-15*body}" y="-16" width="${34+23*body}" height="34" rx="17"/>
+ <ellipse cy="1" rx="${9.4*(1-fill)}" ry="${15.1*(1-fill)}" fill="#ffe19a"/>
+ <g opacity="${body}" transform="translate(-3 1) scale(${.55+.45*body} 1) translate(3 -1)">
+ <path fill="url(#gold)" d="M-18 -13Q-26 1 -18 15Q-34 11 -28 -5Q-25 -11 -18 -13ZM-10 -13H-1Q-8 1 -1 15H-10Q-18 1 -10 -13ZM7 -13H10A14 14 0 0 1 10 15H7Q0 1 7 -13Z"/>
+
+ </g><g transform="translate(13 0) scale(${head}) translate(-13 0)">
+ <circle cx="23" cy="-2" r="13" fill="#562e16"/>
+ <circle cx="27" cy="-5" r="2.5" fill="#fff9de"/>
+ <path d="M19 -12Q17 -22 22 -25M26 -12Q29 -20 36 -20" stroke="#562e16" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+ <g fill="#562e16"><circle cx="22" cy="-25" r="2.4"/><circle cx="36" cy="-20" r="2.4"/></g>
+
+ </g></g></g></svg>`
+}
+const stage=document.querySelector('div'),buttons=document.querySelectorAll('button')
+let pos=0,raf,auto
+function show(p){pos=p;stage.innerHTML=frame(p)}
+function play(target,loop=false){
+ clearTimeout(auto);cancelAnimationFrame(raf)
+ if(pos===target)show(1200-target)
+ const start=performance.now(),from=pos,dir=Math.sign(target-from)
+ function tick(now){
+ const elapsed=Math.max(0,(now-start)*1200/1400)
+ show(from+dir*Math.min(elapsed,Math.abs(target-from)))
+ if(pos!==target)raf=requestAnimationFrame(tick)
+ else if(loop)auto=setTimeout(()=>play(0),500)
+ }
+ raf=requestAnimationFrame(tick)
+}
+buttons[0].onclick=()=>play(pos>600?0:1200)
+buttons[1].onclick=()=>play(1200)
+buttons[2].onclick=()=>play(0)
+buttons[3].onclick=()=>{show(0);play(1200,true)}
+show(0)
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)auto=setTimeout(()=>play(1200,true),750)
+</script></html>

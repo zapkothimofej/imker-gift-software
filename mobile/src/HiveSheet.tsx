@@ -3,13 +3,14 @@ import {
   AccessibilityInfo,
   Animated,
   useAnimatedValue,
-  Modal,
   PanResponder,
   Platform,
   View,
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppModal } from "./AppModal";
+import { palette } from "../../app/lib/appearance";
 
 export function HiveSheet({
   onClose,
@@ -20,14 +21,14 @@ export function HiveSheet({
 }) {
   if (Platform.OS !== "android")
     return (
-      <Modal
+      <AppModal
         presentationStyle="pageSheet"
         allowSwipeDismissal
         animationType="slide"
         onRequestClose={onClose}
       >
         {children}
-      </Modal>
+      </AppModal>
     );
   return <AndroidSheet onClose={onClose}>{children}</AndroidSheet>;
 }
@@ -58,13 +59,13 @@ function AndroidSheet({
     [y, height, reduce, onClose],
   );
   return (
-    <Modal transparent animationType="none" onRequestClose={onClose}>
+    <AppModal transparent animationType="none" onRequestClose={onClose}>
       <Animated.View
         pointerEvents="none"
         style={{
           position: "absolute",
           inset: 0,
-          backgroundColor: "#29251e",
+          backgroundColor: palette.ink,
           opacity: y.interpolate({
             inputRange: [0, height],
             outputRange: [0.36, 0],
@@ -75,7 +76,7 @@ function AndroidSheet({
       <Animated.View
         style={{
           flex: 1,
-          backgroundColor: "#f8f6ef",
+          backgroundColor: palette.paper,
           transform: [{ translateY: y }],
         }}
       >
@@ -100,7 +101,7 @@ function AndroidSheet({
         </SafeAreaView>
         {children}
       </Animated.View>
-    </Modal>
+    </AppModal>
   );
 }
 

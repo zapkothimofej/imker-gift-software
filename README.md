@@ -1,56 +1,73 @@
-# Imker Gift Software
+# Imker Logbuch
 
-Ein Geburtstagsprojekt fuer eine persoenliche Imker-Software.
+[Imker Logbuch](https://imker.thimofej.de) ist eine deutsch-russische Stockkarte für den Bienenstand. Eine Durchsicht hält fest, was erledigt wurde und was beim nächsten Besuch ansteht. Die Oberfläche und die Diktiersprache lassen sich unter **Völker** getrennt einstellen. Beide starten auf Deutsch.
 
-Die russischsprachige Web-App ist als persönliche Stockkarte im Einsatz. Der [Veröffentlichungsplan](docs/VEROEFFENTLICHUNGSPLAN.md) enthält den Marktvergleich, den Preistest und die nächsten Schritte für eine öffentliche Version.
+## Einstieg
 
-## Ziele
+- Die [Startseite](https://imker.thimofej.de) zeigt ein interaktives Beispieldiktat ohne Mikrofon. Die [russische Fassung](https://imker.thimofej.de/ru) merkt sich die Sprachwahl.
+- **App öffnen** führt ins [Kontojournal](https://imker.thimofej.de/app/cloud). Eine aktive Sitzung öffnet das Journal direkt. Bei öffentlicher Registrierung reicht der Code aus dem Postfach auch für das Anlegen eines Kontos.
+- Ein neues Webkonto beginnt mit einem Volk. Bestehende Journale behalten ihre Völker, Zeitstempel und Notizen. Neue Völker und das Archiv findest du unter **Völker**.
+- Die installierte Web-App startet ebenfalls beim Konto. Das bisherige [lokale Journal](https://imker.thimofej.de/app?local=1) bleibt in seinem ursprünglichen Browser und unter seiner ursprünglichen Domain erhalten. Details zur [Übernahme vom bisherigen iPhone](docs/GIFT-HANDOVER.md).
+- Der native Client hat zusätzliche Zugangsregeln. [Einrichtung, Testplätze und Veröffentlichung der mobilen Beta](docs/BETA.md).
 
-- Ein echtes, nuetzliches Geschenk fuer den Imker-Alltag bauen.
-- Die Arbeitsweise deines Vaters verstehen, bevor Features festgelegt werden.
-- Offline-, Wetter-, Standort-, Datenschutz- und Bedienbarkeitsfragen frueh klaeren.
-- Danach einen kleinen, stabilen MVP schneiden.
+## Daten und Offline-Betrieb
 
-## MVP-Stand
+Das Kontojournal vor der Fahrt mit Netz öffnen. Einträge werden zuerst im Browser gespeichert und bei erneuter Verbindung abgeglichen. Der erste Kontozugriff nach einem Neustart braucht Internet. Der Service Worker speichert nur die öffentliche lokale App und ihre statischen Dateien. Sitzungen, das Kontojournal und API-Antworten gehören nie in den Offline-Cache.
 
-- PWA für das iPhone mit russischer und deutscher Oberfläche.
-- Startbestand: Stoecke `1` bis `8`.
-- Neue Stoecke koennen angelegt werden.
-- Pro Stock werden `Сделано` und `В следующий раз` gespeichert.
-- Notizen bleiben im lokalen Speicher des Handys.
-- Spracheingabe laeuft ueber eine Server-Route zu ElevenLabs Speech-to-Text.
-- Der ElevenLabs-Key liegt nur in `ELEVENLABS_API_KEY`, nicht im Browser-Code.
+Ein Entwurf bleibt pro Volk, Konto und Tab erhalten, auch beim Neuladen. Erst **Eintrag speichern** übernimmt ihn ins Journal. Änderungen an synchronisierten Völkern und Einträgen behalten die Originale. Im Journal lassen sich Einträge suchen, frühere Fassungen ansehen und gelöschte Einträge aus dem Papierkorb zurückholen. Pro Konto hält die Datenbank bis zu 20 Journalstände vor.
 
-## Sprachen und Übersetzung
+Unter **Völker → Daten und Sicherungen** kannst du eine JSON-Datei herunterladen und wieder einlesen. Sie enthält Klartext. Beim Einlesen werden fehlende Daten ergänzt, abweichende Originale als Kopien erhalten und identische Einträge übersprungen.
 
-Unter **Пасека → Язык / Sprache** lässt sich die Oberfläche umstellen. Die Diktiersprache ist separat wählbar. Beide Einstellungen starten auf Russisch und bleiben auf dem Gerät gespeichert.
+Die [Hinweise zu deinen Daten](https://imker.thimofej.de/daten) erklären die beteiligten Dienste und den Kontakt für Löschanfragen. Diktat über ElevenLabs und Übersetzung über Vercel AI Gateway und OpenAI benötigen Internet. Nur nach Bestätigung wird das ausgewählte russische Textfeld übersetzt. Die Übersetzung bleibt eine vorübergehende Ansicht.
 
-Bei russischem Text erscheint im Diktat und im Journal die Option **На немецкий** bzw. **Auf Deutsch übersetzen**. Erst nach Bestätigung geht der Inhalt dieses Feldes über Vercel AI Gateway an OpenAI. Die Übersetzung benötigt Internet, kann Fehler enthalten und wird nur vorübergehend angezeigt. Journal und Sicherung behalten die Originale.
+## Lokale Entwicklung
 
-Die Route verwendet Vercel OIDC oder einen serverseitigen `AI_GATEWAY_API_KEY`. Für lokale Tests mit dem verknüpften Vercel-Projekt kann ein Entwicklungstoken über `vercel env pull` bezogen werden. Anfragen können Kosten verursachen. Die Begrenzung auf 15 Anfragen pro Minute und IP gilt je laufender Serverinstanz. Vor einer öffentlichen Freigabe den Zugriff und das Ausgabenlimit zentral absichern.
+Für alle Prüfungen Node.js ab 22.13, npm, PostgreSQL mit lokalen Testdatenbanken und die Browser von Playwright verwenden. Das Frontend und das lokale Journal lassen sich ohne Dienstzugänge starten.
 
-## Projektstruktur
+```sh
+npm ci
+npx playwright install chromium webkit
+npm run dev
+```
 
-- `docs/QUESTIONS.md` - priorisierte Fragenliste fuer die Produktklaerung.
-- `docs/ANSWER-TEMPLATE.md` - Vorlage zum Beantworten der Fragen.
-- `docs/PRD-DRAFT.md` - erster PRD-Rahmen, noch ohne finale Scope-Entscheidung.
-- `docs/DECISIONS.md` - technische und produktbezogene Entscheidungen.
-- `docs/GIFT-HANDOVER.md` - kurze Checkliste fuer die Geschenk-Uebergabe.
-- `tests/smoke.test.mjs` - Repo-Smoke-Test fuer das initiale Geruest.
+Eine eigene, ignorierte `.env.local` aus [.env.local.example](.env.local.example) einrichten. Eine vorhandene Datei zuerst prüfen. Entwicklungszugänge und Produktionsdatenbank strikt trennen. Die Tests mit Datenbank verwenden eigene temporäre Datenbanken.
 
-## Lokale Checks
+| Variable | Verwendung |
+| --- | --- |
+| `CLERK_PUBLISHABLE_KEY` | Öffentliche Kennung der Clerk-Instanz für die Anmeldung |
+| `CLERK_SECRET_KEY` | Serverseitige Prüfung aktiver Sitzungen derselben Instanz |
+| `BETA_DATABASE_URL` | PostgreSQL mit dem [Schema für Konten und Journalversionen](db/beta.sql) |
+| `ELEVENLABS_API_KEY` | Serverseitiger Schlüssel ausschließlich für Spracherkennung |
+| `AI_GATEWAY_API_KEY` | Optional für Übersetzungen außerhalb der Vercel-Umgebung mit OIDC |
 
-```bash
-npm install
-npm test
+Für ein neues lokales Konto-Backend eine eigene Datenbank anlegen und das Schema ausschließlich dort laden. Die Clerk-Instanz für diese Umgebung muss Entwicklungszugänge verwenden.
+
+```sh
+createdb -h localhost imker_dev
+psql -h localhost -d imker_dev -v ON_ERROR_STOP=1 -f db/beta.sql
+BETA_DATABASE_URL=postgres://localhost/imker_dev npm run dev
+```
+
+## Verifikation und Veröffentlichung
+
+```sh
 npm run lint
-npm run build
+npm run test:all
+npm run test:beta
+sh tests/check-beta-api.sh
+npm run test:account
 ```
 
-## Environment
+`test:all` baut die App vor den UI-Tests. Der separate Kontotest benötigt ein eigenes Clerk-Testprojekt mit E-Mail-Codes. Er verweigert Produktionsschlüssel, erstellt zwei temporäre Testnutzer und räumt diese und seine Datenbank anschließend auf. Unter [mobile](mobile) zusätzlich `npm run lint` und `npm run typecheck` ausführen.
 
-```bash
-cp .env.local.example .env.local
-```
+Die produktiven Funktionen laufen in Frankfurt bei der Datenbank. Das Hosting und beide Adressen teilen das vollständige Next.js-Projekt. Vor der Umschaltung mit `vercel deploy --prod --skip-domain` bereitstellen. Auf der neuen Adresse die Datenbankprobe und die Ablehnung anonymer Anfragen an alle vier Konto-APIs prüfen. Erst dann das geprüfte Deployment mit `vercel promote` übernehmen. Anschließend beide Adressen und eine echte Anmeldung testen. Keine privaten Schlüssel in den Browser, ins Repository oder in EAS kopieren.
 
-Danach `ELEVENLABS_API_KEY` setzen.
+Diktat und Übersetzung können Kosten verursachen. Die Web-APIs begrenzen Anfragen pro laufender Instanz und Adresse. Das ist kein gemeinsames Ausgabenlimit. Vor breiter Öffnung Kostenlimits beim Anbieter prüfen. Die getrennte mobile Beta hat zusätzlich ein serverseitiges Tageskontingent pro Platz.
+
+## Gestaltung
+
+Das [Bienenstockmotiv](public/apiary.svg) ist die gemeinsame Vorlage für Website und App. `npm run icons` erzeugt Web-, Apple- und Expo-Symbole. Ein natives App-Symbol erfordert einen neuen Build.
+
+Nach Änderungen an der Titelschrift oder am Motiv zuerst `npm run build` und dann `npm run covers` ausführen. Die Linkvorschauen für Deutsch und Russisch entstehen aus den fertig gerenderten Startseiten. Sie werden beim normalen Seitenbesuch nicht mitgeladen.
+
+Die Überschrift kombiniert Vollkorn mit [eigens gezeichneten Buchstaben](app/medova/lettering.tsx). Die übrige Oberfläche verwendet Onest. Alle Schriften werden lokal geladen. Die lateinischen und kyrillischen WOFF2-Dateien stammen aus den jeweiligen Fontsource-Paketen. Vollkorn ist mit FontTools auf die Stärke 640 festgelegt. Die [Vollkorn-Lizenz](app/fonts/vollkorn-license.txt) und [Onest-Lizenz](app/fonts/onest-license.txt) liegen bei.

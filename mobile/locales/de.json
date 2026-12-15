@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Imker Logbuch",
+    "NSMicrophoneUsageDescription": "Mit dem Mikrofon kannst du deine Durchsicht diktieren."
+  },
+  "android": {
+    "app_name": "Imker Logbuch"
+  }
+}

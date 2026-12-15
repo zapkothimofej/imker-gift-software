@@ -1,27 +1,25 @@
-import { useEffect, useState } from "react";
+import { appName } from "../lib/brand";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 export type Language = "ru" | "de";
 export type Translate = (ru: string, de: string) => string;
 
-export function useLanguage() {
-  const [language, setLanguage] = useState<Language>("ru");
-  const [speech, setSpeech] = useState<Language>("ru");
+export function useLanguage(updateMetadata = true) {
+  const [language, setLanguage] = useState<Language>("de");
+  const [speech, setSpeech] = useState<Language>("de");
   const [storageError, setStorageError] = useState(false);
   const t: Translate = (ru, de) => (language === "de" ? de : ru);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     try {
-      if (localStorage.getItem("imker-language") === "de") setLanguage("de");
-      if (localStorage.getItem("imker-speech") === "de") setSpeech("de");
+      if (localStorage.getItem("imker-language") === "ru") setLanguage("ru");
+      if (localStorage.getItem("imker-speech") === "ru") setSpeech("ru");
     } catch {
       setStorageError(true);
     }
   }, []);
 
-  useEffect(() => {
-    document.documentElement.lang = language;
-    document.title = language === "de" ? "Bienenstand" : "Пасека";
-  }, [language]);
+  useLanguageMetadata(language, updateMetadata);
 
   function choose(key: "language" | "speech", value: string) {
     if (value !== "de" && value !== "ru") return;
@@ -35,4 +33,23 @@ export function useLanguage() {
     }
   }
   return { language, speech, choose, t, storageError };
+}
+
+export function useLanguageMetadata(language: Language, updateMetadata = true) {
+  useEffect(() => {
+    if (!updateMetadata) return;
+    document.documentElement.lang = language;
+    // The streamed page metadata can restore the default title after hydration.
+    const updateTitle = () => {
+      if (document.title !== appName[language]) document.title = appName[language];
+    };
+    updateTitle();
+    const observer = new MutationObserver(updateTitle);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", appName[language]);
+    document.querySelector('link[rel="manifest"]')?.setAttribute(
+      "href", language === "ru" ? "/manifest.ru.webmanifest" : "/manifest.webmanifest"
+    );
+    return () => observer.disconnect();
+  }, [language, updateMetadata]);
 }

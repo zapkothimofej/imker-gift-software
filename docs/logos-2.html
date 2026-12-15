@@ -1,0 +1,29 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sechs Imkerlogos</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:8px;font:14px system-ui}main{max-width:920px;margin:auto;display:grid;grid-template-columns:1fr 1fr;gap:7px}button{border:0;cursor:pointer;color:inherit;background:none;font:inherit}main button{border-radius:15px;height:clamp(128px,25vw,222px);display:grid;place-items:center;padding:0;overflow:hidden}svg{width:100%;max-width:390px;height:100%;overflow:visible}footer{max-width:920px;margin:9px auto;display:flex;align-items:center;justify-content:space-between;font-size:12px}footer button{border:1px solid #8886;padding:7px 12px;border-radius:20px}button:active{opacity:.86}button:focus-visible{outline:3px solid #578cff;outline-offset:-3px}
+</style><main></main><footer><span>Zum Wiederholen Logo antippen</span><button id="all">↻ Alle abspielen</button></footer>
+<script>
+const petal='<path d="M0 -4 C-20 -17 -11 -35 0 -35 S20 -17 0 -4"/>'
+const hex='<path d="M0 -17 14.72 -8.5V8.5L0 17 -14.72 8.5V-8.5Z"/>'
+const group=(s,from,delay=0,origin='0px 0px')=>'<g data-delay="'+delay+'" data-from="'+from+'" style="transform-origin:'+origin+'">'+s+'</g>'
+const repeat=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
+const mark=[
+group('<path d="M-30 -16 0 -34 30 -16V16L0 34 -30 16Z" fill="#ffc346"/>','rotate(-90deg) scale(.4)')+repeat(3,i=>group('<rect x="'+(-18+i*13)+'" y="'+(-6-i*6)+'" width="10" height="'+(22+i*6)+'" rx="5" fill="#183839"/>','translateY(17px)',120+i*80)),
+repeat(2,i=>'<g transform="scale('+(i?-1:1)+' 1)">'+group('<path d="M3 4C3 -48 43 -36 32 -11Q26 2 3 4" fill="#b35438"/>','rotate(65deg)',80*i)+'</g>')+group('<path d="M-18 10H18Q15 23 0 32Q-15 23 -18 10" fill="#ed982d"/>','translateY(16px)',190),
+repeat(5,i=>'<g transform="rotate('+72*i+')">'+group('<path d="M0 -7Q-19 -18 0 -38Q19 -18 0 -7" fill="#fabc47"/>','translateY(18px) rotate(45deg)',i*70)+'</g>')+group('<circle r="7" fill="#fff6cd"/>','scale(.3)',300),
+repeat(4,i=>group('<rect x="'+(i*15-28)+'" y="'+[-13,-28,-22,-9][i]+'" width="11" height="'+[26,56,44,18][i]+'" rx="5.5" fill="'+(i===1?'#e26f3d':'#422620')+'"/>','scaleY(.12)',i*80)),
+group('<path d="M-33 -22Q-8 -22 -3 -12V30Q-15 19 -33 20Z" fill="#855534"/>','scaleX(.1)',70)+group('<path d="M33 -22Q8 -22 3 -12V30Q15 19 33 20Z" fill="#ba7226"/>','scaleX(.1)',150)+group('<circle cy="-23" r="10" fill="#efa11c"/>','translateY(-15px)',260),
+repeat(3,i=>'<g transform="rotate('+120*i+')">'+group('<path d="M0 -4C-32 -36 22 -52 16 -22Q14 -11 0 -4" fill="'+['#ffbb51','#ef7959','#ffd893'][i]+'"/>','rotate(-85deg) scale(.5)',i*100)+'</g>')]
+const names=['Sotavi','Apumi','Nektia','Sumiva','Wabino','Sotika']
+const colors=[['#183839','#fff5da'],['#ffeddb','#833820'],['#482443','#ffe9c2'],['#ffd994','#422620'],['#f5edd9','#674122'],['#202438','#fff7ed']]
+const main=document.querySelector('main')
+names.forEach((name,i)=>{
+const b=document.createElement('button');b.style.background=colors[i][0];b.ariaLabel=name+' abspielen'
+const serif=i===2||i===4
+b.innerHTML='<svg viewBox="0 0 360 160"><g transform="translate(67 80)">'+mark[i]+'</g>'+group('<text x="119" y="81" dy=".33em" fill="'+colors[i][1]+'" font-family="'+(serif?'Georgia,serif':'Arial,sans-serif')+'" font-size="'+[62,60,60,60,60,58][i]+'" font-weight="'+(i===2?400:700)+'" letter-spacing="-2.7">'+name+'</text>','translateX(-15px)',240)+'</svg>'
+main.append(b);b.onclick=()=>play(b)
+})
+function play(root){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+root.querySelectorAll('[data-from]').forEach(g=>{g.getAnimations().forEach(a=>a.cancel());g.animate([{opacity:0,transform:g.dataset.from},{opacity:1,transform:'none'}],{duration:500,delay:+g.dataset.delay,easing:'cubic-bezier(.23,1,.32,1)',fill:'backwards'})})}
+document.querySelector('#all').onclick=()=>play(main);setTimeout(()=>play(main),650)
+</script></html>

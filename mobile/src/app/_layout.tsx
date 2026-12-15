@@ -1,10 +1,19 @@
-import { Tabs } from "expo-router";
+import { MedovaLaunch } from "../MedovaIntro";
+import { useEffect } from "react";
+import { SplashScreen, Tabs } from "expo-router";
+import { useFonts } from "expo-font";
 import { View, Platform, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AccountGate } from "../Account";
 import { useApiary } from "../store";
 import { Icon, ink, muted, line, honey } from "../ui";
+import { palette } from "../../../app/lib/appearance";
+
+void SplashScreen.preventAutoHideAsync().catch(() => {
+  // Expo Go may already have handed off to the app.
+});
+
 function TabIcon({
   name,
   focused,
@@ -15,8 +24,8 @@ function TabIcon({
   return (
     <View
       style={{
-        width: 54,
-        height: 32,
+        width: 50,
+        height: 31,
         borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
@@ -42,20 +51,32 @@ function Navigation() {
                 pressOpacity,
                 hoverEffect,
                 href,
+                style,
                 ...props
-              }) => <Pressable {...props} />,
+              }) => (
+                <Pressable
+                  {...props}
+                  accessibilityRole="tab"
+                  style={({ pressed }) => [style, pressed && { opacity: 0.7 }]}
+                />
+              ),
             }
           : {}),
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: ink,
         tabBarInactiveTintColor: muted,
         tabBarStyle: {
+          backgroundColor: palette.surface,
           borderTopColor: line,
-          height: 68 + bottom,
-          paddingTop: 6,
+          height: 64 + bottom,
+          paddingTop: 5,
         },
         tabBarLabelPosition: "below-icon",
-        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarLabelStyle: {
+          fontFamily: "Onest",
+          fontSize: 13,
+          fontWeight: "600",
+        },
       }}
     >
       <Tabs.Screen
@@ -89,10 +110,23 @@ function Navigation() {
   );
 }
 export default function Layout() {
+  const [loaded, error] = useFonts({
+    Onest: require("../../assets/fonts/Onest.ttf"),
+    Vollkorn: require("../../assets/fonts/Vollkorn.ttf"),
+  });
+  useEffect(() => {
+    if (loaded || error) SplashScreen.hide();
+  }, [loaded, error]);
+  if (!loaded && !error) return null;
+
   return (
-    <AccountGate>
+    <>
       <StatusBar style="dark" />
-      <Navigation />
-    </AccountGate>
+      <AccountGate>
+        <MedovaLaunch>
+          <Navigation />
+        </MedovaLaunch>
+      </AccountGate>
+    </>
   );
 }

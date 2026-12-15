@@ -1,4 +1,8 @@
+export type NoteAction = { kind: "edit"; done: string; next: string } | { kind: "delete" | "restore" };
+export type NoteChange = NoteAction & { id: string; sequence: number; at: string };
+
 export type Note = {
+  changes?: NoteChange[];
   id: string;
   hiveId: string;
   done: string;
@@ -6,7 +10,11 @@ export type Note = {
   createdAt: string;
 };
 
+export type HiveAction = { kind: "rename"; name: string } | { kind: "archive" | "restore" };
+export type HiveChange = HiveAction & { id: string; sequence: number; at: string };
+
 export type Hive = {
+  changes?: HiveChange[];
   id: string;
   name: string;
 };
@@ -38,6 +46,20 @@ const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
 
 export function formatDate(value: string) {
   return dateFormatter.format(new Date(value));
+}
+
+function formatNoteCount(count: number, language: "de" | "ru") {
+  if (language === "de")
+    return count === 0 ? "Keine Einträge" : count === 1 ? "1 Eintrag" : `${count} Einträge`;
+  if (count === 0) return "Нет записей";
+  if (count % 10 === 1 && count % 100 !== 11) return `${count} запись`;
+  if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) return `${count} записи`;
+  return `${count} записей`;
+}
+
+export function hiveCardLabel(name: string, count: number, language: "de" | "ru") {
+  const label = (language === "de" ? "Volk " : "Улей ") + name;
+  return { label, title: /^\p{L}/u.test(name) ? name : label, summary: formatNoteCount(count, language) };
 }
 
 export function createId(prefix: string) {

@@ -1,5 +1,5 @@
 import {
-  exchange,
+  exchange, changeNote, currentNote, isDeleted, previousTexts, hasAdditions,
   JournalConflict,
   InvalidJournal,
   mergeJournal,
@@ -8,7 +8,7 @@ import {
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { database, activate, authorize } from "../app/lib/beta.ts";
+import { database, activate, authorize, reserveDictation } from "../app/lib/beta.ts";
 
 test("Clerk identity, platform, 15 seats, revocation and account deletion", async (t) => {
   assert.ok(
@@ -36,6 +36,16 @@ test("Clerk identity, platform, 15 seats, revocation and account deletion", asyn
   const email = "ios1@example.org";
   const [{ id }] =
     await sql`update beta_accounts set clerk_user_id='user_test' where email=${email} returning id`;
+  await t.test("dictation quota is atomic, isolated and resets at UTC midnight", async () => {
+    const attempts = await Promise.all(Array.from({ length: 20 }, () => reserveDictation(id)));
+    assert.equal(attempts.filter(Boolean).length, 15);
+    const [other] = await sql`select id from beta_accounts where platform='android' limit 1`;
+    assert.equal(await reserveDictation(other.id), true);
+    await sql`update beta_accounts set dictation_day=dictation_day-1 where id=${id}`;
+    assert.equal(await reserveDictation(id), true);
+    const [row] = await sql`select dictation_count from beta_accounts where id=${id}`;
+    assert.equal(row.dictation_count, 1);
+  });
   assert.equal(await activate("other", email, "ios"), null);
   assert.equal(await activate("user_test", email, "android"), null);
   assert.equal(await activate("user_test", "ios2@example.org", "ios"), null);
@@ -138,6 +148,60 @@ test("Clerk identity, platform, 15 seats, revocation and account deletion", asyn
       );
     },
   );
+  await t.test("web sessions share only their own mobile seat and keep version history", async () => {
+    const web = new Request(request.url, { headers: { authorization: "Bearer test", "x-medova-user": "user_test" } });
+    assert.equal((await authorize(request, "web", false, clerk)).status, 403);
+    assert.equal((await authorize(web, "web", true, clerk)).status, 403);
+    assert.equal((await authorize(web, "web", false, clerk)).seat.id, id);
+    const history = await sql`select revision,journal from journal_versions where account_id=${id} order by revision`;
+    assert.deepEqual(history.map(r => r.revision), [1,2,3]);
+    assert.equal(history[0].journal.notes.length, 1);
+    const other = { ...clerk,
+      authenticateRequest: async () => ({ toAuth: () => ({ userId: "user_web", sessionId: "session2" }) }),
+      sessions: { getSession: async () => ({ status: "active", userId: "user_web" }) },
+      users: { getUser: async () => ({ primaryEmailAddress: { emailAddress: "web@example.org", verification: { status: "verified" } } }) }
+    };
+    const separate = new Request(web.url, { headers: { authorization: "Bearer test", "x-medova-user": "user_web" } });
+    const wrongIdentity = { ...other, users: { getUser: async () => ({
+      primaryEmailAddress: { emailAddress: email, verification: { status: "verified" } }
+    }) } };
+    assert.equal((await authorize(separate, "web", false, wrongIdentity)).status,403);
+    const isolated = (await authorize(separate, "web", false, other)).seat;
+    assert.equal((await authorize(separate, "web", false, other)).seat.id, isolated.id);
+    assert.notEqual(isolated.id, id);
+    assert.equal((await authorize(separate, "android", false, other)).status, 403);
+    assert.equal((await authorize(web, "web", false, other)).status, 403);
+    assert.deepEqual(await exchange(sql, isolated.id, 0), { revision: 0 });
+    assert.equal((await sql`select * from journal_versions where account_id=${isolated.id}`).length, 0);
+  });
+  await t.test("edits, offline deletion, late uploads and recovery preserve every version", async () => {
+    const start = await exchange(sql, id, 0);
+    const original = start.journal.notes[0];
+    const payload = (note) => ({hives: start.journal.hives, notes: [note]});
+    const edit = (done, key) => changeNote(original, {kind:"edit",done,next:"next"}, key);
+    const phone = payload(edit("phone","a1"));
+    const web = payload(edit("browser","b1"));
+    const bin = payload(changeNote(original,{kind:"delete"},"d1"));
+    await Promise.all([phone, web, bin].map(x => exchange(sql, id, start.revision, x)));
+    const deleted = await exchange(sql, id, 0);
+    assert.equal(deleted.revision, start.revision + 3);
+    const note = deleted.journal.notes[0];
+    assert.equal(isDeleted(note), true);
+    assert.equal(currentNote(note).done, "browser");
+    assert.deepEqual(previousTexts(note).map(v=>v.done), ["phone",original.done]);
+    assert.deepEqual(await exchange(sql,id,0,start.journal), deleted);
+    assert.deepEqual(await exchange(sql,id,0,phone), deleted);
+    assert.equal(hasAdditions(deleted.journal, start.journal),true);
+    const restored = changeNote(note,{kind:"restore"},"r1");
+    const result = await exchange(sql,id,deleted.revision,payload(restored));
+    assert.equal(isDeleted(result.journal.notes[0]),false);
+    assert.equal(result.journal.notes[0].createdAt,original.createdAt);
+    assert.deepEqual(await exchange(sql,id,0,bin), result);
+    assert.deepEqual(result.journal.notes.slice(1),start.journal.notes.slice(1));
+    await assert.rejects(exchange(sql,id,0,payload(edit("reused","a1"))),JournalConflict);
+    await assert.rejects(exchange(sql,id,0,payload({...note,changes:[{kind:"delete"}]})),InvalidJournal);
+    assert.deepEqual(await exchange(sql,id,0),result);
+  });
   status = "revoked";
   assert.equal((await authorize(request, "ios", true, clerk)).status, 401);
   assert.equal(deleted, false);

@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { authCode, authOptions, sendCode, verifyCode } from "../app/lib/web-auth.ts";
+import { changeHive, hiveLists, hiveName, isArchived, mergeJournal, hasAdditions, InvalidJournal, JournalConflict, noteCounts } from "../app/lib/journal-sync.ts";
+import { hiveCardLabel } from "../app/lib/hive-state.ts";
+import { limited, sameSite } from "../app/lib/web-requests.ts";
+
+test("web and mobile hive cards count visible entries and keep the full colony name", () => {
+  const counts = noteCounts([
+    { hiveId: "a" },
+    { hiveId: "a", changes: [{ kind: "delete", sequence: 1 }] },
+    { hiveId: "b", changes: [{ kind: "delete", sequence: 1 }, { kind: "restore", sequence: 2 }] },
+  ]);
+  assert.deepEqual([...counts], [["a", 1], ["b", 1]]);
+  assert.deepEqual(hiveCardLabel("3", counts.get("a"), "de"), { label: "Volk 3", title: "Volk 3", summary: "1 Eintrag" });
+  assert.deepEqual(hiveCardLabel("Липа", 0, "ru"), { label: "Улей Липа", title: "Липа", summary: "Нет записей" });
+  assert.deepEqual([1, 2, 11, 12, 21, 22].map(n => hiveCardLabel("3", n, "ru").summary),
+    ["1 запись", "2 записи", "11 записей", "12 записей", "21 запись", "22 записи"]);
+});
+
+test("public and invite-only instances offer only enabled sign-in options", () => {
+  const options = (mode, first_factors) => authOptions({ user_settings: { sign_up: {mode} }, auth_config: {first_factors} });
+  assert.deepEqual(options("public", ["email_code", "oauth_token_apple", "oauth_google"]), {
+    registration:true, emailCode:true, providers:["oauth_google"]
+  });
+  assert.deepEqual(options("restricted", ["ticket","oauth_apple","oauth_google","oauth_apple"]), {
+    registration:false, emailCode:false, providers:["oauth_google","oauth_apple"]
+  });
+  assert.equal(options("waitlist",["email_code"]).registration,false);
+  assert.throws(() => authOptions({}));
+});
+
+function attempts(verifyError, status = "complete") {
+  const calls = [];
+  const step = (name, error = null) => async input => {
+    calls.push([name, input]);
+    return { error };
+  };
+  return {
+    calls,
+    signIn: {
+      status, create: step("start"), finalize: step("login"),
+      emailCode: { sendCode: step("send"), verifyCode: step("verify",verifyError) },
+    },
+    signUp: { status, create:step("transfer"), finalize:step("signup") },
+  };
+}
+
+test("a new, verified email can transfer to registration only in public mode", async () => {
+  const transfer = { errors:[{code:"sign_up_if_missing_transfer"}] };
+  const address = "new@example.com";
+  for (const allow of [false,true]) {
+    const {calls,signIn,signUp}=attempts(transfer);
+    await sendCode(signIn,address,allow);
+    assert.deepEqual(calls[0],["start", allow ? {identifier:address,signUpIfMissing:true} : {identifier:address}]);
+    if (allow) {
+      assert.equal(await verifyCode(signIn,signUp,"123456",allow),"complete");
+      assert.deepEqual(calls.slice(-2),[["transfer",{transfer:true}],["signup",undefined]]);
+    } else {
+      await assert.rejects(verifyCode(signIn,signUp,"123456",allow),error=>error===transfer);
+      assert.deepEqual(calls.map(x=>x[0]),["start","send","verify"]);
+    }
+  }
+});
+
+test("wrong, expired and rate-limited codes never produce a session or a registration",async()=>{
+  for(const reason of ["form_code_incorrect","verification_expired","too_many_requests"]){
+    const {calls,signIn,signUp}=attempts({errors:[{code:reason}]});
+    await assert.rejects(verifyCode(signIn,signUp,"123456",true),e=>authCode(e)===reason);
+    assert.deepEqual(calls.map(x=>x[0]),["verify"]);
+  }
+  assert.equal(authCode({status:429}),"too_many_requests");
+  const extra=attempts(null,"needs_second_factor");
+  assert.equal(await verifyCode(extra.signIn,extra.signUp,"123456",true),"sign-in");
+  assert.equal(extra.calls.length,1);
+  const known=attempts();
+  assert.equal(await verifyCode(known.signIn,known.signUp,"123456",true),"complete");
+  assert.deepEqual(known.calls.map(x=>x[0]),["verify","login"]);
+});
+
+test("colony names and archive state merge with existing notes and unmodified old clients",()=>{
+  const hive={id:"colony",name:"3"};
+  const note={id:"entry",hiveId:hive.id,done:"Honig",next:"Wiegen",createdAt:"2026-01-02T00:00:00Z"};
+  const base={hives:[hive,{id:"other",name:"4"}],notes:[note]};
+  const apply=h=>({...base,hives:[h,base.hives[1]]});
+  const rename=apply(changeHive(hive,{kind:"rename",name:"Obstwiese"},"a"));
+  const archived=apply(changeHive(hive,{kind:"archive"},"b"));
+  const merged=mergeJournal(archived,rename);
+  assert.deepEqual(merged,mergeJournal(rename,archived));
+  assert.deepEqual(merged,mergeJournal(merged,base));
+  assert.deepEqual(merged.notes,[note]);
+  assert.equal(hiveName(merged.hives[0]),"Obstwiese");
+  assert.equal(isArchived(merged.hives[0]),true);
+  assert.equal(merged.hives[0].name,"3");
+  assert.equal(hasAdditions(merged,rename),true);
+  assert.deepEqual(hiveLists(merged.hives).visible,[base.hives[1]]);
+  const restored=apply(changeHive(merged.hives[0],{kind:"restore"},"c"));
+  assert.equal(isArchived(mergeJournal(restored,archived).hives[0]),false);
+  assert.throws(()=>mergeJournal(base,apply({...hive,changes:[{kind:"archive"}]})),InvalidJournal);
+  assert.throws(()=>mergeJournal(rename,apply(changeHive(hive,{kind:"archive"},"a"))),JournalConflict);
+  assert.equal(hiveLists(archived.hives.slice(0,1)).visible.length,1);
+});
+
+test("provider routes reject cross-site forms and apply a separate bounded burst per operation",()=>{
+  const url="https://example.org/api/transcribe";
+  assert.equal(sameSite(new Request(url,{headers:{origin:"https://other.example"}})),false);
+  assert.equal(sameSite(new Request(url,{headers:{"sec-fetch-site":"cross-site"}})),false);
+  const request=new Request(url,{headers:{origin:"https://example.org"}});
+  assert.equal(sameSite(request),true);
+  for(let n=0;n<15;n++)assert.equal(limited(request,"live"),false);
+  assert.equal(limited(request,"live"),true);
+  assert.equal(limited(request,"upload"),false);
+  assert.equal(limited(request,"translate"),false);
+});

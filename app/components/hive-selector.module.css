@@ -3,13 +3,23 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.tile {
-  width: 100%;
-  min-height: clamp(88px, 12dvh, 104px);
-  padding: 15px;
+.grid > div {
+  --inset: 15px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(var(--inset), 1fr) minmax(28px, auto) auto minmax(var(--inset), 1fr);
+  min-width: 0;
+  min-height: clamp(88px, 12dvh, 104px);
+}
+.tile {
+  grid-area: 1 / 1 / -1;
+  min-width: 0;
+  width: 100%;
+  padding: 0 var(--inset);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px;
+  grid-template-rows: subgrid;
   align-items: center;
+  column-gap: 4px;
   text-align: left;
   background: white;
   border: 1px solid var(--line);
@@ -18,16 +28,26 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+.tile > * { grid-row: 2; }
 .tile span {
+  grid-column: 1 / -1;
   font-size: clamp(18px, 5.5vw, 22px);
+  line-height: 1.25;
   letter-spacing: -0.6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tile small {
-  grid-column: 1/-1;
-  margin-top: 10px;
+.tile[data-long="true"] span { font-size: clamp(16px, 4vw, 18px); }
+.tile[aria-pressed="true"] span, .tile:has([data-handle]) span { grid-column: 1; }
+.grid small {
+  grid-area: 3 / 1;
+  padding: 7px calc(var(--inset) + 1px) 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   font-size: 15px;
   color: var(--muted);
   font-weight: 400;
@@ -36,6 +56,7 @@
 .tile[data-target="true"] {
   border-color: var(--honey);
   background: var(--cream);
+  box-shadow: inset 0 0 0 1px var(--honey);
 }
 .details {
   margin-top: 20px;
@@ -54,31 +75,25 @@
 .details h2 {
   color: var(--ink);
   margin-bottom: 5px;
-  font-size: 18px;
+  font: 645 19px/1.2 var(--body);
 }
+.details[data-single="true"] { margin-top: 0; }
 .details button {
   background: var(--paper);
   color: var(--ink);
 }
-.hint,
-.backup {
+.hint {
   margin: 16px auto 0;
   color: var(--muted);
   font-size: 15px;
   text-align: center;
-}
-.backup {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  font-weight: 500;
 }
 /* Only the handle captures a vertical drag. The rest of the tile scrolls. */
 .tile [data-handle] {
   touch-action: none;
   width: 44px;
   height: 44px;
-  margin: -10px -11px -10px 0;
+  margin: -8px -12px;
   cursor: grab;
 }
 .languages {
@@ -105,4 +120,36 @@
   border: 0;
   font: inherit;
   height: 44px;
+}
+
+@media (min-width: 760px) {
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 374px) {
+  .grid > div { --inset: 12px; }
+  .grid small { font-size: 14px; }
+  .languages { padding-inline: 12px; }
+  .languages label { font-size: 15px; }
+  .languages select { font-size: 16px; }
+}
+.archive {
+  padding: 2px 16px;
+  margin-top: 16px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.archive summary { font-weight: 575; }
+.archive summary svg { color: var(--muted); }
+.archive > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); }
+.archive span { min-width: 0; overflow-wrap: anywhere; }
+.archive button { color: var(--leaf); font-size: 15px; }
+@media (hover: hover) and (pointer: fine) {
+  .tile:not([aria-pressed=true],[data-target=true]):hover { border-color: #b69c7b; background: #fffdf8; }
+  .tile:has([data-handle]) { cursor: grab; }
+  .tile:active:has([data-handle]) { cursor: grabbing; }
+  .details button:hover { background: var(--line); }
+  .archive button:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .languages select:hover { color: var(--ochre); }
 }

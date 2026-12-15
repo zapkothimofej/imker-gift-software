@@ -1,105 +1,40 @@
-import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
 import { memo } from "react";
+import { SvgXml } from "react-native-svg";
 
-const bark = "#49351e";
+const hive = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 136">
+<defs>
+<linearGradient id="linde" x1="0" y1="0" x2=".15" y2="1"><stop stop-color="#ffe2a0"/><stop offset="1" stop-color="#efb35d"/></linearGradient>
+<linearGradient id="zink" x2=".3" y2="1"><stop stop-color="#e2e2d6"/><stop offset="1" stop-color="#b7c1b6"/></linearGradient>
+</defs>
+<ellipse cx="85" cy="118" rx="63" ry="6" fill="#dddccc"/>
+<g fill="#889464"><path d="M37 114Q16 110 15 98Q27 99 32 107Q23 88 30 81Q39 92 37 114M125 117Q129 90 140 86Q141 99 134 107Q144 95 153 97Q148 111 125 117"/></g>
+<g stroke="#59402a" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.85">
+<path fill="#95643b" d="M42 96H52L51 111H42ZM58 103H70V118H58ZM115 103H127V118H115Z"/>
+<path fill="#b77a40" d="M35 90L54 99H132V108H54L35 99Z"/>
+<path fill="#d29549" d="M39 28L55 35V99L39 91Z"/>
+<path fill="url(#linde)" d="M55 35H129V65H55ZM55 65H129V97H55Z"/>
+<path d="M39 58L55 65" fill="none"/>
+<path d="M56 36H128V42H56ZM56 66H128V68H56Z" fill="#905421" opacity=".23" stroke="none"/>
+<path d="M57 69H127M57 94H127" stroke="#ffe19c" stroke-width="1.4"/>
+<path d="M80 49H104Q104 55 98 55H86Q80 55 80 49ZM80 78H104Q104 84 98 84H86Q80 84 80 78Z" fill="#aa6b31" stroke="#975c29" stroke-width="1"/>
+<path d="M81 50H103M81 79H103" stroke="#75421f" stroke-width="2"/>
+<path fill="#a5afa4" d="M33 21L52 29H135V38H52L33 30Z"/>
+<path fill="url(#zink)" d="M33 21H115L135 29H52Z"/>
+<path d="M52 29V38" stroke-width="1.4"/>
+<path d="M54 31H132" stroke="#dce1d7" stroke-width="1.4"/>
+<path d="M55 96H129V102H55Z" fill="#d89a4e"/>
+<rect x="69" y="95" width="46" height="6" rx="1" fill="#372719" stroke="none"/>
+<path d="M64 101H120L127 107H57Z" fill="#ffda89" stroke-width="1.5"/>
+</g>
+<path d="M21 117Q25 108 37 114Q32 102 37 100Q44 104 45 115Q50 108 56 113L51 118ZM122 119Q127 108 135 113Q138 103 145 104Q145 113 137 118Z" fill="#68784c"/>
+</svg>
+`;
+
+// Centre of the entrance in the illustration's 170 × 136 viewBox.
+export const entrance = { x: 92 / 170, y: 98 / 136 };
+
 export const ApiaryArt = memo(function ApiaryArt({ width }: { width: number }) {
   return (
-    <Svg
-      width={width}
-      height={width * 0.8}
-      viewBox="0 0 170 136"
-      accessible={false}
-    >
-      <Circle cx="97" cy="68" r="55" fill="#ffedbc" />
-      <Ellipse cx="91" cy="121" rx="70" ry="5" fill="#e1dec7" />
-      <G strokeLinecap="round" strokeLinejoin="round">
-        <Path
-          d="M37 118Q12 103 20 85Q38 93 37 118 M42 118Q26 86 43 70Q55 85 42 118 M128 118Q122 77 142 68Q145 87 128 118 M140 119Q140 94 163 90Q161 111 140 119"
-          fill="#99a573"
-        />
-        <Path
-          d="M36 118L24 94 M42 118L43 81 M129 117L139 80 M139 119L156 98"
-          fill="none"
-          stroke="#667549"
-          strokeWidth="1.5"
-        />
-        <G stroke={bark} strokeWidth="2.4">
-          <Path
-            d="M64 101L62 119H70L73 102M111 101L114 119H122L120 101"
-            fill="#906039"
-          />
-          <Rect x="57" y="46" width="70" height="58" rx="3" fill="#ffca4e" />
-          <Path d="M58 48H126V102H114V56H58Z" fill="#eca036" stroke="none" />
-          <Path d="M57 67H127M57 86H127" />
-          <Path d="M52 48L90 24Q92 23 94 24L132 48Z" fill="#fff9e0" />
-          <Path
-            d="M49 44L89 19Q92 17 95 19L135 44L131 51L92 27L53 51Z"
-            fill="#b26a38"
-          />
-          <Path d="M84 58H100M84 77H100" strokeWidth="4" />
-          <Path d="M77 101V97Q77 94 81 94H103Q107 94 107 97V101" fill={bark} />
-          <Rect x="51" y="102" width="82" height="7" rx="2" fill="#ca8742" />
-        </G>
-        <Path
-          d="M64 55H73M66 60H70M103 82H109M65 91H72M119 71H123"
-          stroke="#d68c23"
-          strokeWidth="1.7"
-        />
-        <Path
-          d="M27 120Q16 117 11 109Q25 108 31 117Q27 98 32 98Q42 102 41 117Q48 102 58 105L49 120M126 120Q119 113 128 111L135 117Q134 95 144 98L142 118Q155 107 159 113L151 120"
-          fill="#63784a"
-        />
-        {[
-          [19, 97],
-          [46, 108],
-          [151, 87],
-          [135, 108],
-        ].map(([x, y]) => (
-          <G key={x}>
-            <Path
-              d={`M${x} ${y}q4 8 3 ${120 - y}`}
-              fill="none"
-              stroke="#596b40"
-              strokeWidth="1.7"
-            />
-            {[0, 60, 120].map((a) => (
-              <Ellipse
-                key={a}
-                cx={x}
-                cy={y}
-                rx={2.6}
-                ry={7}
-                fill="#fffefa"
-                rotation={a}
-                origin={x + "," + y}
-              />
-            ))}
-            <Circle cx={x} cy={y} r={3} fill="#efaa27" />
-          </G>
-        ))}
-        <Path
-          d="M3 63C31 71 35 45 21 49C8 53 24 68 41 39"
-          stroke="#826841"
-          strokeWidth="1.6"
-          strokeDasharray="3 5"
-          fill="none"
-        />
-        <G
-          transform="translate(46 30) rotate(-23)"
-          stroke={bark}
-          strokeWidth="1.8"
-        >
-          <Path d="M-3 -4C-19 -14 -3 -22 0 -7C4 -23 17 -13 3 -4" fill="white" />
-          <Ellipse rx="10" ry="6.8" fill="#ffbd2f" />
-          <Path d="M-5 -5Q-2 0 -5 5M1 -6Q4 0 1 6" fill="none" strokeWidth="3" />
-          <Circle cx={9} cy={0} r={4.2} fill={bark} />
-        </G>
-        <Path
-          d="M140 26v9m-4.5-4.5h9M19 18v6m-3-3h6"
-          stroke="#e9a426"
-          strokeWidth="2"
-        />
-      </G>
-    </Svg>
+    <SvgXml xml={hive} width={width} height={width * 0.8} accessible={false} />
   );
 });

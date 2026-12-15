@@ -22,6 +22,26 @@ export function clerkClient() {
   });
 }
 
+async function webAccount(userId: string, address: string) {
+  const sql = database();
+  const email = address.trim().toLowerCase();
+  // A refresh should be read-only. Never attach a journal by email alone,
+  // even when an existing beta seat has not yet been linked to its owner.
+  const [existing] = await sql`select id,email,activated_at from beta_accounts
+    where clerk_user_id=${userId} and email=${email}`;
+  if (existing?.activated_at) return { id: existing.id as string, email };
+  try {
+    const [account] = await sql`insert into beta_accounts(email,platform,clerk_user_id,activated_at)
+      values(${email},'web',${userId},now())
+      on conflict(clerk_user_id) do update set activated_at=coalesce(beta_accounts.activated_at,now())
+      where beta_accounts.email=excluded.email returning id`;
+    return account ? { id: account.id as string, email } : null;
+  } catch (error) {
+    if (error instanceof postgres.PostgresError && error.code === "23505") return null;
+    throw error;
+  }
+}
+
 export async function activate(
   userId: string,
   email: string,
@@ -63,7 +83,11 @@ export async function authorize(
     return { status: 401 };
   const email = user.primaryEmailAddress;
   if (email?.verification?.status !== "verified") return { status: 403 };
-  const seat = await activate(userId, email.emailAddress, platform);
+  if (platform === "web" && (remove || request.headers.get("x-medova-user") !== userId))
+    return { status: 403 };
+  const seat = platform === "web"
+    ? await webAccount(userId, email.emailAddress)
+    : await activate(userId, email.emailAddress, platform);
   if (!seat) return { status: 403 };
   if (remove) {
     const sql = database();
@@ -75,4 +99,19 @@ export async function authorize(
     });
   }
   return { status: 200, seat };
+}
+
+// A single conditional update also enforces the limit for simultaneous uploads.
+export async function reserveDictation(accountId: string) {
+  const sql = database();
+  const result = await sql`
+    update beta_accounts
+    set dictation_day = (now() at time zone 'UTC')::date,
+        dictation_count = case when dictation_day = (now() at time zone 'UTC')::date
+          then dictation_count + 1 else 1 end
+    where id = ${accountId} and (
+      dictation_day is distinct from (now() at time zone 'UTC')::date
+      or dictation_count < 15
+    )`;
+  return result.count === 1;
 }

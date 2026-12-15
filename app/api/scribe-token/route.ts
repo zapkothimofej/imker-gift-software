@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
-// Burst protection per running function. The project key never leaves this route.
-const recent = new Map<string, number[]>();
+import { limited } from "../../lib/web-requests";
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -11,14 +10,7 @@ export async function POST(request: Request) {
   const apiKey = process.env.ELEVENLABS_API_KEY;
   if (!apiKey) return new Response(null, { status: 503 });
 
-  const ip = request.headers.get("x-real-ip") ?? "local";
-  const cutoff = Date.now() - 60000;
-  for (const [key, times] of recent) {
-    if (times[times.length - 1] < cutoff) recent.delete(key);
-  }
-  const times = (recent.get(ip) ?? []).filter((time) => time > cutoff);
-  if (times.length >= 15) return new Response(null, { status: 429 });
-  recent.set(ip, [...times, Date.now()]);
+  if (limited(request, "live")) return new Response(null, { status: 429 });
 
   try {
     const response = await fetch("https://api.elevenlabs.io/v1/single-use-token/realtime_scribe", {

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ScrollView,
   Pressable,
-  Platform,
   Keyboard,
   Text,
   TextInput,
@@ -10,6 +9,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { createId } from "../../../app/lib/hive-state";
+import { palette } from "../../../app/lib/appearance";
 import { useApiary } from "../store";
 import { Button, FieldLabel, honey, Icon, muted, Page, s } from "../ui";
 
@@ -59,9 +59,10 @@ export default function Inspection() {
             s.row,
             {
               alignItems: "flex-start",
-              backgroundColor: "#fff0c8",
-              borderRadius: 18,
-              padding: 16,
+              backgroundColor: palette.cream,
+              borderRadius: 16,
+              paddingVertical: 10,
+              paddingHorizontal: 16,
             },
           ]}
         >
@@ -82,17 +83,7 @@ export default function Inspection() {
             ? t("Сделано", "Erledigt")
             : t("Следующий осмотр", "Nächste Durchsicht");
         return (
-          <View
-            key={field}
-            style={[
-              s.card,
-              focus === field && {
-                borderColor: honey,
-                borderWidth: 2,
-                padding: 17,
-              },
-            ]}
-          >
+          <View key={field} style={[s.card, focus === field && s.focusedCard]}>
             <View
               style={[
                 s.row,
@@ -100,7 +91,7 @@ export default function Inspection() {
               ]}
             >
               <View style={{ flex: 1 }}>
-                <FieldLabel next={field === "next"} />
+                <FieldLabel t={t} next={field === "next"} />
               </View>
               <Pressable
                 accessibilityRole="button"
@@ -109,17 +100,18 @@ export default function Inspection() {
                   Keyboard.dismiss();
                   setTarget({ field, id: hive.id, name: displayName(hive) });
                 }}
-                style={({ pressed }) => ({
-                  width: 46,
-                  height: 46,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 23,
-                  backgroundColor:
-                    Platform.OS !== "android" && pressed ? "#eda727" : honey,
-                })}
+                style={s.iconTarget}
               >
-                <Icon name="mic" size={24} />
+                {({ pressed }) => (
+                  <View
+                    style={[
+                      s.iconFace,
+                      { backgroundColor: pressed ? honey : palette.cream },
+                    ]}
+                  >
+                    <Icon name="mic" size={20} />
+                  </View>
+                )}
               </Pressable>
             </View>
             <TextInput
@@ -127,8 +119,7 @@ export default function Inspection() {
               autoCorrect={false}
               cursorColor="#95610a"
               selectionColor="#c4860a"
-              textAlignVertical="top"
-              style={[s.body, { minHeight: 76, maxHeight: 154, paddingTop: 2 }]}
+              style={[s.body, s.noteInput, { maxHeight: 154 }]}
               accessibilityLabel={label}
               placeholderTextColor={muted}
               placeholder={

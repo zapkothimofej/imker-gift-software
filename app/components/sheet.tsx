@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./app-icon";
 
 import type { Translate } from "../hooks/use-language";
@@ -15,12 +15,25 @@ export function Sheet({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  const backdrop = useRef(false);
+  useLayoutEffect(() => {
     const dialog = ref.current!;
+    // Safari can scroll the entire page to reveal an input inside a fixed
+    // dialog. Freeze the page at its current position while the sheet is up.
+    const body = document.body;
+    const locked = !document.querySelector("dialog[open]");
+    const top = window.scrollY;
+    if (locked) body.style.setProperty("--sheet-top", -top + "px");
     dialog.showModal();
-    const input = window.matchMedia("(pointer: fine)").matches && dialog.querySelector("input");
+    const input = window.matchMedia("(hover: hover) and (pointer: fine)").matches && dialog.querySelector("input");
     (input || dialog.querySelector("h2"))?.focus({ preventScroll: true });
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      if (locked) {
+        body.style.removeProperty("--sheet-top");
+        window.scrollTo({ top, behavior: "instant" });
+      }
+    };
   }, []);
   async function dismiss() {
     const dialog = ref.current;
@@ -44,8 +57,17 @@ export function Sheet({
         e.preventDefault();
         void dismiss();
       }}
+      onPointerDown={(e) => {
+        backdrop.current = e.target === e.currentTarget;
+      }}
+      onMouseDown={(e) => {
+        // Keep the keyboard in place until the form's click has been sent.
+        // Otherwise iOS can move the button out from under the finger.
+        if (e.currentTarget.querySelector("input:focus") && (e.target as Element).closest("button"))
+          e.preventDefault();
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) void dismiss();
+        if (backdrop.current && e.target === e.currentTarget) void dismiss();
       }}
     >
       <div className="sheet">
