@@ -180,7 +180,8 @@ test("iPhone 14 Pro portrait gift flow is usable without layout or runtime regre
       await page.getByLabel("Название нового улья").fill("9");
       await page.getByRole("button", { name: "Добавить" }).click();
 
-      await assert.equal(await page.getByRole("heading", { name: "Улей 9" }).isVisible(), true);
+      const added = page.getByRole("button", { name: "Улей 9, Пока нет записей", exact: true });
+      assert.equal(await added.getAttribute("aria-pressed"), "true");
 
       await page.getByRole("button", { name: "Новый улей" }).click();
       await page.getByLabel("Название нового улья").fill("9");
@@ -188,30 +189,29 @@ test("iPhone 14 Pro portrait gift flow is usable without layout or runtime regre
       await assert.equal(await page.getByText("Улей с таким номером уже есть.").isVisible(), true);
 
       await page.getByRole("button", { name: "Закрыть" }).click();
-      await page.getByRole("button", { name: "Управление ульем" }).click();
+      await added.click();
+      await page.getByRole("heading", { name: "Улей 9", exact: true }).waitFor();
       await page.getByRole("button", { name: "Переименовать" }).click();
       await waitForValue(page.getByLabel("Переименовать выбранный улей"), /^9$/);
       await page.getByLabel("Переименовать выбранный улей").fill("Северный участок пасеки 9");
       await page.getByRole("button", { name: "Сохранить" }).click();
-      await page.getByRole("heading", { name: "Улей Северный участок пасеки 9" }).waitFor();
-      await assertNoWrappedHiveTiles(page);
+      const renamed = page.getByRole("button", { name: "Улей Северный участок пасеки 9, Пока нет записей", exact: true });
+      assert.equal(await renamed.getAttribute("aria-pressed"), "true");
+      await assertClampedHiveTiles(page);
       await assertNoHorizontalOverflow(page);
 
-      await page.getByRole("button", { name: "Управление ульем" }).click();
+      await renamed.click();
+      await page.getByRole("heading", { name: "Северный участок пасеки 9", exact: true }).waitFor();
       await page.getByRole("button", { name: "Удалить улей" }).click();
       await page.getByRole("dialog", { name: /Удалить улей Северный участок пасеки 9/ }).waitFor();
       await page.getByRole("button", { name: "Отмена" }).click();
-      await assert.equal(
-        await page.getByRole("button", { name: "Улей Северный участок пасеки 9", exact: true }).isVisible(),
-        true
-      );
-
-      // The nested confirmation should restore the managing button. Tab then reaches navigation.
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Управление ульем");
-      await page.keyboard.press("Tab");
-      assert.equal(await page.locator(".bottom-nav button").first().evaluate(
-        element => element === document.activeElement
-      ), true);
+      assert.ok(await renamed.isVisible());
+      // The confirmation returns focus to the tile. The new grid actions precede navigation.
+      assert.ok(await renamed.evaluate(element => element === document.activeElement));
+      for (const next of ["Новый улей", "Порядок", "Осмотр"]) {
+        await page.keyboard.press("Tab");
+        assert.ok(await page.getByRole("button", { name: next, exact: true }).evaluate(el => el === document.activeElement));
+      }
 
       await page.screenshot({ path: `${ARTIFACT_DIR}/iphone-14-pro-hives.png`, fullPage: true });
       assert.deepEqual(runtimeErrors, []);
@@ -307,11 +307,13 @@ test("iPhone 14 Pro protects hive deletion edge cases", async () => {
       page.on("dialog", (dialog) => {
         throw new Error(`Unexpected dialog for last hive deletion: ${dialog.message()}`);
       });
-      await page.getByRole("button", { name: "Управление ульем" }).click();
+      const last = page.getByRole("button", { name: "Улей 1, Пока нет записей", exact: true });
+      await last.click();
       await page.getByRole("button", { name: "Удалить улей" }).click();
       await assert.equal(await page.getByText("Нельзя удалить последний улей.").isVisible(), true);
       await page.getByRole("button", { name: "Закрыть" }).click();
-      await assert.equal(await page.getByRole("button", { name: "Улей 1", exact: true }).isVisible(), true);
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      assert.ok(await last.isVisible());
       assert.deepEqual(runtimeErrors, []);
     } finally {
       await context.close();
@@ -413,27 +415,20 @@ async function assertPageAtTop(page) {
   assert.equal(await page.evaluate(() => window.scrollY), 0);
 }
 
-async function assertNoWrappedHiveTiles(page) {
-  const wrappingTiles = await page.locator("[data-hive-id] button span:first-child").evaluateAll((labels) =>
-    labels
-      .map((label) => {
-        const style = window.getComputedStyle(label);
-        return {
-          label: label.textContent?.trim(),
-          overflow: style.overflow,
-          textOverflow: style.textOverflow,
-          whiteSpace: style.whiteSpace
-        };
-      })
-      .filter(
-        (button) =>
-          button.whiteSpace !== "nowrap" ||
-          button.overflow === "visible" ||
-          button.textOverflow !== "ellipsis"
-      )
-  );
-
-  assert.deepEqual(wrappingTiles, []);
+async function assertClampedHiveTiles(page) {
+  const labels = await page.locator("[data-hive-id] button > span:first-child").evaluateAll(items => items.map(label => {
+    const style = getComputedStyle(label);
+    return {
+      lines: Math.round(label.getBoundingClientRect().height / parseFloat(style.lineHeight)),
+      clamp: style.webkitLineClamp,
+      overflow: style.overflow,
+      ellipsis: style.textOverflow
+    };
+  }));
+  assert.ok(labels.length > 0);
+  assert.ok(labels.every(label => label.lines <= 2 && label.clamp === "2" &&
+    label.overflow === "hidden" && label.ellipsis === "ellipsis"), JSON.stringify(labels));
+  assert.equal(labels.at(-1).lines, 2);
 }
 
 test("v1 journal edits preserve identity, other hives, drafts and the downloadable backup", async () => {
@@ -579,12 +574,12 @@ test("small touch viewport keeps sorting, editing and long journals usable", asy
       await page.waitForFunction(() => document.activeElement?.id === "edit-32");
       await assertInViewport(page.locator("#edit-32"));
       await tap("Пасека");
-      const selected = page.getByRole("button", { name: "Улей Северный сад", exact: true });
+      const selected = page.getByRole("button", { name: "Улей Северный сад, Сегодня", exact: true });
       assert.equal(await selected.getAttribute("aria-pressed"), "true");
       const tile = await selected.evaluate(button => {
         const name = button.querySelector("span").getBoundingClientRect();
         const tick = button.querySelector("svg").getBoundingClientRect();
-        const count = document.getElementById(button.getAttribute("aria-describedby"));
+        const count = button.querySelector("small");
         const line = count.getBoundingClientRect();
         return {
           text: count.textContent,
@@ -593,9 +588,10 @@ test("small touch viewport keeps sorting, editing and long journals usable", asy
           clickable: button.contains(document.elementFromPoint(line.left + 5, line.top + line.height / 2)),
         };
       });
-      assert.equal(tile.text, "205 записей");
+      assert.equal(tile.text, "Сегодня");
       assert.ok(Math.abs(tile.offset) <= 2 && !tile.clipped && tile.clickable, JSON.stringify(tile));
       await tap("Порядок");
+      assert.equal(await page.getByRole("button", { name: "Новый улей" }).count(), 0);
       const handles = page.locator("[data-handle]");
       const box = await handles.first().boundingBox();
       assert.ok(box.width >= 44 && box.height >= 44);
@@ -1487,7 +1483,7 @@ test("the keyboard cannot move a hive form button out from under a tap or scroll
         visualViewport.dispatchEvent(new Event("resize"));
       });
       await page.waitForFunction(()=>!document.documentElement.hasAttribute("data-keyboard"));
-      const selected=page.getByRole("button",{name:"Volk Obstgarten",exact:true});
+      const selected=page.getByRole("button",{name:"Volk Obstgarten, Noch kein Eintrag",exact:true});
       assert.equal(await selected.getAttribute("aria-pressed"),"true");
       assert.equal(await page.evaluate(()=>window.scrollY),0);
       await page.getByRole("button",{name:"Durchsicht",exact:true}).tap();
@@ -1685,10 +1681,14 @@ test("choosing a hive reveals the next actions and keeps drafts separate", async
       await page.goto(BASE_URL);
       await page.fill("#done", "Erste Wabe");
       await button("Völker").click();
-      await button("Volk 3").click();
-      await page.getByRole("group", { name: "Volk 3" }).waitFor();
-      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Volk 3");
-      await assertNotCoveredByBottomNav(button("Journal öffnen"));
+      const third = button("Volk 3, Noch kein Eintrag");
+      const position = await third.boundingBox();
+      await third.click();
+      const sheet = page.getByRole("dialog", { name: "Volk 3", exact: true });
+      await sheet.waitFor();
+      assert.ok(await sheet.locator("h2").evaluate(el => el === document.activeElement));
+      assert.deepEqual(await third.boundingBox(), position);
+      await assertNotCoveredByBottomNav(sheet.getByRole("button", { name: "Journal", exact: true }));
       await assertInViewport(button("Neuer Eintrag"));
       await button("Neuer Eintrag").click();
       assert.equal(await page.locator("#done").inputValue(), "");
@@ -1704,8 +1704,10 @@ test("choosing a hive reveals the next actions and keeps drafts separate", async
       await button("Entwurf fortsetzen").click();
       assert.equal(await page.inputValue("#next"), draft);
       await button("Völker").click();
-      await button("Volk 1").click();
-      await button("Journal öffnen").click();
+      await button("Volk 1, Noch kein Eintrag").click();
+      const actions = page.getByRole("dialog", { name: "Volk 1" });
+      assert.ok(await actions.getByRole("button", { name: "Entwurf fortsetzen" }).isVisible());
+      await actions.getByRole("button", { name: "Journal", exact: true }).click();
       await button("Entwurf fortsetzen").click();
       assert.equal(await page.locator("#done").inputValue(), "Erste Wabe");
       await button("Journal").click();
@@ -1838,29 +1840,106 @@ test("locations can be reused, filtered and changed without losing history", asy
       const click = name => page.getByRole("button", {name, exact:true}).click();
       await page.goto(BASE_URL + "?local=1");
       await page.getByText("Völker",{exact:true}).click();
+      await click("Volk 1, Noch kein Eintrag");
       await click("Standort hinzufügen");
       const name = page.getByPlaceholder("z. B. Garten");
       await name.fill("Garten");
       await click("Speichern");
-      await click("Volk 2");
+      await click("Volk 2, Noch kein Eintrag");
       await click("Standort hinzufügen");
       await page.getByLabel("Standort auswählen").selectOption("0");
       await click("Speichern");
-      const filter = page.getByRole("combobox",{name:"Standort",exact:true});
-      await filter.selectOption("Garten");
+      const filter = page.getByRole("group", { name: "Standort", exact: true });
+      const chip = name => filter.getByRole("button", { name, exact: true });
+      assert.equal(await chip("Alle").getAttribute("aria-pressed"), "true");
+      await chip("Garten").click();
+      assert.equal(await chip("Garten").getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator("[data-hive-id=hive-1] button").getAttribute("aria-pressed"), "true");
       assert.equal(await page.locator("[data-hive-id]").count(),2);
-      await click("Garten");
+      await click("Volk 1, Garten, Noch kein Eintrag");
+      assert.equal(await page.getByRole("button", { name: "Route starten" }).count(), 0);
+      await click("Standort · Garten");
       await name.fill("Wald");
       await click("Speichern");
       await page.reload();
       await page.getByText("Völker",{exact:true}).click();
-      await filter.selectOption("Wald");
+      await chip("Wald").click();
       assert.equal(await page.locator("[data-hive-id]").count(),1);
-      await click("Wald");
+      await click("Volk 1, Wald, Noch kein Eintrag");
+      await click("Standort · Wald");
       await page.getByText("Standortverlauf").click();
       assert.match(await page.locator("dialog details").innerText(),/Wald[\s\S]*Garten/);
     } finally {
       await browser.close();
     }
+  });
+});
+
+test("nine hives fit above navigation, show the latest active plan and keep selection after dismissal", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      page.setDefaultTimeout(5000);
+      const button = name => page.getByRole("button", { name, exact: true });
+      await page.goto(BASE_URL + "?local=1");
+      await page.evaluate(() => {
+        const at = new Date().toISOString();
+        const hives = Array.from({ length: 10 }, (_, i) => ({
+          id: "h" + i, name: String(i + 1),
+          changes: i === 9 ? [{ id: "archive", sequence: 1, at, kind: "archive" }] : [{
+            id: "site" + i, sequence: 1, at, kind: "move",
+            site: { name: i < 4 ? "Garten" : "Wald", address: "", point: { lat: 52, lng: 13 } }
+          }]
+        }));
+        const previous = new Date();
+        previous.setDate(previous.getDate() - 1);
+        const notes = [
+          { id: "removed", hiveId: "h1", createdAt: at, done: "", next: "Entfernt",
+            changes: [{ id: "delete", sequence: 1, at, kind: "delete" }] },
+          { id: "active", hiveId: "h1", createdAt: previous.toISOString(), done: "", next: "Alt",
+            changes: [{ id: "edit", sequence: 1, at, kind: "edit", done: "", next: "Futter prüfen" }] }
+        ];
+        localStorage.setItem("imker-pwa-state-v1", JSON.stringify({ hives, notes }));
+      });
+      await page.reload();
+      await page.evaluate(() => { window.open = url => { window.routeUrl = url; }; });
+      await button("Völker").tap();
+      assert.equal(await page.locator("[data-hive-id]").count(), 9);
+      await assertPageAtTop(page);
+      await assertNotCoveredByBottomNav(button("Neues Volk"));
+      await assertNotCoveredByBottomNav(button("Sortieren"));
+      const tile = button("Volk 2, Garten, Gestern");
+      await tile.tap();
+      const sheet = page.getByRole("dialog", { name: "Volk 2", exact: true });
+      await sheet.getByText("Garten · zuletzt gestern", { exact: true }).waitFor();
+      await sheet.getByText("Nächste Durchsicht").waitFor();
+      assert.match(await sheet.innerText(), /Futter prüfen/);
+      await button("Route starten").tap();
+      assert.equal(await page.evaluate(() => window.routeUrl), "https://www.google.com/maps/dir/?api=1&destination=52%2C13");
+      await button("Schließen").tap();
+      await sheet.waitFor({ state: "detached" });
+      assert.equal(await tile.getAttribute("aria-pressed"), "true");
+      assert.ok(await tile.evaluate(el => el === document.activeElement));
+      await assertPageAtTop(page);
+      await button("Neues Volk").tap();
+      await page.fill("#hive-name", " 2 ");
+      await button("Hinzufügen").tap();
+      assert.equal(await page.getByRole("dialog").getByRole("alert").innerText(), "Dieses Volk gibt es bereits.");
+      await page.keyboard.press("Escape");
+      await page.locator("dialog").waitFor({ state: "detached" });
+      // Local copies can also contain colonies archived on an account.
+      await page.getByText("Archiv (1)").click();
+      await button("Wiederherstellen").click();
+      const restored = button("Volk 10, Noch kein Eintrag");
+      assert.equal(await restored.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator("details").count(), 0);
+      await restored.tap();
+      await button("Volk löschen").tap();
+      await button("Löschen").tap();
+      assert.equal(await restored.count(), 0);
+      assert.equal(await page.locator("[data-hive-id]").count(), 9);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("imker-pwa-state-v1")).hives.length), 9);
+    } finally { await browser.close(); }
   });
 });

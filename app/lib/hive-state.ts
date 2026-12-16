@@ -78,9 +78,41 @@ function formatNoteCount(count: number, language: "de" | "ru") {
   return `${count} записей`;
 }
 
-export function hiveCardLabel(name: string, count: number, language: "de" | "ru") {
+const relativeTime = {
+  de: new Intl.RelativeTimeFormat("de"),
+  ru: new Intl.RelativeTimeFormat("ru"),
+};
+
+// Compare local calendar days, including 23- and 25-hour days.
+function calendarDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+}
+
+export function lastEntryTime(createdAt: string | undefined, language: "de" | "ru", today: Date) {
+  if (!createdAt) return language === "ru" ? "Пока нет записей" : "Noch kein Eintrag";
+  const date = new Date(createdAt);
+  const days = calendarDay(today) - calendarDay(date);
+  if (days <= 0) return language === "ru" ? "Сегодня" : "Heute";
+  if (days === 1) return language === "ru" ? "Вчера" : "Gestern";
+
+  const format = relativeTime[language];
+  if (days < 14) return format.format(-days, "day");
+  const months = (today.getFullYear() - date.getFullYear()) * 12 + today.getMonth() - date.getMonth()
+    - Number(today.getDate() < date.getDate());
+  if (months < 2) return format.format(-Math.floor(days / 7), "week");
+  if (months < 12) return format.format(-months, "month");
+  return format.format(-Math.floor(months / 12), "year");
+}
+
+type HiveActivity = { createdAt?: string; today: Date; site?: string };
+
+export function hiveCardLabel(name: string, activity: HiveActivity | number, language: "de" | "ru") {
   const label = (language === "de" ? "Volk " : "Улей ") + name;
-  return { label, title: /^\p{L}/u.test(name) ? name : label, summary: formatNoteCount(count, language) };
+  const title = /^\p{L}/u.test(name) ? name : label;
+  // Native cards still show an entry count.
+  if (typeof activity === "number") return { label, title, summary: formatNoteCount(activity, language) };
+  const summary = lastEntryTime(activity.createdAt, language, activity.today);
+  return { label: [label, activity.site, summary].filter(Boolean).join(", "), title, summary };
 }
 
 export function createId(prefix: string) {

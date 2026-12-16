@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { authCode, authOptions, sendCode, verifyCode } from "../app/lib/web-auth.ts";
 import { changeHive, hiveLists, hiveName, isArchived, mergeJournal, hasAdditions, InvalidJournal, JournalConflict, noteCounts } from "../app/lib/journal-sync.ts";
-import { hiveCardLabel, journalDate } from "../app/lib/hive-state.ts";
+import { hiveCardLabel, journalDate, lastEntryTime } from "../app/lib/hive-state.ts";
 import { limited, sameSite } from "../app/lib/web-requests.ts";
 
 test("journal dates use local calendar days and keep the time for older versions", () => {
@@ -20,7 +20,28 @@ test("journal dates use local calendar days and keep the time for older versions
   assert.equal(journalDate(new Date(2026, 11, 15, 23, 59).toISOString(), "de", today), "15. Dezember");
 });
 
-test("web and mobile hive cards count visible entries and keep the full colony name", () => {
+test("web hive cards announce the full name, site and local calendar age", () => {
+  const today = new Date(2026, 11, 17, 0, 1);
+  const ago = days => new Date(2026, 11, 17 - days, 23, 59).toISOString();
+  for (const [days, de, ru] of [
+    [0, "Heute", "Сегодня"], [1, "Gestern", "Вчера"], [2, "vor 2 Tagen", "2 дня назад"],
+    [3, "vor 3 Tagen", "3 дня назад"], [9, "vor 9 Tagen", "9 дней назад"],
+    [11, "vor 11 Tagen", "11 дней назад"], [14, "vor 2 Wochen", "2 недели назад"],
+    [35, "vor 5 Wochen", "5 недель назад"], [61, "vor 2 Monaten", "2 месяца назад"],
+    [365, "vor 1 Jahr", "1 год назад"], [730, "vor 2 Jahren", "2 года назад"]
+  ]) {
+    assert.equal(lastEntryTime(ago(days), "de", today), de);
+    assert.equal(lastEntryTime(ago(days), "ru", today), ru);
+  }
+  assert.deepEqual(hiveCardLabel("3", { today, createdAt: ago(9), site: "Garten" }, "de"),
+    { label: "Volk 3, Garten, vor 9 Tagen", title: "Volk 3", summary: "vor 9 Tagen" });
+  assert.deepEqual(hiveCardLabel("Липа", { today }, "ru"),
+    { label: "Улей Липа, Пока нет записей", title: "Липа", summary: "Пока нет записей" });
+  assert.equal(hiveCardLabel("3", { today }, "de").summary, "Noch kein Eintrag");
+  assert.equal(hiveCardLabel("Липа", { today, createdAt: ago(1) }, "ru").label, "Улей Липа, Вчера");
+});
+
+test("mobile hive cards still count visible entries and keep the full colony name", () => {
   const counts = noteCounts([
     { hiveId: "a" },
     { hiveId: "a", changes: [{ kind: "delete", sequence: 1 }] },

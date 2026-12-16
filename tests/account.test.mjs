@@ -96,7 +96,8 @@ test("email verification, account isolation, offline saves and cross-device sync
   assert.equal(await first.locator(".picker option").count(),1);
   await click(first,"Völker");
   assert.equal(await first.getByText("Volk 1",{exact:true}).count(),1);
-  await click(first,"Volk verwalten");
+  assert.equal(await first.locator("[data-hive-id]").count(),0);
+  assert.equal(await first.getByRole("button",{name:"Archivieren"}).count(),0);
   await click(first,"Umbenennen");
   await first.locator("dialog input").fill("Apfelbaum");
   await click(first,"Speichern");
@@ -125,7 +126,8 @@ test("email verification, account isolation, offline saves and cross-device sync
   await click(second,"Journal");
   await second.getByText("Honigraum aufgesetzt").waitFor();
   await click(second,"Völker");
-  await click(second,"Volk verwalten");
+  await second.getByRole("button",{name:/^Volk Wiese, /}).click();
+  await second.getByRole("dialog",{name:"Wiese",exact:true}).waitFor();
   await click(second,"Archivieren");
   await second.getByRole("dialog").getByRole("button",{name:"Archivieren"}).click();
   await second.getByText("Archiv (1)").waitFor();
