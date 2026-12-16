@@ -2,8 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { authCode, authOptions, sendCode, verifyCode } from "../app/lib/web-auth.ts";
 import { changeHive, hiveLists, hiveName, isArchived, mergeJournal, hasAdditions, InvalidJournal, JournalConflict, noteCounts } from "../app/lib/journal-sync.ts";
-import { hiveCardLabel } from "../app/lib/hive-state.ts";
+import { hiveCardLabel, journalDate } from "../app/lib/hive-state.ts";
 import { limited, sameSite } from "../app/lib/web-requests.ts";
+
+test("journal dates use local calendar days and keep the time for older versions", () => {
+  const today = new Date(2026, 11, 16, 0, 1);
+  const current = new Date(2026, 11, 16, 14, 10).toISOString();
+  const earlier = new Date(2026, 11, 2, 16, 40).toISOString();
+  const previous = new Date(2025, 11, 2).toISOString();
+  assert.equal(journalDate(current, "de", today), "Heute, 14:10");
+  assert.equal(journalDate(current, "ru", today), "Сегодня, 14:10");
+  assert.equal(journalDate(earlier, "de", today), "2. Dezember");
+  assert.equal(journalDate(earlier, "ru", today), "2 декабря");
+  assert.equal(journalDate(earlier, "de", today, true), "2. Dezember, 16:40");
+  assert.equal(journalDate(previous, "de", today), "2. Dezember 2025");
+  assert.match(journalDate(previous, "ru", today), /^2 декабря 2025/);
+  assert.equal(journalDate(new Date(2026, 11, 15, 23, 59).toISOString(), "de", today), "15. Dezember");
+});
 
 test("web and mobile hive cards count visible entries and keep the full colony name", () => {
   const counts = noteCounts([

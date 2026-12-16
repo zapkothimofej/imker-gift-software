@@ -50,6 +50,25 @@ export function formatDate(value: string) {
   return dateFormatter.format(new Date(value));
 }
 
+function journalFormatters(locale: string) {
+  return {
+    clock: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }),
+    day: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }),
+    full: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }),
+  };
+}
+
+const journalDates = { de: journalFormatters("de-DE"), ru: journalFormatters("ru-RU") };
+
+export function journalDate(value: string, language: "de" | "ru", today: Date, withTime = false) {
+  const date = new Date(value);
+  const format = journalDates[language];
+  if (date.toDateString() === today.toDateString())
+    return (language === "ru" ? "Сегодня, " : "Heute, ") + format.clock.format(date);
+  const label = (date.getFullYear() === today.getFullYear() ? format.day : format.full).format(date);
+  return withTime ? label + ", " + format.clock.format(date) : label;
+}
+
 function formatNoteCount(count: number, language: "de" | "ru") {
   if (language === "de")
     return count === 0 ? "Keine Einträge" : count === 1 ? "1 Eintrag" : `${count} Einträge`;

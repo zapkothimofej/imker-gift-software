@@ -1,16 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Translate } from "../hooks/use-language";
 import { Sheet } from "./sheet";
 
-export function Translation({ text, t, disabled }: { text: string; t: Translate; disabled?: boolean }) {
+type Props = { t: Translate; disabled?: boolean } & (
+  | { text: string; children?: never }
+  | { text: [string, string]; children: (translations: string[]) => ReactNode }
+);
+
+export function Translation({ text, t, disabled, children }: Props) {
+  const fields = typeof text === "string" ? [text] : text;
+  const russian = fields.map(field => /[а-яё]/i.test(field));
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState("");
+  const [result, setResult] = useState<string[]>();
   const [visible, setVisible] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  if (!/[а-яё]/i.test(text)) return null;
+  if (!russian.some(Boolean)) return children?.([]) ?? null;
 
   async function translate() {
     setConfirm(false);
@@ -19,30 +26,33 @@ export function Translation({ text, t, disabled }: { text: string; t: Translate;
     const controller = new AbortController();
     request.current = controller;
     try {
-      const response = await fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-        signal: controller.signal
-      });
-      if (response.status === 429) {
-        setError(t("Повторите через минуту.", "Bitte in einer Minute erneut versuchen."));
-        return;
-      }
-      if (!response.ok) throw new Error();
-      const { translation } = await response.json();
-      setResult(translation);
+      // The endpoint accepts one field. Keep the indexes even for mixed-language notes.
+      const translations = await Promise.all(fields.map(async (field, index) => {
+        if (!russian[index]) return "";
+        const response = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: field }),
+          signal: controller.signal
+        });
+        if (!response.ok) throw response.status;
+        const { translation } = await response.json();
+        return translation as string;
+      }));
+      setResult(translations);
       setVisible(true);
-    } catch {
-      setError(
-        t("Перевод недоступен. Попробуйте ещё раз.", "Übersetzung nicht verfügbar. Bitte erneut versuchen.")
+    } catch (status) {
+      controller.abort();
+      setError(status === 429
+        ? t("Повторите через минуту.", "Bitte in einer Minute erneut versuchen.")
+        : t("Перевод недоступен. Попробуйте ещё раз.", "Übersetzung nicht verfügbar. Bitte erneut versuchen.")
       );
     } finally {
       setPending(false);
     }
   }
 
-  return (
+  const controls = (
     <div className="translation">
       <button
         disabled={pending || disabled}
@@ -60,12 +70,15 @@ export function Translation({ text, t, disabled }: { text: string; t: Translate;
           close={() => setConfirm(false)}
           title={t("Перевести на немецкий?", "Ins Deutsche übersetzen?")}
         >
-          {text.length > 8000 ? (
+          {fields.some((field, index) => russian[index] && field.length > 8000) ? (
             <p>{t("Максимум 8000 символов.", "Maximal 8.000 Zeichen pro Feld.")}</p>
           ) : (
             <>
               <p>
-                {t(
+                {children ? t(
+                  "Только поля этой записи с русским текстом будут отправлены в OpenAI через Vercel AI Gateway. Оригинал сохранится без изменений.",
+                  "Nur die Felder dieses Eintrags mit russischem Text werden über Vercel AI Gateway an OpenAI gesendet. Das Original bleibt unverändert."
+                ) : t(
                   "Только этот текст будет отправлен в OpenAI через Vercel AI Gateway. Оригинал сохранится без изменений.",
                   "Nur dieser Text wird über Vercel AI Gateway an OpenAI gesendet. Das Original bleibt unverändert."
                 )}
@@ -78,11 +91,12 @@ export function Translation({ text, t, disabled }: { text: string; t: Translate;
         </Sheet>
       )}
       {error && <p role="alert">{error}</p>}
-      {visible && (
+      {!children && visible && (
         <p role="status" lang="de">
-          {result}
+          {result?.[0]}
         </p>
       )}
     </div>
   );
+  return children ? <>{children(visible && result ? result : [])}{controls}</> : controls;
 }

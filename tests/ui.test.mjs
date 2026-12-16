@@ -465,7 +465,7 @@ test("v1 journal edits preserve identity, other hives, drafts and the downloadab
       assert.equal(await read(), JSON.stringify(original));
       await page.getByLabel("Сделано").fill("Черновик");
       await tap("Журнал");
-      const edit = page.getByRole("button", { name: /Изменить запись/ }).last();
+      const edit = page.getByRole("button", { name: "Изменить", exact: true }).last();
       await edit.click();
       assert.equal(await page.getByLabel("Сделано").inputValue(), "Рамки 2");
       assert.ok(await page.getByText("Сохранить изменения").isDisabled());
@@ -742,7 +742,7 @@ test("German UI keeps Russian dictation and translations separate from the origi
         sent.push(route.request().postDataJSON());
         return sent.length === 1
           ? route.fulfill({ status: 502 })
-          : route.fulfill({ json: { translation: "Königin vorhanden" } });
+          : route.fulfill({ json: { translation: route.request().postDataJSON().text === "Проверить корм" ? "Futter prüfen" : "Königin vorhanden" } });
       });
       const click = (name) => page.getByRole("button", { name, exact: true }).click();
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
@@ -784,6 +784,24 @@ test("German UI keeps Russian dictation and translations separate from the origi
       await click("Übersetzung ausblenden");
       assert.deepEqual(sent, [{ text: "матка есть" }, { text: "матка есть" }, { text: "матка есть!" }]);
       assert.equal(await read(), original);
+      await click("Bearbeiten");
+      await page.fill("#next", "Проверить корм");
+      await click("Änderungen speichern");
+      const card = page.locator("article");
+      assert.equal(await card.locator(".translation > button").count(), 1);
+      const edited = await read();
+      await click("Auf Deutsch übersetzen");
+      assert.equal(sent.length, 3);
+      await click("Übersetzen");
+      await card.getByText("Futter prüfen").waitFor();
+      assert.deepEqual(await card.locator("p + p[lang=de]").allInnerTexts(), ["Königin vorhanden", "Futter prüfen"]);
+      assert.deepEqual(sent.slice(3).map(item => item.text).sort(), ["матка есть!", "Проверить корм"].sort());
+      await click("Übersetzung ausblenden");
+      assert.equal(await card.locator("p[lang=de]").count(), 0);
+      await click("Auf Deutsch übersetzen");
+      assert.equal(await card.locator("p[lang=de]").count(), 2);
+      assert.equal(sent.length, 5);
+      assert.equal(await read(), edited);
       await click("Völker");
       await click("Einstellungen");
       await page.getByLabel("Diktiersprache").selectOption("de");
@@ -912,19 +930,26 @@ test("trash keeps the entry across reloads, supports cancellation and restores i
       const click = name => page.getByRole("button",{name}).click();
       await page.getByLabel("Erledigt").fill("Testdurchsicht");
       await click("Eintrag speichern");
-      await click(/Eintrag löschen vom/);
+      await click("Löschen");
+      assert.equal(await page.locator("dialog strong").innerText(), await page.locator("article time").innerText());
       await click("Abbrechen");
       await page.getByText("Testdurchsicht").waitFor();
-      await click(/Eintrag löschen vom/);
+      await click("Löschen");
       await click("In den Papierkorb");
       await page.getByText("Alle Einträge im Papierkorb").waitFor();
       assert.equal(await page.getByText("Noch keine Einträge").count(), 0);
       await page.reload();
       await click("Journal");
       await click("Papierkorb (1)");
+      assert.equal(await page.locator("h1").innerText(), "Papierkorb");
+      assert.equal(await page.locator("article header button").count(), 0);
+      assert.equal(await page.getByRole("searchbox").count(), 0);
+      await click("Zurück zu den Einträgen");
+      assert.equal(await page.locator("h1").innerText(), "Journal");
+      await click("Papierkorb (1)");
       await page.getByText("Testdurchsicht").waitFor();
       await click("Wiederherstellen");
-      await click(/Eintrag bearbeiten vom/);
+      await click("Bearbeiten");
       await page.getByLabel("Erledigt").fill("Korrigiert");
       await click("Änderungen speichern");
       await page.getByText("Korrigiert").waitFor();
@@ -1261,6 +1286,18 @@ test("search reaches older notes, keeps edits scoped and handles a search withou
       await page.reload();
       await page.getByRole("button",{name:"Journal",exact:true}).click();
       const search=page.getByRole("searchbox");
+      const date = page.locator("article time").nth(12);
+      const label = await date.innerText();
+      const numeric = await date.getAttribute("title");
+      await search.fill(numeric);
+      assert.equal(await page.locator("article").count(), 1);
+      assert.equal(await page.locator("article time").innerText(), label);
+      await search.fill(label);
+      assert.ok(await page.locator("article").count() > 1);
+      assert.ok((await page.locator("article time").allInnerTexts()).every(date => date === label));
+      await page.getByRole("button", { name: "Suche leeren" }).click();
+      assert.equal(await search.inputValue(), "");
+      assert.ok(await search.evaluate(el => el === document.activeElement));
       await search.fill("KÖNIGIN");
       assert.equal(await page.locator("article").count(),30);
       await page.getByRole("button",{name:"Mehr anzeigen"}).click();
@@ -1471,7 +1508,7 @@ test("saving a search result that lost its keyword keeps the row and focus until
         page.setDefaultTimeout(6000);
         await page.goto(BASE_URL);
         await page.evaluate(() => {
-          const hives = [{ id: "one", name: "3" }];
+          const hives = [{ id: "one", name: "Obstwiese am südlichen Waldrand" }];
           const notes = Array.from({ length: 142 }, (_, i) => ({
             id: String(i), hiveId: "one", createdAt: new Date(1730000000000 - i * 3600000).toISOString(),
             done: i === 141 ? "Königin gesucht" : "Honigraum " + i, next: "",
@@ -1608,7 +1645,19 @@ test("small phones show the saved message and named actions, installed journals 
       await saved.waitFor();
       assert.equal(await saved.innerText(), "Gespeichert");
       assert.ok(await saved.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16));
-      assert.deepEqual(await page.locator("article header button").allInnerTexts(), ["Bearbeiten", "Löschen"]);
+      const header = page.locator("article header");
+      assert.deepEqual(await header.getByRole("button").evaluateAll(buttons => buttons.map(b => b.ariaLabel)),
+        ["Bearbeiten", "Löschen"]);
+      for (const name of ["Bearbeiten", "Löschen"]) {
+        const action = header.getByRole("button", { name, exact: true });
+        assert.equal(await action.count(), 1);
+        assert.equal(await action.innerText(), "");
+        const box = await action.boundingBox();
+        assert.ok(box.width >= 44 && box.height >= 44);
+      }
+      assert.equal(await page.getByRole("button", { name: "Neuer Eintrag" }).count(), 0);
+      assert.match(await header.locator("time").innerText(), /^Heute, \d\d:\d\d$/);
+      assert.match(await header.locator("time").getAttribute("title"), /^\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}$/);
       await assertNoHorizontalOverflow(page);
       await page.getByRole("button", { name: "Völker" }).click();
       await page.getByRole("button", { name: "Einstellungen" }).click();
@@ -1646,11 +1695,23 @@ test("choosing a hive reveals the next actions and keeps drafts separate", async
       await page.fill("#next", "Futter prüfen");
       await button("Eintrag speichern").click();
       await page.getByText("Futter prüfen", { exact: true }).waitFor();
+      await button("Durchsicht").click();
+      const draft = "Winterfutter".repeat(30);
+      await page.fill("#next", draft);
+      await button("Journal").click();
+      assert.equal(await button("Entwurf fortsetzen").locator("span").textContent(), draft);
+      await assertNoHorizontalOverflow(page);
+      await button("Entwurf fortsetzen").click();
+      assert.equal(await page.inputValue("#next"), draft);
       await button("Völker").click();
       await button("Volk 1").click();
       await button("Journal öffnen").click();
       await button("Entwurf fortsetzen").click();
       assert.equal(await page.locator("#done").inputValue(), "Erste Wabe");
+      await button("Journal").click();
+      await page.selectOption(".picker select", "hive-2");
+      await button("Neuer Eintrag").click();
+      assert.equal(await page.inputValue("#done"), "");
       await assertNoHorizontalOverflow(page);
     } finally {
       await browser.close();

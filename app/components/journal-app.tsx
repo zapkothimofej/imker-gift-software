@@ -6,7 +6,6 @@ import { FirstEntry } from "./first-entry";
 import { GuestImport } from "./guest-import";
 import { AccountStatus, JournalStatus } from "./journal-status";
 import { useDrafts, type Draft } from "../hooks/use-drafts";
-import { MedovaIntro } from "../components/medova-intro";
 import { Translation } from "../components/translation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HiveSelector } from "../components/hive-selector";
@@ -41,7 +40,8 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const [editDraft, setEditDraft] = useState(empty);
   const { drafts, setDrafts, unavailable } = useDrafts(account?.userId, manager.ready, manager.data.hives);
   const draft = editing ? editDraft : (Object.hasOwn(drafts, hive.id) ? drafts[hive.id] : empty);
-  const entryAction = draft.done.trim() || draft.next.trim()
+  const draftText = draft.done.trim() || draft.next.trim();
+  const entryAction = draftText
     ? t("Продолжить черновик", "Entwurf fortsetzen")
     : t("Новая запись", "Neuer Eintrag");
   const lastInput = useRef<keyof Draft>("done");
@@ -79,6 +79,8 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const [connection, setConnection] = useState<"connecting" | "live" | "fallback">("connecting");
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const pendingRequest = useRef(0);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const inTrash = trashOpen && manager.trash.length > 0;
   const [query, setQuery] = useState("");
   const [editedResult, setEditedResult] = useState("");
   const recordStream = useRef<MediaStream | undefined>(undefined);
@@ -184,6 +186,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       returnTo.current = 0;
       search("");
     }
+    setTrashOpen(false);
     setView(next);
   }
 
@@ -386,8 +389,8 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
         </>
       ) : (
         (view === "record" || view === "notes") && (
-          <header className={view === "record" ? "inspection-header" : "apiary-header"}>
-            <h1>{view === "record" ? t("Осмотр", "Durchsicht") : t("Журнал", "Journal")}</h1>
+          <header className="inspection-header">
+            <h1>{view === "record" ? t("Осмотр", "Durchsicht") : inTrash ? t("Корзина", "Papierkorb") : t("Журнал", "Journal")}</h1>
             <div className="journal-context">
             <label className="picker">
               <Icon name="hive" size={19} />
@@ -402,6 +405,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
                 onChange={(e) => {
                   lastInput.current = "done";
                   manager.select(e.target.value);
+                  setTrashOpen(false);
                   search("");
                   setError("");
                   setRecordError(undefined);
@@ -416,12 +420,6 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
             </label>
             <AccountStatus manager={manager} disabled={busy} open={showAccount} />
             </div>
-            {view === "notes" && (
-              <div className="apiary-art" aria-hidden="true">
-                <img src="/apiary.svg" width="145" height="116" alt="" />
-                <MedovaIntro />
-              </div>
-            )}
           </header>
         )
       )}
@@ -564,7 +562,9 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
             key={hive.id}
             manager={manager}
             t={t}
-            notes={manager.hiveNotes}
+            draftText={draftText}
+            inTrash={inTrash}
+            setTrashOpen={setTrashOpen}
             query={query}
             search={search}
             editedResult={editedResult}
