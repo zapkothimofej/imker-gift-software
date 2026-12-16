@@ -112,3 +112,38 @@ test("provider routes reject cross-site forms and apply a separate bounded burst
   assert.equal(limited(request,"upload"),false);
   assert.equal(limited(request,"translate"),false);
 });
+
+test("site history survives merging, removal and independent archive changes", () => {
+  const hive = {id:"1",name:"1"};
+  const state = h => ({hives:[h],notes:[]});
+  const site = {name:"Garten",address:"",point:{lat:52,lng:13}};
+  const first = changeHive(hive,{kind:"move",site},"one");
+  const second = changeHive(first,{kind:"move",site:{name:"Wald",address:"",point:null}},"two");
+  const archived = changeHive(first,{kind:"archive"},"archive");
+  const removed = changeHive(second,{kind:"move",site:null},"three");
+  const merged = mergeJournal(state(removed),state(archived));
+  assert.equal(isArchived(merged.hives[0]),true);
+  assert.deepEqual(merged.hives[0].changes.filter(c=>c.kind==="move").map(c=>c.site?.name),["Garten","Wald",undefined]);
+  assert.deepEqual(mergeJournal(merged,state(first)),merged);
+  for(const point of [{lat:91,lng:0},{lat:0,lng:-181},{lat:"51",lng:0},undefined]){
+    const bad=changeHive(hive,{kind:"move",site:{...site,point}},"bad");
+    assert.throws(()=>mergeJournal(state(hive),state(bad)),InvalidJournal);
+  }
+});
+
+test("older clients can rename after moves without losing location history", async () => {
+  const { forJournalClient } = await import("../app/lib/journal-sync.ts");
+  const base = {id:"1", name:"1"};
+  const site = {name:"Garten",address:"",point:null};
+  const moved = changeHive(base, {kind:"move",site}, "site");
+  const state = h => ({hives:[h],notes:[]});
+  const result = h => ({revision:1,journal:state(h)});
+  assert.deepEqual(forJournalClient(result(moved),false).journal,state(base));
+  const renamed = changeHive(moved,{kind:"rename",name:"West"},"rename");
+  const old = forJournalClient(result(renamed),false).journal;
+  assert.equal(old.hives[0].changes[0].sequence,1);
+  const archived = changeHive(old.hives[0],{kind:"archive"},"archive");
+  const merged = mergeJournal(state(renamed),state(archived));
+  assert.equal(isArchived(merged.hives[0]),true);
+  assert.deepEqual(forJournalClient({revision:2,journal:merged},true).journal.hives[0].changes.find(c=>c.kind==="move").site,site);
+});

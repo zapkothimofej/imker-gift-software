@@ -45,8 +45,8 @@ export function CloudPanel({ manager }: { manager: HiveManager }) {
     manager.setError("");
   }
 
-  return <section className="cloud-panel" tabIndex={-1}>
-    <div className="account-section">
+  return <>
+    <div className="account-section" tabIndex={-1}>
       <h2>{account ? t("Мой аккаунт", "Mein Konto") : t("Локальный журнал", "Lokales Journal")}</h2>
       {account ? <>
         <p>{account.email}</p>
@@ -141,5 +141,5 @@ export function CloudPanel({ manager }: { manager: HiveManager }) {
       <button className="secondary" onClick={() => downloadBackup(JSON.stringify(candidate))}>{t("Скачать JSON", "JSON herunterladen")}</button>
       <button className="secondary" onClick={cancel}>{t("Отмена", "Abbrechen")}</button>
     </Sheet>}
-  </section>;
+  </>;
 }

@@ -39,7 +39,7 @@
 .content strong { color: var(--ink); font-weight: 630; }
 .address { display: block; margin-top: 6px; unicode-bidi: isolate; }
 .content form { text-align: left; }
-.content form label { display: block; font-size: 15px; font-weight: 610; margin-bottom: 7px; }
+.content form label { display: block; font-size: 17px; font-weight: 610; margin-bottom: 7px; }
 .content form input:not([type=hidden]) {
   width: 100%;
   min-height: 56px;
@@ -63,7 +63,8 @@
 }
 .content form input.code::placeholder { color: #796957; font-weight: 460; }
 .content form input[aria-invalid=true] { border-color: var(--rust); outline-color: var(--rust); }
-.content button { font-size: 16px; }
+.content button { font-size: 18px; }
+.content :global(.install-app) { margin-top: 20px; width: 100%; }
 .content :global(.primary), .social button, .textButton {
   display: flex;
   align-items: center;
@@ -157,3 +158,12 @@
   .loading img { animation: hover 1.4s ease-in-out infinite alternate; }
   @keyframes hover { from { transform: translate(-4px, 0) rotate(-5deg); } to { transform: translate(4px, -7px) rotate(5deg); } }
 }
+.content :global(.try-journal) {
+  margin: -6px auto 20px;
+  font-size: 16px;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding-inline: 4px;
+}
+.content > p:has(+ :global(.try-journal)) { margin-bottom: 8px; }

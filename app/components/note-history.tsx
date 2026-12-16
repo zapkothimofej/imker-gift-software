@@ -19,6 +19,7 @@ type Props = {
   editedResult: string;
   saved: string;
   edit: (note: Note) => void;
+  entryAction: string;
   create: () => void;
 };
 
@@ -31,6 +32,7 @@ export function NoteHistory({
   editedResult,
   saved,
   edit,
+  entryAction,
   create,
   limit,
   more,
@@ -89,13 +91,16 @@ export function NoteHistory({
             )}
           </p>
           <button className="primary honey" onClick={create}>
-            {t("Новая запись", "Neuer Eintrag")}
+            {entryAction}
           </button>
         </section>
       </>
     );
   return (
     <section aria-label={t("Журнал", "Journal")}>
+      {!inTrash && <button className="primary honey new-entry" onClick={create}>
+        <Icon name="plus" size={20} />{entryAction}
+      </button>}
       {(searchable || toggle) && (
         <div className="journal-tools">
           {searchable && <label className="note-search">
@@ -139,6 +144,7 @@ export function NoteHistory({
                   <i>
                     <Icon name="edit" size={19} />
                   </i>
+                  {t("Изменить", "Bearbeiten")}
                 </button>
               )}
               {!inTrash && (
@@ -152,6 +158,7 @@ export function NoteHistory({
                   <i>
                     <Icon name="trash" size={18} />
                   </i>
+                  {t("Удалить", "Löschen")}
                 </button>
               )}
             </header>

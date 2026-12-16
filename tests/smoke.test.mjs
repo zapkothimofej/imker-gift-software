@@ -48,7 +48,8 @@ test("pwa is configured for German by default", async () => {
   );
   assert.match(layout, /apple-touch-icon\.png/);
   assert.match(layout, /appleWebApp/);
-  assert.match(page, /Диктовать/);
+  assert.match(page, /Записать выполненную работу голосом/);
+  assert.match(page, /Записать план голосом/);
   assert.match(page, /Сделано/);
   assert.match(page, /Следующий осмотр/);
 });

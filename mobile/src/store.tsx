@@ -140,6 +140,7 @@ export function Provider({
           signal: request.signal,
           headers: {
             "Content-Type": "application/json",
+            "X-Journal-Sites": "1",
             Authorization: "Bearer " + token,
             "x-beta-platform": Platform.OS,
           },

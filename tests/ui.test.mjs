@@ -145,8 +145,8 @@ test("iPhone 14 Pro portrait gift flow is usable without layout or runtime regre
       await page.screenshot({ path: `${ARTIFACT_DIR}/iphone-14-pro-home.png`, fullPage: true });
 
       await page.getByLabel("Следующий осмотр").click();
-      await page.getByRole("button", { name: "Диктовать" }).click();
-      await page.getByRole("button", { name: "Остановить" }).click();
+      await page.getByRole("button", { name: "Записать план голосом" }).click();
+      await page.getByRole("button", { name: "Завершить запись" }).click();
       const nextTextarea = page
         .locator(".entry-field")
         .filter({ hasText: "Следующий осмотр" })
@@ -206,11 +206,10 @@ test("iPhone 14 Pro portrait gift flow is usable without layout or runtime regre
         true
       );
 
-      // The nested confirmation should restore the managing button. The
-      // language selector is the next control in normal tab order.
+      // The nested confirmation should restore the managing button. Tab then reaches navigation.
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Управление ульем");
       await page.keyboard.press("Tab");
-      assert.equal(await page.getByRole("combobox", { name: "Язык / Sprache" }).evaluate(
+      assert.equal(await page.locator(".bottom-nav button").first().evaluate(
         element => element === document.activeElement
       ), true);
 
@@ -234,7 +233,7 @@ test("iPhone 14 Pro landscape keeps every primary view usable", async () => {
       await page.evaluate(() => localStorage.clear());
       await page.reload({ waitUntil: "networkidle" });
 
-      for (const label of ["Осмотр", "Журнал", "Пасека"]) {
+      for (const label of ["Осмотр", "Журнал", "Пасека", "Настройки"]) {
         await page.getByRole("button", { name: label }).click();
         await assertNoHorizontalOverflow(page);
         await assertTouchTargets(page);
@@ -262,13 +261,17 @@ test("iPhone 14 Pro handles missing microphone support with manual entry", async
       await page.evaluate(() => localStorage.clear());
       await page.reload({ waitUntil: "networkidle" });
 
-      await page.getByRole("button", { name: "Диктовать" }).click();
+      await page.getByRole("button", { name: "Записать выполненную работу голосом" }).click();
       await assert.equal(
         await page
           .getByText("Запись голоса не поддерживается в этом браузере. Используйте текстовое поле.")
           .isVisible(),
         true
       );
+      await page.locator(".entry-group:has(#done) > [role=alert]").waitFor();
+      await page.getByRole("button", { name: "Записать план голосом" }).click();
+      await page.locator(".entry-group:has(#next) > [role=alert]").waitFor();
+      assert.equal(await page.locator(".entry-group:has(#done) > [role=alert]").count(), 0);
       await page.getByLabel("Сделано").fill("Проверил семью без диктовки");
       await page.getByRole("button", { name: "Сохранить запись" }).click();
       await page.locator("article").waitFor();
@@ -475,8 +478,8 @@ test("v1 journal edits preserve identity, other hives, drafts and the downloadab
       await edit.click();
       await page.getByLabel("Сделано").fill("Новая заметка");
       await page.getByLabel("Следующий осмотр").click();
-      await tap("Диктовать план осмотра");
-      await page.getByRole("button", { name: /Остановить/ }).click();
+      await tap("Записать план голосом");
+      await page.getByRole("button", { name: /Завершить запись/ }).click();
       await waitForValue(page.getByLabel("Следующий осмотр"), /Корм матка есть/);
       await page.screenshot({ path: ARTIFACT_DIR + "/edit.png" });
       await tap("Сохранить изменения");
@@ -491,6 +494,7 @@ test("v1 journal edits preserve identity, other hives, drafts and the downloadab
       await tap("Журнал");
       await page.getByText("Новая заметка").waitFor();
       await tap("Пасека");
+      await tap("Настройки");
       const download = page.waitForEvent("download");
       await tap("Скачать резервную копию");
       const { readFile } = await import("node:fs/promises");
@@ -632,7 +636,8 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
               const ctx = new AudioContext();
               const source = ctx.createOscillator();
               const output = ctx.createMediaStreamDestination();
-              source.connect(output);
+              window.micGain = ctx.createGain();
+              source.connect(window.micGain).connect(output);
               source.start();
               return output.stream;
             }
@@ -679,8 +684,8 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
       const field = page.getByLabel("Следующий осмотр");
       await field.fill("Завтра");
-      const dictate = page.getByRole("button", { name: /Диктовать/ });
-      const stop = page.getByRole("button", { name: /Остановить/ });
+      const dictate = page.getByRole("button", { name: "Записать план голосом" });
+      const stop = page.getByRole("button", { name: /Завершить запись/ });
       await dictate.click();
       await waitForValue(field, /^Завтра Проверил рамки$/);
       sendPartial("Проверю рамки на следующей неделе");
@@ -700,14 +705,22 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       assert.equal(batch, 0);
       await dictate.click();
       await page.getByText("Текст появится после остановки").waitFor();
+      await page.waitForFunction(() => document.querySelector(".voice-wave > :nth-child(5)")?.getBoundingClientRect().height > 25);
+      const center = await page.locator(".voice-wave > span").nth(4).boundingBox();
+      const status = await page.locator(".live-status").boundingBox();
+      assert.ok(center.x + center.width < status.x);
+      assert.ok(Math.abs(center.y + center.height / 2 - status.y - status.height / 2) <= 1);
+      await page.evaluate(() => { window.micGain.gain.value = 0; });
+      await page.waitForFunction(() => [...document.querySelectorAll(".voice-wave > span")].every(bar => bar.getBoundingClientRect().height < 5));
       await stop.click();
       await waitForValue(field, /^Завтра Проверил рамки\. Запасной текст$/);
       assert.equal(batch, 1);
       assert.equal(await field.isEditable(), true);
       await page.getByRole("button", { name: "Пасека" }).click();
+      await page.getByRole("button", { name: "Настройки" }).click();
       await page.getByLabel("Язык диктовки").selectOption("de");
-      await page.getByRole("button", { name: "Осмотр" }).click();
-      await dictate.click();
+      await page.getByRole("button", { name: "Осмотр", exact: true }).click();
+      await page.getByRole("button", { name: "Записать выполненную работу голосом" }).click();
       await page.getByText("Текст появится после остановки").waitFor();
       await stop.click();
       await waitForValue(page.getByLabel("Сделано"), /Запасной текст/);
@@ -734,6 +747,7 @@ test("German UI keeps Russian dictation and translations separate from the origi
       const click = (name) => page.getByRole("button", { name, exact: true }).click();
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
       await click("Пасека");
+      await click("Настройки");
       await page.getByLabel("Язык / Sprache").selectOption("de");
       assert.equal(await page.getByLabel("Diktiersprache").inputValue(), "ru");
       await assertNoHorizontalOverflow(page);
@@ -742,10 +756,11 @@ test("German UI keeps Russian dictation and translations separate from the origi
       await page.screenshot({ path: ARTIFACT_DIR + "/languages-de.png" });
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await page.locator("html").getAttribute("lang"), "de");
-      await click("Diktieren");
-      await page.getByRole("button", { name: /Stoppen/ }).click();
+      await click("Arbeit per Sprache erfassen");
+      await page.getByRole("button", { name: "Aufnahme beenden" }).click();
       const field = page.getByLabel("Erledigt");
       await waitForValue(field, /матка есть/);
+      const heading = await page.locator("h1").boundingBox();
       await click("Auf Deutsch übersetzen");
       assert.equal(sent.length, 0);
       await click("Übersetzen");
@@ -754,6 +769,7 @@ test("German UI keeps Russian dictation and translations separate from the origi
       await click("Auf Deutsch übersetzen");
       await click("Übersetzen");
       await page.getByText("Königin vorhanden").waitFor();
+      assert.deepEqual(await page.locator("h1").boundingBox(), heading);
       await assertNotCoveredByBottomNav(page.getByText("Eintrag speichern"));
       await page.screenshot({ path: ARTIFACT_DIR + "/translation-de.png" });
       await field.fill("матка есть!");
@@ -769,10 +785,12 @@ test("German UI keeps Russian dictation and translations separate from the origi
       assert.deepEqual(sent, [{ text: "матка есть" }, { text: "матка есть" }, { text: "матка есть!" }]);
       assert.equal(await read(), original);
       await click("Völker");
+      await click("Einstellungen");
       await page.getByLabel("Diktiersprache").selectOption("de");
       await page.getByLabel("Sprache / Язык").selectOption("ru");
       await page.reload({ waitUntil: "networkidle" });
       await click("Пасека");
+      await click("Настройки");
       assert.equal(await page.getByLabel("Язык диктовки").inputValue(), "de");
     } finally {
       await browser.close();
@@ -791,16 +809,19 @@ test("landing opens the account and the journal remembers explicit language choi
       assert.deepEqual(await links.evaluateAll(items => items.map(a => a.pathname)), ["/app/cloud", "/app/cloud"]);
       await page.goto(BASE_URL);
       await page.getByRole("button", { name: "Völker" }).click();
+      await page.getByRole("button", { name: "Einstellungen" }).click();
       assert.equal(await page.getByLabel("Diktiersprache").inputValue(), "de");
       await page.getByLabel("Sprache / Язык").selectOption("ru");
       await page.reload();
       await page.getByRole("button", { name: "Пасека" }).click();
+      await page.getByRole("button", { name: "Настройки" }).click();
       assert.equal(await page.title(), "Дневник пчеловода");
       assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute("content"), "Дневник пчеловода");
       assert.equal(await page.locator('link[rel="manifest"]').getAttribute("href"), "/manifest.ru.webmanifest");
       await page.getByLabel("Язык / Sprache").selectOption("de");
       await page.reload();
       await page.getByRole("button", { name: "Völker" }).click();
+      await page.getByRole("button", { name: "Einstellungen" }).click();
       assert.equal(await page.title(), "Imker Logbuch");
     } finally {
       await browser.close();
@@ -822,6 +843,7 @@ test("backup import preserves divergent notes, repeated imports and previous sta
       }, state);
       await page.reload();
       await page.getByRole("button", { name: "Völker" }).click();
+      await page.getByRole("button", { name: "Einstellungen" }).click();
       const imported = structuredClone(state);
       imported.notes[0].done = "Alternative";
       for (let i=0; i<2; i++) {
@@ -992,7 +1014,7 @@ for (const engine of [chromium, webkit]) {
         await page.locator(".recorder .primary").tap();
         await page.locator("article").waitFor();
         assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY), "none");
-        await page.locator(".bottom-nav button").last().tap();
+        await page.getByRole("button", { name: "Пасека", exact: true }).tap();
         await page.getByRole("button", { name: "Новый улей" }).tap();
         await page.locator("dialog").waitFor();
         assert.notEqual(await page.evaluate(() => document.activeElement.tagName), "INPUT");
@@ -1032,7 +1054,7 @@ for (const engine of [chromium, webkit]) {
             Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
             visualViewport.dispatchEvent(new Event("resize"));
           };
-          const geometry = () => ["#done", "#next", ".record-button", ".recorder .primary"].map(selector => {
+          const geometry = () => ["#done", "#next", "#done + .field-footer .field-mic", "#next + .field-footer .field-mic", ".recorder .primary"].map(selector => {
             const rect = document.querySelector(selector).getBoundingClientRect();
             return [rect.x, rect.y + scrollY, rect.width, rect.height].map(Math.round);
           });
@@ -1100,30 +1122,39 @@ test("the microphone stays put and the plan leaves room for recording and saving
           const layout = await page.evaluate(async () => {
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             const box = selector => document.querySelector(selector)?.getBoundingClientRect();
-            const mic = box(".record-button i");
+            const mics = [...document.querySelectorAll(".field-mic, .cancel-recording")].map(el => el.getBoundingClientRect());
             const save = box(".recorder > .primary");
             const status = box(".live-status");
             const nav = box(".bottom-nav");
             const sideBySide = box("#done").top === box("#next").top;
             return {
-              center: [mic.x + mic.width / 2, mic.y + mic.height / 2],
-              gap: nav.top - Math.max(save.bottom, status?.bottom || 0),
-              overlap: !sideBySide && status && status.bottom > save.top,
-              offset: sideBySide ? (save.top + save.bottom - mic.top - mic.bottom) / 2 : 0,
+              centers: mics.map(mic => [mic.x + mic.width / 2, mic.y + mic.height / 2]),
+              sizes: mics.map(mic => [mic.width, mic.height]),
+              gap: nav.top - save.bottom,
+              overlap: mics.some(mic => mic.bottom > save.top) ||
+                (status && (status.right > mics[0].left || status.bottom > mics[0].bottom || status.top < mics[0].top)),
+              offset: sideBySide ? mics[1].top - mics[0].top : 0,
+              pageHeight: document.documentElement.scrollHeight
             };
           });
+          assert.deepEqual(layout.sizes, [[56, 56], [56, 56]]);
           assert.ok(layout.gap >= 4 && !layout.overlap && Math.abs(layout.offset) <= 2,
             JSON.stringify({ width, height, ...layout }));
-          points.push(layout.center);
+          if (width === 390) assert.equal(layout.pageHeight, height);
+          points.push(layout.centers);
         }
         return points;
       };
       const idle = await controls();
-      await page.locator(".record-button").click();
-      await page.waitForSelector(".cancel-recording");
+      await page.getByRole("button", { name: "Записать выполненную работу голосом" }).click();
+      await page.waitForSelector("#done + .field-footer .cancel-recording");
+      assert.ok(await page.locator("#next + .field-footer .field-mic").isDisabled());
+      assert.ok(await page.locator(".picker select").isDisabled());
+      assert.equal(await page.locator(".bottom-nav button:enabled").count(), 0);
       assert.deepEqual(await controls(), idle);
       await page.evaluate(() => window.allowMic());
-      await page.waitForSelector(".recording");
+      await page.waitForSelector("#done + .field-footer .recording");
+      assert.equal(await page.getByRole("button", { name: "Завершить запись" }).count(), 1);
       assert.deepEqual(await controls(), idle);
       await page.locator(".recording").click();
       await waitForValue(page.locator("#done"), /^матка есть$/);
@@ -1250,6 +1281,49 @@ test("search reaches older notes, keeps edits scoped and handles a search withou
   });
 });
 
+test("recognition and cancellation stay in the tapped field even after focusing the other one", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await newPage(browser, { viewport: { width: 320, height: 844 } }, { mockTranscription: false });
+      page.setDefaultTimeout(5000);
+      await page.addInitScript(() => { window.AudioContext = undefined; });
+      await page.route("**/api/transcribe", route => route.fulfill({ status: 429, json: {} }));
+      await page.goto(BASE_URL, { waitUntil: "networkidle" });
+      await page.fill("#next", "Корм");
+      await page.focus("#done");
+      const next = page.locator(".entry-field:has(#next)");
+      const link = next.locator(".translation > button");
+      assert.ok(await link.isVisible());
+      await next.locator(".field-mic").click();
+      assert.ok(await link.isHidden());
+      await next.locator(".recording").click();
+      await page.locator(".entry-group:has(#next) > [role=alert]").filter({ hasText: "Слишком много записей" }).waitFor();
+      assert.ok(await link.isVisible());
+      const request = page.waitForRequest("**/api/transcribe");
+      let held;
+      await page.route("**/api/transcribe", route => { held = route; });
+      await next.locator(".field-mic").click();
+      await next.locator(".recording").click();
+      const cancel = next.locator(".cancel-recording");
+      await cancel.waitFor();
+      await request;
+      assert.ok(await link.isHidden());
+      assert.ok(await next.getByRole("status").isVisible());
+      assert.ok(await page.locator("#done").evaluate(el => el.readOnly));
+      assert.ok(await page.locator(".recorder > .primary").isDisabled());
+      await assertNoHorizontalOverflow(page);
+      await cancel.click();
+      await held.fulfill({ json: { text: "Поздний ответ" } });
+      assert.ok(await link.isVisible());
+      assert.equal(await page.inputValue("#next"), "Корм");
+      assert.equal(await page.inputValue("#done"), "");
+      assert.ok(await page.locator("#done").isEditable());
+      assert.ok(await page.locator(".recorder > .primary").isEnabled());
+    } finally { await browser.close(); }
+  });
+});
+
 test("a cancelled microphone request releases a late result without blocking typing",async()=>{
   await withServer(async()=>{
     const browser=await chromium.launch();
@@ -1262,7 +1336,7 @@ test("a cancelled microphone request releases a late result without blocking typ
         })}});
       });
       await page.goto(BASE_URL);
-      await page.locator(".record-button").click();
+      await page.getByRole("button", { name: "Arbeit per Sprache erfassen" }).click();
       await page.locator(".cancel-recording").click();
       await page.evaluate(()=>window.grant());
       await page.waitForFunction(()=>window.stopped);
@@ -1364,7 +1438,7 @@ test("the keyboard cannot move a hive form button out from under a tap or scroll
         visualViewport.dispatchEvent(new Event("resize"));
         visualViewport.dispatchEvent(new Event("scroll"));
       });
-      const confirm=page.getByRole("button",{name:"Hinzufügen"});
+      const confirm=page.getByRole("button",{name:"Hinzufügen",exact:true});
       const bounds=await confirm.boundingBox();
       assert.ok(bounds.y>=59 && bounds.y+bounds.height<=443,JSON.stringify(bounds));
       await confirm.tap();
@@ -1478,5 +1552,254 @@ test("links to both homepages use their own cover and never download it during a
         assert.match(response.headers()["x-robots-tag"], /noindex/);
       }
     } finally { await browser.close(); }
+  });
+});
+
+test("installation offers device instructions, consumes a prompt once and hides after installation", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      for (const [profile, path, title, step] of [
+        [IPHONE_14_PRO, "/", "App installieren", "Zu Home-Bildschirm hinzufügen"],
+        [devices["Pixel 7"], "/ru", "Установить приложение", "Chrome"],
+      ]) {
+        const page = await browser.newPage({ ...profile, reducedMotion: "reduce" });
+        page.setDefaultTimeout(5000);
+        await page.goto(new URL(path, BASE_URL).href);
+        const install = page.getByRole("button", { name: title, exact: true });
+        await page.evaluate(() => { delete window.imkerPrompt; });
+        await install.click();
+        const dialog = page.getByRole("dialog", { name: title });
+        await dialog.getByText(step).waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        await page.evaluate(() => {
+          window.calls = 0;
+          window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), {
+            prompt: async () => { window.calls++; },
+            userChoice: Promise.resolve({ outcome: "dismissed" }),
+          }));
+        });
+        await install.click();
+        assert.equal(await page.evaluate(() => window.calls), 1);
+        await install.click();
+        await dialog.waitFor();
+        await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+        await dialog.waitFor({ state: "hidden" });
+        await install.waitFor({ state: "hidden" });
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
+test("small phones show the saved message and named actions, installed journals omit installation", async () => {
+  await withServer(async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: "reduce" });
+      page.setDefaultTimeout(5000);
+      await page.goto(BASE_URL);
+      await page.fill("#done", "Honigraum aufgesetzt");
+      await page.getByRole("button", { name: "Eintrag speichern" }).click();
+      const saved = page.locator("article small");
+      await saved.waitFor();
+      assert.equal(await saved.innerText(), "Gespeichert");
+      assert.ok(await saved.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16));
+      assert.deepEqual(await page.locator("article header button").allInnerTexts(), ["Bearbeiten", "Löschen"]);
+      await assertNoHorizontalOverflow(page);
+      await page.getByRole("button", { name: "Völker" }).click();
+      await page.getByRole("button", { name: "Einstellungen" }).click();
+      const install = page.getByRole("button", { name: "App installieren" });
+      await install.waitFor();
+      await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+      await page.goto(BASE_URL + "?local=1");
+      await page.getByRole("button", { name: "Völker" }).click();
+      await page.getByRole("button", { name: "Einstellungen" }).click();
+      await page.getByText("Lokales Journal", { exact: true }).waitFor();
+      await install.waitFor({ state: "hidden" });
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
+test("choosing a hive reveals the next actions and keeps drafts separate", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: "reduce" });
+      page.setDefaultTimeout(5000);
+      const button = name => page.getByRole("button", { name, exact: true });
+      await page.goto(BASE_URL);
+      await page.fill("#done", "Erste Wabe");
+      await button("Völker").click();
+      await button("Volk 3").click();
+      await page.getByRole("group", { name: "Volk 3" }).waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Volk 3");
+      await assertNotCoveredByBottomNav(button("Journal öffnen"));
+      await assertInViewport(button("Neuer Eintrag"));
+      await button("Neuer Eintrag").click();
+      assert.equal(await page.locator("#done").inputValue(), "");
+      await page.fill("#next", "Futter prüfen");
+      await button("Eintrag speichern").click();
+      await page.getByText("Futter prüfen", { exact: true }).waitFor();
+      await button("Völker").click();
+      await button("Volk 1").click();
+      await button("Journal öffnen").click();
+      await button("Entwurf fortsetzen").click();
+      assert.equal(await page.locator("#done").inputValue(), "Erste Wabe");
+      await assertNoHorizontalOverflow(page);
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
+test("first inspection example leaves the selected hive and real draft untouched", async () => {
+  await withServer(async () => {
+    const browser = await webkit.launch();
+    try {
+      for (const language of ["de", "ru"]) {
+        const page = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: "reduce" });
+        page.setDefaultTimeout(5000);
+        await page.addInitScript(lang => {
+          localStorage.setItem("imker-language", lang);
+          window.micCalls = 0;
+          Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia() { window.micCalls++; } } });
+        }, language);
+        await page.goto(BASE_URL);
+        await page.locator(".picker select").selectOption("hive-2");
+        await page.fill("#next", "Wabe prüfen");
+        await page.getByRole("button", { name: language === "de" ? "So geht eine Durchsicht" : "Как сделать запись" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button", { name: /Beispieldiktat starten|Запустить пример/ }).click();
+        await dialog.getByRole("button", { name: /Im Beispiel speichern|Сохранить в примере/ }).click();
+        await assertNoHorizontalOverflow(page);
+        assert.equal(await page.evaluate(() => window.micCalls), 0);
+        await dialog.getByRole("button", { name: /Selbst schreiben|Написать свою запись/ }).click();
+        assert.equal(await page.evaluate(() => document.activeElement.id), "next");
+        assert.equal(await page.locator(".picker select").inputValue(), "hive-2");
+        assert.equal(await page.locator("#next").inputValue(), "Wabe prüfen");
+        await page.click(".recorder .primary");
+        await page.waitForSelector("article");
+        assert.equal(await page.locator("article").count(), 1);
+        await page.reload();
+        await page.waitForSelector(".recorder");
+        assert.equal(await page.locator(".first-entry").count(), 0);
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  });
+});
+
+test("settings separate language, help and backups from hives and preserve drafts", async () => {
+  await withServer(async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: "reduce" });
+      page.setDefaultTimeout(5000);
+      await page.goto(BASE_URL);
+      const nav = page.locator(".bottom-nav");
+      await page.fill("#done", "Erste Wabe");
+      await nav.getByText("Völker").click();
+      assert.equal(await page.locator(".cloud-panel, .settings-action, select").count(), 0);
+      assert.equal(await nav.getByRole("button").count(), 3);
+      await page.getByRole("button", { name: "Einstellungen", exact: true }).click();
+      assert.equal(await page.locator("[data-hive-id]").count(), 0);
+      await page.getByText("Durchsicht ausprobieren").click();
+      await page.getByText("Zurück zu den Einstellungen").click();
+      await page.getByLabel("Sprache / Язык").selectOption("ru");
+      assert.equal(await nav.locator("[aria-current]").innerText(), "Пасека");
+      await page.getByText("Скачать резервную копию").waitFor();
+      await assertNoHorizontalOverflow(page);
+      await page.getByRole("button", { name: "Назад", exact: true }).click();
+      await page.getByRole("button", { name: "Настройки", exact: true }).waitFor();
+      await nav.getByText("Осмотр").click();
+      assert.equal(await page.locator("#done").inputValue(), "Erste Wabe");
+    } finally { await browser.close(); }
+  });
+});
+
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + " installed journal keeps all tabs tappable when the large viewport exceeds the screen", async () => {
+    await withServer(async () => {
+      const browser = await engine.launch();
+      try {
+        const page = await browser.newPage({ ...IPHONE_14_PRO, reducedMotion: "reduce" });
+        page.setDefaultTimeout(5000);
+        // Headless browsers have no installed mode and normally equate lvh and dvh.
+        await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+        await page.route("**/*.css*", async route => {
+          const response = await route.fetch();
+          const body = (await response.text())
+            .replaceAll(/\(display-mode:\s*standalone\)/g, "all")
+            .replaceAll("100lvh", "calc(100dvh + 96px)");
+          await route.fulfill({ response, body });
+        });
+        await page.goto(BASE_URL + "?local=1");
+        await page.addStyleTag({ content: ":root { --safe: 34px; }" });
+        const nav = page.locator(".bottom-nav");
+        await nav.waitFor();
+        for (const [width, height] of [[320, 568], [844, 390], [390, 844]]) {
+          await page.setViewportSize({ width, height });
+          await page.screenshot({ path: ARTIFACT_DIR + "/installed-" + engine.name() + "-" + width + ".png" });
+          for (const index of [1, 2, 0]) {
+            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            const box = await nav.boundingBox();
+            assert.ok(Math.abs(box.y + box.height - height) < 1, JSON.stringify(box));
+            const tab = nav.locator("button").nth(index);
+            const target = await tab.boundingBox();
+            assert.ok(target.height >= 44 && target.y + target.height <= height - 34);
+            await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+            await tab.and(nav.locator("[aria-current]")).waitFor();
+            assert.equal(await tab.getAttribute("aria-current"), "page");
+          }
+        }
+        await page.locator("#done").tap();
+        await page.setViewportSize({ width: 390, height: 420 });
+        await page.waitForSelector("html[data-keyboard]");
+        // Rotation and keyboard dismissal can leave the text field focused.
+        await page.setViewportSize({ width: 844, height: 390 });
+        await nav.waitFor();
+      } finally { await browser.close(); }
+    });
+  });
+}
+
+test("locations can be reused, filtered and changed without losing history", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: {width: 375, height: 812} });
+      const click = name => page.getByRole("button", {name, exact:true}).click();
+      await page.goto(BASE_URL + "?local=1");
+      await page.getByText("Völker",{exact:true}).click();
+      await click("Standort hinzufügen");
+      const name = page.getByPlaceholder("z. B. Garten");
+      await name.fill("Garten");
+      await click("Speichern");
+      await click("Volk 2");
+      await click("Standort hinzufügen");
+      await page.getByLabel("Standort auswählen").selectOption("0");
+      await click("Speichern");
+      const filter = page.getByRole("combobox",{name:"Standort",exact:true});
+      await filter.selectOption("Garten");
+      assert.equal(await page.locator("[data-hive-id]").count(),2);
+      await click("Garten");
+      await name.fill("Wald");
+      await click("Speichern");
+      await page.reload();
+      await page.getByText("Völker",{exact:true}).click();
+      await filter.selectOption("Wald");
+      assert.equal(await page.locator("[data-hive-id]").count(),1);
+      await click("Wald");
+      await page.getByText("Standortverlauf").click();
+      assert.match(await page.locator("dialog details").innerText(),/Wald[\s\S]*Garten/);
+    } finally {
+      await browser.close();
+    }
   });
 });

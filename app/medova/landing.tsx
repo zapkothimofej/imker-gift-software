@@ -1,3 +1,4 @@
+import { InstallApp } from "../components/install-app";
 import Image from "next/image";
 import { Brand } from "../components/brand";
 import { LanguageSelect } from "../components/language-select";
@@ -13,15 +14,15 @@ const questions = {
     ["Wie komme ich ins Logbuch?", "Melde dich mit Google oder dem Code aus deiner E-Mail an. Beim ersten Mal wird dein Konto angelegt. Solange du angemeldet bist, öffnet sich dein Journal direkt."],
     ["Kann ich auch ohne Empfang arbeiten?", "Öffne dein Journal vor der Fahrt zum Stand. Dann kannst du auch ohne Netz schreiben und speichern. Sobald du wieder Empfang hast, gleicht die App deine Einträge ab. Diktat und Übersetzung brauchen eine Verbindung."],
     ["Was passiert mit meiner Aufnahme?", "Wenn du auf das Mikrofon tippst, wird deine Stimme zur Texterkennung an ElevenLabs übertragen. Du kannst den Text vor dem Speichern korrigieren. Im Journal steht nur der Text."],
-    ["Kann ich auf Russisch diktieren?", "Ja. Wähle unter „Völker“ als Diktiersprache „Русский“. Die App kann dabei auf Deutsch bleiben. Auch beim Übersetzen bleibt dein russischer Originaltext erhalten."],
-    ["Wo finde ich meine bisherigen Einträge?", "Öffne die App im selben Browser wie bisher. Dein lokales Journal wird beim ersten Anmelden ins Konto kopiert. Das Original bleibt auf dem Gerät. Unter „Völker“ kannst du auch eine Sicherungsdatei einlesen."],
+    ["Kann ich auf Russisch diktieren?", "Ja. Wähle unter „Völker → Einstellungen“ als Diktiersprache „Русский“. Die App kann dabei auf Deutsch bleiben. Auch beim Übersetzen bleibt dein russischer Originaltext erhalten."],
+    ["Wo finde ich meine bisherigen Einträge?", "Öffne die App im selben Browser wie bisher. Dein lokales Journal wird beim ersten Anmelden ins Konto kopiert. Das Original bleibt auf dem Gerät. Unter „Völker → Einstellungen“ kannst du auch eine Sicherungsdatei einlesen."],
   ],
   ru: [
     ["Как открыть дневник?", "Войдите через Google или введите код из письма. При первом входе создаётся аккаунт. Пока вы в нём, дневник открывается сразу."],
     ["Можно ли работать без интернета?", "Откройте дневник перед поездкой на пасеку. Вы сможете писать и сохранять записи без сети. Когда появится интернет, приложение синхронизирует данные. Для диктовки и перевода нужна связь."],
     ["Куда отправляется запись голоса?", "Когда вы нажимаете на микрофон, звук передаётся в ElevenLabs для распознавания речи. Перед сохранением можно поправить текст. В дневнике остаётся только текст."],
-    ["Можно ли диктовать по-русски?", "Да. В разделе «Пасека» можно отдельно выбрать язык приложения и язык диктовки. Русские записи можно перевести на немецкий. Оригинал сохранится."],
-    ["Как найти мои старые записи?", "Откройте приложение в том же браузере, что и раньше. При первом входе местные записи копируются в аккаунт. Оригинал остаётся на устройстве. В разделе «Пасека» можно также загрузить резервную копию."],
+    ["Можно ли диктовать по-русски?", "Да. В разделе «Пасека → Настройки» можно отдельно выбрать язык приложения и язык диктовки. Русские записи можно перевести на немецкий. Оригинал сохранится."],
+    ["Как найти мои старые записи?", "Откройте приложение в том же браузере, что и раньше. При первом входе местные записи копируются в аккаунт. Оригинал остаётся на устройстве. В разделе «Пасека → Настройки» можно также загрузить резервную копию."],
   ],
 };
 
@@ -58,10 +59,11 @@ export default function Landing({ language }: { language: Language }) {
               </svg>
             </span>
           </h1>
-          <p>{de ? <>Diktiere deine Durchsicht direkt am Bienenstand. <span>Beim nächsten Besuch siehst du, was noch ansteht.</span></> : "Продиктуйте, что сделали на пасеке. В следующий раз вы сразу увидите, что ещё нужно проверить."}</p>
+          <p>{de ? <>Schreib oder diktiere, was du am Volk gemacht hast. <span>Beim nächsten Besuch siehst du deinen Plan.</span></> : "Выберите улей. Напишите или продиктуйте, что сделали и что проверить в следующий раз."}</p>
           <div className={s.actions}>
             {open}
-            <a href="#beispiel" className={s.try}><Icon name="play" size={19} />{de ? "Beispiel ansehen" : "Посмотреть пример"}</a>
+            <InstallApp language={language} />
+            <a href="#beispiel" className={s.try}><Icon name="play" size={19} />{de ? "Ohne Anmeldung Beispiel ansehen" : "Посмотреть пример без входа"}</a>
           </div>
         </div>
         <div className={s.meadow}>

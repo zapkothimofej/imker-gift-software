@@ -1,3 +1,5 @@
+import { voiceLevel } from "./voice-level";
+
 type Callbacks = {
   onText: (text: string) => void;
   onStatus: (status: "live" | "fallback") => void;
@@ -12,6 +14,8 @@ export function liveScribe(
 ) {
   const abort = new AbortController();
   let context: AudioContext | undefined;
+  let meter: AnalyserNode | undefined;
+  const samples = new Float32Array(2048);
   let node: AudioWorkletNode | undefined;
   let socket: WebSocket | undefined;
   const queue: ArrayBuffer[] = [];
@@ -60,6 +64,10 @@ export function liveScribe(
       node.disconnect();
       node = undefined;
     }
+    // Batch transcription still records after a live connection failure.
+    if (meter && !stopping) return;
+    meter?.disconnect();
+    meter = undefined;
     void context?.close().catch(() => undefined);
     context = undefined;
   }
@@ -123,6 +131,15 @@ export function liveScribe(
       signal: abort.signal
     }).catch(() => null);
     const source = context.createMediaStreamSource(stream);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      try {
+        meter = context.createAnalyser();
+        source.connect(meter);
+        meter.fftSize = samples.length;
+      } catch {
+        meter = undefined;
+      }
+    }
     await Promise.all([context.resume(), context.audioWorklet.addModule("/scribe-pcm.js")]);
     if (settled) return;
     if (stopping || context.state !== "running") return fail();
@@ -189,7 +206,19 @@ export function liveScribe(
   void connect().catch(fail);
 
   return {
+    hasMeter: () => Boolean(meter),
+    level() {
+      if (!meter) return 0;
+      meter.getFloatTimeDomainData(samples);
+      let energy = 0;
+      for (const sample of samples) energy += sample * sample;
+      return voiceLevel(10 * Math.log10(energy / samples.length));
+    },
     stop() {
+      if (settled && meter) {
+        stopping = true;
+        releaseAudio();
+      }
       if (!settled && !stopping) {
         stopping = true;
         clearTimeout(timeout);
@@ -199,7 +228,11 @@ export function liveScribe(
       }
       return result;
     },
-    cancel: () => finish(""),
+    cancel() {
+      stopping = true;
+      if (settled) releaseAudio();
+      else finish("");
+    },
     preview: () => [confirmed, partial].filter(Boolean).join(" ")
   };
 }

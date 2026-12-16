@@ -6,6 +6,7 @@ export function useKeyboardInset() {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const root = document.documentElement;
+    let restingWidth = window.innerWidth;
     let restingHeight = window.innerHeight;
     let active: Element | null = null;
     let space = 0;
@@ -48,11 +49,18 @@ export function useKeyboardInset() {
       cancelAnimationFrame(blurFrame);
       const field = document.activeElement;
       const covered = Math.max(0, window.innerHeight - viewport.height);
+      // A height from portrait cannot tell us whether the landscape keyboard
+      // is open. The field can keep focus even after the keyboard closes.
+      if (restingWidth !== window.innerWidth) {
+        restingWidth = window.innerWidth;
+        restingHeight = window.innerHeight;
+      }
       if (!field?.matches("textarea, input") || viewport.scale !== 1) {
         if (viewport.scale === 1) restingHeight = window.innerHeight;
         reset();
         return;
       }
+      restingHeight = Math.max(restingHeight, window.innerHeight);
       if (covered <= 100 && restingHeight - window.innerHeight <= 100) {
         reset();
         return;

@@ -1,5 +1,4 @@
 import { hiveName, noteCounts } from "../lib/journal-sync";
-import { CloudPanel } from "./cloud-panel";
 import { useMemo, useRef, useState } from "react";
 import { formatDate, hiveCardLabel } from "../lib/hive-state";
 import type { HiveManager } from "../hooks/use-hive-manager";
@@ -7,10 +6,27 @@ import { Icon } from "./app-icon";
 import { Sheet } from "./sheet";
 import styles from "./hive-selector.module.css";
 
-type Panel = "add" | "manage" | "rename" | "delete";
+import { SiteEditor } from "./site-editor";
+import { locations, siteOf, route } from "../lib/sites";
 
-export function HiveSelector({ manager }: { manager: HiveManager }) {
-  const { t, language, speech, choose, storageError } = manager.locale;
+type Panel = "site" | "add" | "manage" | "rename" | "delete";
+
+export function HiveSelector({ manager, entryAction, navigate }: {
+  manager: HiveManager;
+  entryAction: string;
+  navigate: (view: "record" | "notes" | "settings") => void;
+}) {
+  const details = useRef<HTMLDivElement>(null);
+  function revealSelection() {
+    requestAnimationFrame(() => {
+      details.current?.focus({ preventScroll: true });
+      details.current?.scrollIntoView({
+        block: "nearest",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    });
+  }
+  const { t, language } = manager.locale;
   const { data, hive, visible, archived, displayName, hiveNotes, error, setError } = manager;
   const singleColony = manager.account && visible.length === 1;
   const counts = useMemo(() => noteCounts(data.notes), [data.notes]);
@@ -19,7 +35,12 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
   const [sorting, setSorting] = useState(false);
   const [target, setTarget] = useState("");
   const start = useRef("");
+  const [filter, setFilter] = useState("");
+  const sites = locations(visible);
+  const site = siteOf(hive);
+  const destination = route(site);
   const titles = {
+    site: t("Место · Улей ", "Standort · Volk ") + displayName(hive),
     add: t("Новый улей", "Neues Volk"),
     manage: t("Улей ", "Volk ") + displayName(hive),
     rename: t("Переименовать улей", "Volk umbenennen"),
@@ -30,30 +51,49 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
 
   function show(next?: Panel) {
     setError("");
+    if(next==="add"||next==="delete")setFilter("");
     setPanel(next);
     setName(next === "rename" ? hiveName(hive) : "");
   }
 
   return (
     <>
-      <header>
+      <header className={styles.header}>
         <h1>{t("Пасека", "Völker")}</h1>
-        {!manager.account && <button onClick={() => setSorting(!sorting)}>
+        <button type="button" className={styles.settings} onClick={() => navigate("settings")}>
+          <Icon name="settings" size={21} />
+          {t("Настройки", "Einstellungen")}
+        </button>
+      </header>
+      <div className={styles.actions}>
+        {!sorting && <button className="honey" onClick={() => show("add")}>
+          <Icon name="plus" size={20} />{titles.add}
+        </button>}
+        {!manager.account && <button className={sorting ? "honey" : styles.sort} onClick={() => {setFilter("");setSorting(!sorting)}}>
+          <Icon name={sorting ? "check" : "drag"} size={19} />
           {sorting ? t("Готово", "Fertig") : t("Порядок", "Sortieren")}
         </button>}
-        {!sorting && (
-          <button
-            className="honey circle"
-            aria-label={t("Новый улей", "Neues Volk")}
-            onClick={() => show("add")}
-          >
-            <Icon name="plus" />
-          </button>
-        )}
-      </header>
+      </div>
+      {!sorting && !singleColony && sites.length>0 && <div className="site-select site-filter">
+        <Icon name="pin" size={19} />
+        <select aria-label={t("Место","Standort")} value={filter} onChange={e=>{
+        const next=e.target.value;
+        setFilter(next);
+        const first=visible.find(h=>siteOf(h)?.name===next);
+        if(first) manager.select(first.id);
+      }}>
+        <option value="">{t("Все места","Alle Standorte")}</option>
+        {sites.map(s=><option key={s.name}>{s.name}</option>)}
+        </select>
+        <Icon name="down" size={18} />
+      </div>}
+      {!singleColony && !sorting && !sites.length && <p className={styles.selectHint}>
+        {t("Выберите улей для записи.", "Für welches Volk möchtest du etwas eintragen?")}
+      </p>}
       {!singleColony && <div className={styles.grid}>
-        {visible.map((item, index) => {
+        {visible.filter(item=>!filter||siteOf(item)?.name===filter).map((item, index) => {
           const active = !sorting && item.id === hive.id;
+          const location = siteOf(item);
           const count = counts.get(item.id) ?? 0;
           const description = displayName(item);
           const { label, title, summary } = hiveCardLabel(description, count, language);
@@ -68,7 +108,9 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
                 data-long={description.length > 5}
                 title={label}
                 onClick={() => {
-                  if (!sorting) manager.select(item.id);
+                  if (sorting) return;
+                  manager.select(item.id);
+                  revealSelection();
                 }}
                 onKeyDown={(e) => {
                   if (!sorting) return;
@@ -111,7 +153,10 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
                   active && <Icon name="check" size={20} />
                 )}
               </button>
-              <small id={"colony-count-" + index}>{summary}</small>
+              <small id={"colony-count-" + index}>
+                {location && <span className={styles.location}>{location.name}</span>}
+                {summary}
+              </small>
             </div>
           );
         })}
@@ -122,7 +167,7 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
         </p>
       ) : (
         <>
-          <div className={styles.details} data-single={!!singleColony}>
+          <div ref={details} tabIndex={-1} role="group" aria-label={titles.manage} className={styles.details} data-single={!!singleColony}>
             <div>
               <h2>
                 {t("Улей", "Volk")} {displayName(hive)}
@@ -131,13 +176,25 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
                 ? t("Последняя запись ", "Letzter Eintrag am ") + formatDate(hiveNotes[0].createdAt)
                 : t("Нет записей", "Keine Einträge")}
             </div>
+            <button className="primary honey" onClick={() => navigate("record")}>
+              {entryAction}
+            </button>
+            <button className={styles.manage} style={{gridColumn:destination?undefined:"1 / -1"}} onClick={()=>show("site")}>
+              <Icon name="pin" size={18} />
+              <span>{site?.name ?? t("Указать место","Standort hinzufügen")}</span>
+            </button>
+            {destination&&<button className={styles.manage} onClick={()=>window.open(destination,"_blank","noopener,noreferrer")}>{t("Маршрут","Route starten")}</button>}
+            <button className={styles.manage} onClick={() => navigate("notes")}>
+              {t("Открыть журнал", "Journal öffnen")}
+            </button>
             <button
-              className="circle"
+              className={styles.manage}
               aria-label={t("Управление ульем", "Volk verwalten")}
               onClick={() => show("manage")}
             >
-              <Icon name="dots" />
+              {t("Управление", "Verwalten")}
             </button>
+
           </div>
           {manager.archivedFallback && <button className="secondary" onClick={() => manager.restoreHive(hive.id)}>
             {t("Вернуть улей из архива", "Volk aus dem Archiv holen")}
@@ -151,41 +208,12 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
               </div>
             ))}
           </details>}
-          <div className={styles.languages}>
-            {(["language", "speech"] as const).map((key) => (
-              <label key={key}>
-                {key === "language"
-                  ? t("Язык / Sprache", "Sprache / Язык")
-                  : t("Язык диктовки", "Diktiersprache")}
-                <select
-                  value={key === "language" ? language : speech}
-                  onChange={(e) => {
-                    setError("");
-                    choose(key, e.target.value);
-                  }}
-                >
-                  <option lang="ru" value="ru">
-                    Русский
-                  </option>
-                  <option lang="de" value="de">
-                    Deutsch
-                  </option>
-                </select>
-              </label>
-            ))}
-            {storageError && (
-              <p role="alert">
-                {t("Не удалось сохранить язык.", "Sprache konnte nicht gespeichert werden.")}
-              </p>
-            )}
-          </div>
-          <CloudPanel manager={manager} />
         </>
       )}
       {!panel && error && <p role="alert">{error}</p>}
       {panel && (
         <Sheet t={t} key={panel} title={titles[panel]} close={() => show()}>
-          {panel === "manage" ? (
+          {panel === "site" ? <SiteEditor manager={manager} close={()=>{setFilter("");show()}}/> : panel === "manage" ? (
             <>
               <button className="secondary" onClick={() => show("rename")}>
                 {t("Переименовать", "Umbenennen")}
@@ -225,10 +253,17 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (manager.renameHive(name, panel === "add")) show();
+                if (manager.renameHive(name, panel === "add")) {
+                  show();
+                  if (panel === "add" && !document.documentElement.hasAttribute("data-keyboard")) revealSelection();
+                }
               }}
             >
+              <label className={styles.nameLabel} htmlFor="hive-name">
+                {t("Номер или название улья", "Nummer oder Name des Volkes")}
+              </label>
               <input
+                id="hive-name"
                 autoComplete="off"
                 enterKeyHint="done"
                 aria-label={
@@ -243,7 +278,7 @@ export function HiveSelector({ manager }: { manager: HiveManager }) {
                   setName(e.target.value);
                   setError("");
                 }}
-                placeholder={t("Номер или название", "Nummer oder Name")}
+                placeholder={t("Например, 3 или Сад", "Zum Beispiel 3 oder Obstwiese")}
               />
               {error && (
                 <p id="hive-error" role="alert">

@@ -1,6 +1,6 @@
 # Imker Logbuch
 
-[Imker Logbuch](https://imker.thimofej.de) ist eine deutsch-russische Stockkarte für den Bienenstand. Eine Durchsicht hält fest, was erledigt wurde und was beim nächsten Besuch ansteht. Die Oberfläche und die Diktiersprache lassen sich unter **Völker** getrennt einstellen. Beide starten auf Deutsch.
+[Imker Logbuch](https://imker.thimofej.de) ist eine deutsch-russische Stockkarte für den Bienenstand. Eine Durchsicht hält fest, was erledigt wurde und was beim nächsten Besuch ansteht. Die Oberfläche und die Diktiersprache lassen sich unter **Völker → Einstellungen** getrennt einstellen. Beide starten auf Deutsch.
 
 ## Einstieg
 
@@ -16,7 +16,7 @@ Das Kontojournal vor der Fahrt mit Netz öffnen. Einträge werden zuerst im Brow
 
 Ein Entwurf bleibt pro Volk, Konto und Tab erhalten, auch beim Neuladen. Erst **Eintrag speichern** übernimmt ihn ins Journal. Änderungen an synchronisierten Völkern und Einträgen behalten die Originale. Im Journal lassen sich Einträge suchen, frühere Fassungen ansehen und gelöschte Einträge aus dem Papierkorb zurückholen. Pro Konto hält die Datenbank bis zu 20 Journalstände vor.
 
-Unter **Völker → Daten und Sicherungen** kannst du eine JSON-Datei herunterladen und wieder einlesen. Sie enthält Klartext. Beim Einlesen werden fehlende Daten ergänzt, abweichende Originale als Kopien erhalten und identische Einträge übersprungen.
+Unter **Völker → Einstellungen → Daten und Sicherungen** kannst du eine JSON-Datei herunterladen und wieder einlesen. Sie enthält Klartext. Beim Einlesen werden fehlende Daten ergänzt, abweichende Originale als Kopien erhalten und identische Einträge übersprungen.
 
 Die [Hinweise zu deinen Daten](https://imker.thimofej.de/daten) erklären die beteiligten Dienste und den Kontakt für Löschanfragen. Diktat über ElevenLabs und Übersetzung über Vercel AI Gateway und OpenAI benötigen Internet. Nur nach Bestätigung wird das ausgewählte russische Textfeld übersetzt. Die Übersetzung bleibt eine vorübergehende Ansicht.
 

@@ -8,10 +8,11 @@
     "slug": "imker-journal",
     "platforms": ["ios", "android"],
     "scheme": "imkerjournal",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "plugins": [
+      ["expo-location", { "locationWhenInUsePermission": "Deine Position als Bienenstand übernehmen. Сохранить местоположение пасеки." }],
       "expo-sqlite",
       "expo-router",
       [

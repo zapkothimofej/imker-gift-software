@@ -44,6 +44,7 @@ export async function requestJournal(account: WebAccount, body: object, signal?:
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "X-Journal-Sites": "1",
         Authorization: "Bearer " + token,
         "X-Medova-User": account.userId,
       },

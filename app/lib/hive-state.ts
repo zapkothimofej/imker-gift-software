@@ -10,7 +10,9 @@ export type Note = {
   createdAt: string;
 };
 
-export type HiveAction = { kind: "rename"; name: string } | { kind: "archive" | "restore" };
+export type Point = { lat: number; lng: number };
+export type Site = { name: string; address: string; point: Point | null };
+export type HiveAction = { kind: "move"; site: Site | null } | { kind: "rename"; name: string } | { kind: "archive" | "restore" };
 export type HiveChange = HiveAction & { id: string; sequence: number; at: string };
 
 export type Hive = {

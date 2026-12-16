@@ -57,6 +57,17 @@ export default function RootLayout({
     <html lang="de" className={onest.variable + " " + vollkorn.variable} style={colors}>
       <head>
         <meta name="apple-mobile-web-app-title" content="Imker Logbuch" />
+        {/* Capture the one-use browser prompt even before React hydrates. */}
+        <script dangerouslySetInnerHTML={{ __html: `
+          window.addEventListener("beforeinstallprompt", function(event) {
+            event.preventDefault();
+            window.imkerPrompt = event;
+          });
+          window.addEventListener("appinstalled", function() {
+            window.imkerInstalled = true;
+            delete window.imkerPrompt;
+          });
+        ` }} />
         <link rel="manifest" href="/manifest.webmanifest" />
       </head>
       <body>{children}</body>

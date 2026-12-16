@@ -129,6 +129,7 @@ test("email verification, account isolation, offline saves and cross-device sync
   await click(second,"Archivieren");
   await second.getByRole("dialog").getByRole("button",{name:"Archivieren"}).click();
   await second.getByText("Archiv (1)").waitFor();
+  await click(second,"Einstellungen");
   await second.locator(".sync-label[data-synced=true]").waitFor();
   await first.reload();
   await synced(first);
@@ -136,10 +137,11 @@ test("email verification, account isolation, offline saves and cross-device sync
   await click(first,"Völker");
   await first.getByText("Archiv (1)").click();
   await click(first,"Wiederherstellen");
+  await click(first,"Einstellungen");
   await first.locator(".sync-label[data-synced=true]").waitFor();
   await click(first,"Journal");
   await first.getByText("Honigraum aufgesetzt").waitFor();
-  await click(first,"Völker");
+  await first.locator(".account-status").click();
   await click(first,"Gesicherte Versionen");
   await first.locator(".version").first().waitFor();
   // A retry or a change in network state must not reveal a journal after

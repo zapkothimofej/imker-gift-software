@@ -163,6 +163,7 @@ export function useHiveManager(account?: WebAccount) {
     hiveNotes, trash, revise,
     select,
     saveNote,
+    saveSites: (updated: StoredState["hives"]) => commit({ hives: updated }),
     renameHive,
     removeHive,
     reorderHive,

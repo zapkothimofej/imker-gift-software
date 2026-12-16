@@ -1,6 +1,6 @@
 import { authorize, database } from "../../../lib/beta";
 import {
-  exchange,
+  exchange, forJournalClient,
   JournalConflict,
   InvalidJournal,
 } from "../../../lib/journal-sync";
@@ -21,7 +21,10 @@ export async function POST(request: Request) {
     if (body?.accountId !== seat.id) return reply(403);
     return reply(
       200,
-      await exchange(database(), seat.id, body.revision, body.journal),
+      forJournalClient(
+        await exchange(database(), seat.id, body.revision, body.journal),
+        request.headers.get("x-journal-sites") === "1",
+      ),
     );
   } catch (error) {
     if (error instanceof JournalConflict) return reply(409);

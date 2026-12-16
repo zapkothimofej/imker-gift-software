@@ -66,6 +66,16 @@ function noteChanges(note: Note) {
 function hiveChanges(hive: Hive) {
   return changesOf<HiveChange>(hive.changes, (change, stamp) => {
     if (change.kind === "archive" || change.kind === "restore") return { ...stamp, kind: change.kind };
+    if (change.kind === "move") {
+      if (change.site === null) return { ...stamp, kind: "move", site: null };
+      const name = text(change.site?.name);
+      const address = text(change.site.address, false);
+      const p = change.site.point;
+      if (name.length > 100 || address.length > 500 || (p !== null &&
+          (!Number.isFinite(p?.lat) || Math.abs(p.lat) > 90 ||
+           !Number.isFinite(p?.lng) || Math.abs(p.lng) > 180))) throw new InvalidJournal();
+      return { ...stamp, kind: "move", site: { name, address, point: p && { lat: p.lat, lng: p.lng } } };
+    }
     if (change.kind !== "rename") throw new InvalidJournal();
     return { ...stamp, kind: "rename", name: text(change.name) };
   });
@@ -73,8 +83,12 @@ function hiveChanges(hive: Hive) {
 
 export function changeHive(hive: Hive, action: HiveAction, id: string): Hive {
   const changes = hive.changes ?? [];
-  const sequence = (changes[changes.length - 1]?.sequence ?? 0) + 1;
-  return { ...hive, changes: [...changes, { ...action, id, sequence, at: new Date().toISOString() }] };
+  // Older clients validate sequence <= visible change count. Keep site moves
+  // on a separate sequence so hiding them never creates gaps in their history.
+  const previous = latest(changes, c => (c.kind === "move") === (action.kind === "move"));
+  const sequence = (previous?.sequence ?? 0) + 1;
+  const change = { ...action, id, sequence, at: new Date().toISOString() };
+  return { ...hive, changes: [...changes, change].sort(compareChanges) };
 }
 
 // Shared by the browser and the native client, including older JS runtimes.
@@ -91,7 +105,7 @@ export function hiveName(hive: Hive) {
 }
 
 export function isArchived(hive: Hive) {
-  return latest(hive.changes, c => c.kind !== "rename")?.kind === "archive";
+  return latest(hive.changes, c => c.kind === "archive" || c.kind === "restore")?.kind === "archive";
 }
 
 export function hiveLists(hives: Hive[]) {
@@ -269,6 +283,18 @@ export function receiveJournal(
 ) {
   if (local.revision === 0 && !local.dirty) return journal(remote);
   return mergeJournal(remote, local);
+}
+
+// Only project the outgoing copy. Older uploads are merged with the full
+// server state, so editing a colony on an old phone cannot erase its site.
+export function forJournalClient(result: { revision: number; journal?: StoredState }, sites: boolean) {
+  if (sites || !result.journal) return result;
+  const hives = result.journal.hives.map(h => {
+    if (!h.changes?.some(c => c.kind === "move")) return h;
+    const changes = h.changes.filter(c => c.kind !== "move");
+    return changes.length ? { ...h, changes } : { id: h.id, name: h.name };
+  });
+  return { ...result, journal: { ...result.journal, hives } };
 }
 
 export async function exchange(

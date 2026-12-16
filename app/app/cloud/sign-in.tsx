@@ -1,3 +1,5 @@
+import { FirstEntry } from "../../components/first-entry";
+import { InstallApp } from "../../components/install-app";
 import { useSignIn, useSignUp } from "@clerk/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../../components/app-icon";
@@ -164,6 +166,7 @@ export function SignInForm({ options, locale, onChallenge, interrupted }: Props)
           ? t("При первом входе мы создадим ваш аккаунт. Пароль не нужен.", "Beim ersten Anmelden erstellen wir dein Konto. Du brauchst kein Passwort.")
           : t("Используйте адрес из приглашения.", "Melde dich mit der E-Mail-Adresse deiner Einladung an.")}</p>
       )}
+      {!sent && <FirstEntry language={locale.language} disabled={busy} />}
       {options.emailCode && <form onSubmit={submit} noValidate aria-busy={busy}>
         <label htmlFor="access-field">{sent ? t("Код из письма", "E-Mail-Code") : t("Электронная почта", "E-Mail-Adresse")}</label>
         {sent ? (
@@ -185,7 +188,7 @@ export function SignInForm({ options, locale, onChallenge, interrupted }: Props)
         <button className="primary honey" type="submit" disabled={busy}>
           {action === "send" ? t("Отправляем…", "Code wird gesendet …") :
             action === "verify" ? t("Проверяем…", "Code wird geprüft …") :
-            sent ? t("Войти", "Anmelden") : t("Получить код", "Code anfordern")}
+            sent ? t("Войти", "Anmelden") : t("Получить код на почту", "Code per E-Mail erhalten")}
           <Icon name="next" size={20} />
         </button>
       </form>}
@@ -224,6 +227,7 @@ export function SignInForm({ options, locale, onChallenge, interrupted }: Props)
             "При первом входе местные записи копируются в аккаунт. Оригинал останется в браузере.",
             "Beim ersten Anmelden wird dein lokales Journal ins Konto kopiert. Das Original bleibt in diesem Browser."
           )}</small>}
+          <InstallApp language={locale.language} />
           <a className={s.info} href="/daten" target="_blank" rel="noopener">
             {t("Ваши данные в дневнике", "Deine Daten im Logbuch")}
           </a>

@@ -16,6 +16,8 @@ import {
   setAudioModeAsync,
   useAudioRecorder,
 } from "expo-audio";
+import Animated, { type SharedValue, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import { voiceLevel, waveFrame } from "../../app/lib/voice-level";
 import { File } from "expo-file-system";
 import { AppModal } from "./AppModal";
 import { palette } from "../../app/lib/appearance";
@@ -47,6 +49,46 @@ function remove(uri: string | null) {
 const resetMode = () =>
   setAudioModeAsync({ allowsRecording: false }).catch(() => {});
 
+const barCount = 31;
+
+function WaveBar({ frame, index }: { frame: SharedValue<number[]>; index: number }) {
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scaleY: 0.1 + frame.value[index] * 0.9 }],
+    opacity: 0.45 + frame.value[index] * 0.55,
+  }));
+  return (
+    <Animated.View
+      style={[{ width: 4, height: 40, borderRadius: 2, backgroundColor: palette.rust }, style]}
+    />
+  );
+}
+
+function VoiceWave({ recorder }: { recorder: ReturnType<typeof useAudioRecorder> }) {
+  const frame = useSharedValue(Array<number>(barCount).fill(0));
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    if (reduce) return;
+    const history = Array<number>((barCount + 1) / 2).fill(0);
+    const timer = setInterval(() => {
+      if (!recorder.isRecording) return;
+      const level = voiceLevel(recorder.getStatus().metering);
+      frame.value = withTiming(waveFrame(history, level), {
+        duration: 100,
+        easing: Easing.out(Easing.cubic),
+      });
+    }, 60);
+    return () => clearInterval(timer);
+  }, [frame, recorder, reduce]);
+  if (reduce) return <Icon name="mic" color={palette.rust} size={32} />;
+  return (
+    <View style={{ flexDirection: "row", gap: 3, alignItems: "center" }}>
+      {Array.from({ length: barCount }, (_, index) => (
+        <WaveBar key={index} frame={frame} index={index} />
+      ))}
+    </View>
+  );
+}
+
 export function Dictation({
   name,
   next,
@@ -67,6 +109,7 @@ export function Dictation({
   const [seconds, setSeconds] = useState(0);
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
+    isMeteringEnabled: true,
     numberOfChannels: 1,
     bitRate: 64000,
   });
@@ -279,21 +322,23 @@ export function Dictation({
               <FieldLabel t={t} next={next} />
               <View
                 style={{
-                  backgroundColor: recording ? "#fbe6df" : palette.cream,
+                  backgroundColor: recording ? "transparent" : palette.cream,
                   borderRadius: 32,
-                  width: 64,
+                  width: recording ? "100%" : 64,
                   height: 64,
                   alignItems: "center",
                   justifyContent: "center",
                   marginTop: 8,
                 }}
               >
-                {waiting ? (
+                {recording ? (
+                  <VoiceWave recorder={recorder} />
+                ) : waiting ? (
                   <ActivityIndicator size="large" color={ink} />
                 ) : (
                   <Icon
                     name="mic"
-                    color={recording ? palette.rust : ink}
+                    color={ink}
                     size={32}
                   />
                 )}

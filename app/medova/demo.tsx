@@ -9,7 +9,7 @@ const notes = {
   ru: ["Поставил магазин.", "Через неделю проверить, начали ли пчёлы осваивать магазин."],
 };
 
-export default function Demo({ language }: { language: Language }) {
+export default function Demo({ language, compact = false }: { language: Language; compact?: boolean }) {
   const de = language === "de";
   const [step, setStep] = useState<"idle" | "playing" | "review" | "saved">("idle");
   const [words, setWords] = useState(0);
@@ -38,7 +38,7 @@ export default function Demo({ language }: { language: Language }) {
   }
 
   return (
-    <div className={s.card}>
+    <div className={s.card} data-compact={compact}>
       <div className={s.row}>
         <strong>{saved ? (de ? "Journal" : "Журнал") : (de ? "Durchsicht" : "Осмотр")}</strong>
         <span><Icon name="hive" size={18}/>{de ? "Volk 3" : "Улей 3"}</span>
@@ -71,7 +71,7 @@ export default function Demo({ language }: { language: Language }) {
       <small role="status">{saved ? (de ? "Beispieleintrag für Volk 3 gespeichert" : "Пример сохранён для улья 3") :
         playing ? (de ? "Beispieldiktat läuft …" : "Идёт диктовка …") :
           step === "review" ? (de ? "Prüfe den Text vor dem Speichern." : "Проверьте текст перед сохранением.") :
-        (de ? "Ohne Zugriff auf dein Mikrofon" : "Без доступа к микрофону")}</small>
+        (de ? "Das Beispiel nutzt kein Mikrofon." : "Микрофон не нужен.")}</small>
     </div>
   );
 }

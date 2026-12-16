@@ -115,7 +115,7 @@ export function GuestImport({ manager }: { manager: HiveManager }) {
     }}>{t("Скопировать один раз", "Einmalig kopieren")}</button>
     <button className="secondary" onClick={dismiss}>{t("Не копировать", "Nicht kopieren")}</button>
   </Sheet>;
-  if (problem) return <p role="alert">{t("Не удалось скопировать журнал. Оригинал сохранён.", "Übernahme fehlgeschlagen. Das Original bleibt erhalten. Unter Völker kannst du die Sicherungsdatei auswählen.")}</p>;
+  if (problem) return <p role="alert">{t("Не удалось скопировать журнал. Оригинал сохранён.", "Übernahme fehlgeschlagen. Das Original bleibt erhalten. Unter „Völker → Einstellungen“ kannst du die Sicherungsdatei auswählen.")}</p>;
   if (step === "manual" && !popup) return <button className="primary honey" onClick={openLegacy}>{t("Перенести журнал со старого адреса", "Journal vom bisherigen Weblink übernehmen")}</button>;
   return null;
 }

@@ -1,5 +1,5 @@
 import { authorize, database } from "../../../lib/beta";
-import { exchange, JournalConflict, InvalidJournal } from "../../../lib/journal-sync";
+import { exchange, forJournalClient, JournalConflict, InvalidJournal } from "../../../lib/journal-sync";
 
 export async function POST(request: Request) {
   const reply = (status: number, body: unknown = {}) =>
@@ -24,7 +24,10 @@ export async function POST(request: Request) {
       return version ? reply(200, version) : reply(404);
     }
     if (body?.action !== "sync") return reply(400);
-    return reply(200, await exchange(sql, seat.id, body.revision, body.journal));
+    return reply(200, forJournalClient(
+        await exchange(sql, seat.id, body.revision, body.journal),
+        request.headers.get("x-journal-sites") === "1",
+      ));
   } catch (error) {
     if (error instanceof JournalConflict) return reply(409);
     if (error instanceof InvalidJournal || error instanceof SyntaxError) return reply(400);
