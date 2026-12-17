@@ -1,6 +1,10 @@
 # Decisions
 
-## 17. Dezember 2026 · Zuerst die Webapp
+## 17. Dezember 2026 · Native iPhone-App
+
+Die iOS-Entwicklung beginnt auf Wunsch des Nutzers bereits parallel zur Webapp. Der [erste iPhone-Build](../ios/README.md) nutzt SwiftUI, ClerkKit und das bestehende Kontojournal. Die frühere Reihenfolge bleibt für Android und die Uhren bestehen.
+
+## 17. Dezember 2026 · Zuerst die Webapp (ursprünglicher Plan)
 
 Wir entwickeln ausschließlich die responsive Webapp einschließlich der installierbaren PWA weiter. Der bisherige Expo-Client wurde aus dem Projekt entfernt. Gemeinsame APIs und bestehende Konten bleiben erhalten.
 

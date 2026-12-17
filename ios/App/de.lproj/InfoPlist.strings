@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "Imker Logbuch";
+"NSCameraUsageDescription" = "Fotografiere deine Durchsicht, um das Bild beim Eintrag zu speichern.";
+"NSMicrophoneUsageDescription" = "Diktiere eine Durchsicht. Deine Stimme wird für die Texterkennung an ElevenLabs übertragen.";
+"NSLocationWhenInUseUsageDescription" = "Übernimm deine aktuelle Position als Standort des Bienenvolks.";

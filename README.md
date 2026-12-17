@@ -1,6 +1,6 @@
 # Imker Logbuch
 
-**Aktuell entwickeln wir die Webapp für Smartphone und Desktop.** [Praxistest und Reihenfolge für native Apps und Uhren](docs/DECISIONS.md).
+Neben der Webapp für Smartphone und Desktop entsteht die [native iPhone-App in SwiftUI](ios/README.md). [Praxistest und Reihenfolge für native Apps und Uhren](docs/DECISIONS.md).
 
 [Imker Logbuch](https://imker.thimofej.de) ist eine deutsch-russische Stockkarte für den Bienenstand. Eine Durchsicht hält fest, was erledigt wurde und was beim nächsten Besuch ansteht. Die Oberfläche und die Diktiersprache lassen sich unter **Völker → Einstellungen** getrennt einstellen. Beide starten auf Deutsch.
 

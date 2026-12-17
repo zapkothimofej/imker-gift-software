@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "Дневник пчеловода";
+"NSCameraUsageDescription" = "Сделайте снимок, чтобы добавить его к записи осмотра.";
+"NSMicrophoneUsageDescription" = "Диктуйте заметки об осмотре. Ваш голос будет отправлен в ElevenLabs для распознавания речи.";
+"NSLocationWhenInUseUsageDescription" = "Используйте текущие координаты для сохранения местоположения улья.";
