@@ -1176,3 +1176,66 @@ html[data-keyboard] .notebook textarea { min-height: 64px; }
 }
 .desktop-journal .entry-workspace .recorder:not(:has(#next)) label { display: none; }
 .desktop-journal .journal-workspace[inert] .journal-tools .gear { visibility: hidden; }
+
+.journal-shell .entry-field:has(> #next) {
+  background: color-mix(in srgb, var(--honey) 12%, var(--card));
+}
+.journal-shell .entry-field:has(> #next) label { color: var(--accent); }
+
+/* Keep the date, notebook and controls in place as the plan appears. */
+.journal-shell .review .entry-field > label {
+  padding: 0;
+  color: var(--leaf);
+  font-size: 16px;
+  min-height: 28px;
+}
+.journal-shell .review .entry-field > .entry-group { flex: none; }
+.journal-shell .review .entry-field:has(> #next) {
+  position: relative;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border-color: transparent;
+  gap: 4px;
+}
+.journal-shell .review label[for="next"] {
+  padding-right: 36px;
+  color: var(--accent);
+}
+.journal-shell .review #next {
+  flex: none;
+  background: none;
+  min-height: 1lh;
+  height: 2lh;
+  line-height: 1.4;
+}
+@supports (field-sizing: content) {
+  .journal-shell .review #next { field-sizing: content; height: auto; max-height: 5lh; }
+}
+.review #next + .field-footer { container-type: normal; }
+.review #next + .field-footer .field-mic:not(.recording) {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  color: var(--accent);
+}
+.review #next + .field-footer .field-mic:not(.recording) svg { width: 21px; }
+.review .field-footer .translation > button { font-size: 15px; }
+.review > .entry-group > .entry-field { position: relative; }
+.notebook > .primary {
+  transition: transform 120ms var(--ease-out), background-color 180ms ease, color 180ms ease;
+}
+@media (max-height: 740px) and (max-width: 559px) {
+  .journal-shell .review > .entry-group > .entry-field { gap: 4px; }
+  .journal-shell .review #done { min-height: 64px; height: 64px; }
+  .journal-shell .review .entry-field:has(> #next) { padding-block: 6px; gap: 0; }
+  .review #next + .field-footer .field-mic:not(.recording) { top: 0; }
+  .review:has(.translation) label[for="done"] { display: none; }
+  html[lang="ru"] .review #done ~ .field-footer .translation > button {
+    grid-area: 2 / 1;
+    justify-self: end;
+    margin-left: 94px;
+  }
+}

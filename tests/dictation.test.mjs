@@ -115,3 +115,15 @@ test("spoken questions without commas stay with the instruction", () => {
     assert.deepEqual(classifyDictation(done + " und " + next, "done"), { done, next });
   }
 });
+
+test("plans without punctuation and unnecessary work", () => {
+  for (const [done, next] of [
+    ["Königin markiert", "in einem Monat durchsehen"],
+    ["Futter nachgelegt", "in 1 Tag prüfen"],
+    ["Матка есть", "через сутки проверить расплод"],
+    ["Ich muss nicht mehr füttern.", ""],
+    ["Больше не надо кормить.", ""],
+  ]) {
+    assert.deepEqual(classifyDictation([done, next].filter(Boolean).join(" "), "done"), { done, next });
+  }
+});

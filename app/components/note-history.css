@@ -106,3 +106,24 @@ article > .translation > button, .versions summary { color: var(--muted); font-w
 .search-scope button { flex: 1; border-radius: 13px; font-size: 15px; color: var(--muted); }
 .search-scope [aria-pressed=true] { background: var(--surface); color: var(--ink); }
 .note-history .result-hive { color: var(--ochre); overflow-wrap: anywhere; }
+
+.note-plan {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--honey) 16%, var(--card));
+}
+header + .note-plan { margin-top: 4px; }
+.note-plan h3.next { margin: 0 0 4px; font-size: 15px; }
+.note-plan p { line-height: 1.4; }
+.undo-assignment {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--detail);
+  font-size: 15px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-bottom: -8px;
+}

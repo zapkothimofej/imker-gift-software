@@ -7,11 +7,11 @@ function words(...patterns: RegExp[]) {
 }
 
 const later = words(
-  /morgen|übermorgen|später|demnächst|kommende woche|nächstes mal|nächste[nr]? (?:woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)/,
+  /morgen|übermorgen|später|demnächst|in einem monat|in einem tag|kommende woche|nächstes mal|nächste[nr]? (?:woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)/,
   /beim nächsten (?:mal|besuch|termin|durchgang)|bei der nächsten (?:durchsicht|kontrolle)/,
-  /in (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|einer?|ein paar) (?:tagen|wochen?|monaten)/,
+  /in (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|einer?|ein paar) (?:tag(?:en)?|wochen?|monaten)/,
   /завтра|послезавтра|позже|в следующий раз|при следующем осмотре|на следующей неделе|в следующем месяце/,
-  /через (?:\d+|один|два|три|четыре|пять|шесть|семь|десять|пару|несколько) (?:день|дня|дней|недели|недель)|через (?:неделю|месяц|день)/
+  /через (?:\d+|один|два|три|четыре|пять|шесть|семь|десять|пару|несколько) (?:день|дня|дней|недели|недель)|через (?:сутки|неделю|месяц|день)/
 );
 const now = words(/heute|gerade|soeben|gestern|diesmal|сегодня|вчера|только что|сейчас/);
 const intention = words(
@@ -22,11 +22,11 @@ const intention = words(
 );
 const past = words(
   /hab(?:e|en)?|war(?:en)?|wurde[n]?|musste[n]?|wollte[n]?|konnte[n]?|hat(?:te)?|gemacht|gesehen|erledigt|vorbereitet/,
-  /(?:über|nach)?geprüft|kontrolliert|(?:nach|ein|zu)?gefüttert|gegeben|behandelt|aufgesetzt|abgenommen|entfernt|entdeckt|gezählt|gewogen|gezeichnet|geschleudert|eingehängt|reingehängt|rausgenommen|herausgenommen|eingesetzt|gewechselt|gefunden|gebrochen|zugesetzt|erweitert|geschwärmt|nachgesehen|geöffnet|geschaut/,
+  /(?:über|nach)?geprüft|kontrolliert|(?:nach|ein|zu)?gefüttert|gegeben|behandelt|aufgesetzt|abgenommen|entfernt|entdeckt|gezählt|gewogen|gezeichnet|markiert|ausgetauscht|eingestellt|nachgelegt|geschleudert|eingehängt|reingehängt|rausgenommen|herausgenommen|eingesetzt|gewechselt|gefunden|gebrochen|zugesetzt|erweitert|geschwärmt|nachgesehen|geöffnet|geschaut/,
   /(?:проверил|сделал|осмотрел|дал|подкормил|покормил|кормил|увидел|видел|поставил|снял|добавил|заменил|обработал|откачал|успел|смог|хотел|подготовил|нашёл|нашел|забыл|был|смотрел|взвесил)[аио]?/
 );
 const action = words(
-  /(?:über|nach)?prüfen|kontrollieren|nachsehen|nachschauen|schauen|achten|(?:nach|ein|zu)?füttern|behandeln|aufsetzen|entfernen|geben|wechseln|mitbringen|mitnehmen|schleudern|wiegen|zählen|zeichnen|markieren|abnehmen|ausschneiden|einhängen|ersetzen|erweitern|einlegen|reinigen|holen|bestellen|kaufen|machen|einsetzen|umsetzen|bilden/,
+  /(?:über|nach)?prüfen|kontrollieren|nachsehen|nachschauen|schauen|achten|(?:nach|ein|zu)?füttern|behandeln|aufsetzen|entfernen|geben|wechseln|mitbringen|mitnehmen|schleudern|wiegen|zählen|zeichnen|markieren|abnehmen|ausschneiden|einhängen|ersetzen|erweitern|einlegen|reinigen|nachlegen|austauschen|durchsehen|einengen|auflegen|holen|bestellen|kaufen|machen|einsetzen|umsetzen|bilden/,
   /проверить|осмотреть|посмотреть|подкормить|кормить|обработать|поставить|снять|дать|принести|взять|добавить|взвесить|заменить|купить|откачать|сделать|заглянуть|убрать|расширить|открыть|закрыть|вынуть|привезти/
 );
 const observation = words(
@@ -35,7 +35,9 @@ const observation = words(
 );
 const report = words(
   /(?:muss|müsste) .{0,45} (?:gewesen |worden )?sein|kein\p{L}* .{0,40} (?:nötig|erforderlich)|nicht mehr nötig/u,
-  /не нужн[аоы]|не требуется|не пришлось/
+  /не нужн[аоы]|не требуется|не пришлось/,
+  /(?:muss|müssen|brauche[n]?) (?:\p{L}+ ){0,3}(?:nicht mehr|nichts mehr|nicht) (?:zu )?(?!vergessen)\p{L}+/u,
+  /не надо|не нужно|не придётся/
 );
 
 function signal(phrase: string): Field | undefined {

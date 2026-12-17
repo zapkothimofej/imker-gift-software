@@ -48,6 +48,8 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const [editDraft, setEditDraft] = useState(empty);
   const { drafts, setDrafts, unavailable } = useDrafts(account?.userId, manager.ready, manager.data.hives);
   const draft = editing ? editDraft : (Object.hasOwn(drafts, hive.id) ? drafts[hive.id] : empty);
+  const dictated = !editing && drafts[hive.id]?.dictated;
+  const review = dictated && !!draft.next;
   const [pictures, setPictures] = useState<Record<string, string[]>>({});
   const [processing, setProcessing] = useState(false);
   const photos = !editing && Object.hasOwn(pictures, hive.id) ? pictures[hive.id] : [];
@@ -63,6 +65,10 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   }>();
   const [discard, setDiscard] = useState(false);
   const [saved, setSaved] = useState("");
+  const [assignment, setAssignment] = useState<{ id: string; original: string; result: Draft }>();
+  const [spoken, setSpoken] = useState<{ hiveId: string; original: string; result: Draft }>();
+  const matchesSpeech = !editing && spoken?.hiveId === hive.id &&
+    spoken.result.done === draft.done && spoken.result.next === draft.next;
   const [seconds, setSeconds] = useState(0);
   const recording = dictation?.phase === "recording";
   const transcribing = dictation?.phase === "transcribing";
@@ -272,7 +278,11 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       }
     }
     const done = draft.done.trim() || (!draft.next.trim() && attachment ? photoLabel : "");
-    const id = manager.saveNote(done, draft.next.trim(), editing, attachment);
+    const next = draft.next.trim();
+    // Respect explicit corrections and edits. Only classify the free-form notebook.
+    const parts = !editing && !dictated && !next && done ? classifyDictation(done, "done") : undefined;
+    const result = parts?.next ? { done: parts.done, next: parts.done ? parts.next : done } : { done, next };
+    const id = manager.saveNote(result.done, result.next, editing, attachment);
     if (attachment && !id && photoApi) void photoApi.removeAlbum(account?.userId, attachment.id).catch(() => undefined);
     if (attachment && id) setPictures(all => ({ ...all, [hive.id]: [] }));
     if (!id) {
@@ -281,12 +291,84 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     }
     if (!editing) setDrafts((all) => ({ ...all, [hive.id]: empty }));
     else if (query.trim()) setEditedResult(id);
+    const original = parts?.next ? done : matchesSpeech ? spoken.original : "";
+    setAssignment(original ? { id, original, result } : undefined);
+    if (matchesSpeech) setSpoken(undefined);
     setSaved(id);
     navigate("notes");
   }
 
+  const previousTranscript = useRef<{ top: number; text: string; scroll: number } | null>(null);
+  useLayoutEffect(() => {
+    const before = previousTranscript.current;
+    previousTranscript.current = null;
+    const field = document.querySelector<HTMLTextAreaElement>(".review #done");
+    if (!review || !field || !before || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    // Move the existing lines from their live position while the plan separates.
+    const delta = before.top - field.getBoundingClientRect().top;
+    const slide = [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }];
+    const timing = { duration: 290, easing: "cubic-bezier(.42,0,.2,1)" };
+    const animations = [field.animate(slide, timing)];
+    const page = field.parentElement!;
+    const label = page.querySelector('label[for="done"]');
+    const plan = page.querySelector(".entry-group");
+    const reveal = (element: Element | null, delay: number, y: number) => {
+      if (element) animations.push(element.animate([
+        { opacity: 0, transform: `translateY(${y}px)` },
+        { opacity: 1, transform: "translateY(0)" }
+      ], { duration: 210, delay, fill: "backwards", easing: "cubic-bezier(.22,.61,.36,1)" }));
+    };
+    reveal(label, 90, -5);
+    reveal(plan, 70, 12);
+    reveal(page.querySelector(":scope > .field-footer"), 0, 3);
+
+    // Crossfade the old wording on the same baseline without blocking edits.
+    const copy = field.cloneNode(false) as HTMLTextAreaElement;
+    copy.removeAttribute("id");
+    copy.removeAttribute("aria-label");
+    copy.setAttribute("aria-hidden", "true");
+    copy.inert = true;
+    copy.value = before.text;
+    Object.assign(copy.style, {
+      position: "absolute", pointerEvents: "none", backgroundColor: "var(--card)",
+      top: field.offsetTop + "px", left: field.offsetLeft + "px",
+      width: field.offsetWidth + "px", height: field.offsetHeight + "px"
+    });
+    page.append(copy);
+    copy.scrollTop = before.scroll;
+    animations.push(copy.animate(slide, timing));
+    const fade = copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 165, easing: "ease-in-out" });
+    fade.onfinish = () => copy.remove();
+    const stop = () => {
+      copy.remove();
+      fade.cancel();
+      animations.forEach(animation => animation.cancel());
+    };
+    page.addEventListener("pointerdown", stop, { once: true });
+    return () => {
+      page.removeEventListener("pointerdown", stop);
+      stop();
+    };
+  }, [review]);
+
   function appendTranscript(field: keyof Draft, text: string) {
     const parts = classifyDictation(text, field);
+    const input = fieldRef.current;
+    if (!editing && !draft.next && parts.next && input) {
+      previousTranscript.current = { top: input.getBoundingClientRect().top, text: input.value, scroll: input.scrollTop };
+    }
+    if (!editing && (matchesSpeech || (!draft.next && parts.next))) {
+      setSpoken({
+        hiveId: hive.id,
+        original: [matchesSpeech ? spoken.original : draft.done, text].filter(Boolean).join(" "),
+        result: {
+          done: [draft.done, parts.done].filter(Boolean).join(" "),
+          next: [draft.next, parts.next].filter(Boolean).join(" "),
+        },
+      });
+    }
+    if (!editing) setDrafts(all => ({ ...all, [hive.id]: { ...(all[hive.id] ?? empty), dictated: true } }));
     for (const target of ["done", "next"] as const) {
       if (parts[target]) change(target, current => [current, parts[target]].filter(Boolean).join(" "));
     }
@@ -481,7 +563,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
 
   const last = manager.hiveNotes[0];
   const today = new Date();
-  const singleField = !editing && !draft.next;
+  const singleField = !editing && !review && !draft.next;
   const time = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
   const editedHive = editing ? manager.visible.find(item => item.id === editing.hiveId) : hive;
   const sidebar = desktop && view !== "settings";
@@ -543,6 +625,13 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
             limit={limit}
             more={() => setLimit((n) => n + 30)}
             saved={saved}
+            assignment={assignment}
+            undoAssignment={note => {
+              if (assignment && manager.saveNote(assignment.original, "", note)) {
+                setAssignment(undefined);
+                setSaved(note.id);
+              }
+            }}
             entryAction={entryAction}
             create={() => navigate("record")}
             edit={(note) => {
@@ -556,6 +645,114 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       )}
     </>
   );
+  function renderField(field: keyof Draft): React.ReactElement {
+    const label =
+      field === "done" ? t("Сделано", "Erledigt") : t("Следующий осмотр", "Nächste Durchsicht");
+    const active = dictation?.field === field;
+    const waiting = active && !recording;
+    const messages = [
+      recordError?.field === field && recordError.message,
+      saveErrorField === field && error
+    ];
+    return (
+      <div key={field} className="entry-group">
+        <div className={active ? "entry-field dictating" : "entry-field"}>
+          {(singleField || review) && field === "done" && <div className="notebook-date" suppressHydrationWarning>
+            {today.toLocaleDateString(manager.locale.language === "ru" ? "ru-RU" : "de-DE", { weekday: "long", day: "numeric", month: "long" })}
+            <img alt="" src="/bee.svg" width="30" height="30" />
+          </div>}
+          {!singleField && <label htmlFor={field}>
+            <span className={field}><Icon name={field === "done" ? "check" : "next"} size={18} /></span>
+            {label}
+          </label>}
+          <textarea
+            id={field}
+            aria-label={label}
+            ref={active ? fieldRef : undefined}
+            value={
+              active && preview
+                ? [draft[field], preview].filter(Boolean).join(" ")
+                : draft[field]
+            }
+            readOnly={!hydrated || busy}
+            suppressHydrationWarning
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                save();
+              }
+            }}
+            onFocus={() => {
+              if (!busy) lastInput.current = field;
+            }}
+            onChange={(event) => {
+              const value = event.target.value;
+              change(field, () => value);
+            }}
+            placeholder={
+              field === "done"
+                ? t("Что вы сделали сегодня?", "Was hast du heute gemacht?")
+                : t("Например, проверить корм", "Zum Beispiel „Futter prüfen“")
+            }
+          />
+          {review && field === "done" && renderField("next")}
+          <div className="field-footer">
+            {field === "done" && (!editing ? (
+              <EntryPhotos key={hive.id} t={t} busy={busy} working={setProcessing}
+                images={photos} change={images => setPictures(all => ({ ...all, [hive.id]: images }))} />
+            ) : editing.photoCount ? (
+              <SavedPhotos id={editing.id} user={account?.userId} t={t} />
+            ) : null)}
+            {/[а-яё]/i.test(draft[field]) && (
+              <Translation disabled={busy} key={draft[field]} text={draft[field]} t={t} />
+            )}
+            {active && recording && (
+              <div className="field-status">
+                <span className="voice-wave" ref={wave} aria-hidden="true">
+                  {Array.from({ length: 9 }, (_, index) => <span key={index} />)}
+                </span>
+                <span className="live-status" data-connection={connection}>
+                  {time} <span className={connection === "live" ? "visually-hidden" : undefined} role="status">{connection === "live"
+                    ? t("Текст в реальном времени", "Live-Mitschrift")
+                    : connection === "fallback"
+                      ? t("Текст появится после остановки", "Text folgt nach dem Stopp")
+                      : t("Подключение…", "Spracherkennung startet …")}</span>
+                </span>
+              </div>
+            )}
+            {waiting && (
+              <div className="field-status">
+                <span className="voice-spinner" aria-hidden="true" />
+                <span className="live-status" role="status">
+                  {transcribing ? t("Распознаю речь…", "Sprache wird erkannt …") : t("Подключение…", "Verbinde …")}
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              className={waiting ? "cancel-recording" : active ? "field-mic recording" : "field-mic"}
+              disabled={busy && !active}
+              title={waiting ? t("Отмена", "Abbrechen") : undefined}
+              aria-label={waiting ? t("Отмена", "Abbrechen")
+                : active ? t("Завершить запись", "Aufnahme beenden")
+                : field === "done"
+                  ? t("Записать выполненную работу голосом", "Arbeit per Sprache erfassen")
+                  : t("Записать план голосом", "Plan per Sprache erfassen")}
+              onClick={waiting ? cancelWait : active ? stopRecording : () => startRecording(field)}
+            >
+              {waiting ? <Icon name="close" size={24} /> : active ? <b /> : <Icon name="mic" size={26} />}
+            </button>
+          </div>
+        </div>
+        {messages.map(message => message && (
+          <p key={message} className="field-error" role="alert">
+            <Icon name="alert" size={18} />{message}
+          </p>
+        ))}
+      </div>
+    );
+  }
+
   const composer = (
     <>
       {editing && (
@@ -572,7 +769,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
           <p className="date">{formatDate(editing.createdAt)}</p>
         </>
       )}
-      {entry && !editing && manager.data.notes.length === 0 && (
+      {entry && !editing && (singleField || review) && manager.data.notes.length === 0 && (
         <FirstEntry language={manager.locale.language} disabled={busy}
           onWrite={() => document.getElementById(lastInput.current)?.focus()} />
       )}
@@ -586,113 +783,9 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
         </details>
       )}
       {entry && (
-        <section className={singleField ? "recorder notebook" : "recorder"}>
-          {(["done", "next"] as const).map((field) => {
-            if (field === "next" && (singleField || (desktop && !editing?.next && !draft.next))) return null;
-            const label =
-              field === "done" ? t("Сделано", "Erledigt") : t("Следующий осмотр", "Nächste Durchsicht");
-            const active = dictation?.field === field;
-            const waiting = active && !recording;
-            const messages = [
-              recordError?.field === field && recordError.message,
-              saveErrorField === field && error
-            ];
-            return (
-              <div key={field} className="entry-group">
-                <div className={active ? "entry-field dictating" : "entry-field"}>
-                  {singleField ? <div className="notebook-date" suppressHydrationWarning>
-                    {today.toLocaleDateString(manager.locale.language === "ru" ? "ru-RU" : "de-DE", { weekday: "long", day: "numeric", month: "long" })}
-                    <img alt="" src="/bee.svg" width="30" height="30" />
-                  </div> : <label htmlFor={field}>
-                    <span className={field}><Icon name={field === "done" ? "check" : "next"} size={18} /></span>
-                    {label}
-                  </label>}
-                  <textarea
-                    id={field}
-                    aria-label={label}
-                    ref={active ? fieldRef : undefined}
-                    value={
-                      active && preview
-                        ? [draft[field], preview].filter(Boolean).join(" ")
-                        : draft[field]
-                    }
-                    readOnly={!hydrated || busy}
-                    suppressHydrationWarning
-                    onKeyDown={(event) => {
-                      if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.nativeEvent.isComposing) {
-                        event.preventDefault();
-                        save();
-                      }
-                    }}
-                    onFocus={() => {
-                      if (!busy) lastInput.current = field;
-                    }}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      change(field, () => value);
-                    }}
-                    placeholder={
-                      field === "done"
-                        ? t("Что вы сделали сегодня?", "Was hast du heute gemacht?")
-                        : t("Например, проверить корм", "Zum Beispiel „Futter prüfen“")
-                    }
-                  />
-                  <div className="field-footer">
-                    {field === "done" && (!editing ? (
-                      <EntryPhotos key={hive.id} t={t} busy={busy} working={setProcessing}
-                        images={photos} change={images => setPictures(all => ({ ...all, [hive.id]: images }))} />
-                    ) : editing.photoCount ? (
-                      <SavedPhotos id={editing.id} user={account?.userId} t={t} />
-                    ) : null)}
-                    {/[а-яё]/i.test(draft[field]) && (
-                      <Translation disabled={busy} key={draft[field]} text={draft[field]} t={t} />
-                    )}
-                    {active && recording && (
-                      <div className="field-status">
-                        <span className="voice-wave" ref={wave} aria-hidden="true">
-                          {Array.from({ length: 9 }, (_, index) => <span key={index} />)}
-                        </span>
-                        <span className="live-status" data-connection={connection}>
-                          {time} <span className={connection === "live" ? "visually-hidden" : undefined} role="status">{connection === "live"
-                            ? t("Текст в реальном времени", "Live-Mitschrift")
-                            : connection === "fallback"
-                              ? t("Текст появится после остановки", "Text folgt nach dem Stopp")
-                              : t("Подключение…", "Spracherkennung startet …")}</span>
-                        </span>
-                      </div>
-                    )}
-                    {waiting && (
-                      <div className="field-status">
-                        <span className="voice-spinner" aria-hidden="true" />
-                        <span className="live-status" role="status">
-                          {transcribing ? t("Распознаю речь…", "Sprache wird erkannt …") : t("Подключение…", "Verbinde …")}
-                        </span>
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      className={waiting ? "cancel-recording" : active ? "field-mic recording" : "field-mic"}
-                      disabled={busy && !active}
-                      title={waiting ? t("Отмена", "Abbrechen") : undefined}
-                      aria-label={waiting ? t("Отмена", "Abbrechen")
-                        : active ? t("Завершить запись", "Aufnahme beenden")
-                        : field === "done"
-                          ? t("Записать выполненную работу голосом", "Arbeit per Sprache erfassen")
-                          : t("Записать план голосом", "Plan per Sprache erfassen")}
-                      onClick={waiting ? cancelWait : active ? stopRecording : () => startRecording(field)}
-                    >
-                      {waiting ? <Icon name="close" size={24} /> : active ? <b /> : <Icon name="mic" size={26} />}
-                    </button>
-                  </div>
-                </div>
-                {messages.map(message => message && (
-                  <p key={message} className="field-error" role="alert">
-                    <Icon name="alert" size={18} />{message}
-                  </p>
-                ))}
-              </div>
-            );
-          })}
+        <section className={review ? "recorder notebook review" : singleField ? "recorder notebook" : "recorder"}>
+          {renderField("done")}
+          {!singleField && !review && (!desktop || editing?.next || draft.next) && renderField("next")}
           {unavailable && !editing && <p role="status">{t("Сохраните запись перед выходом.", "Speichere den Eintrag, bevor du die Seite verlässt.")}</p>}
           {!canSave && (
             <span id="entry-hint" hidden>

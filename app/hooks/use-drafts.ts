@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Hive } from "../lib/hive-state";
 
 export type Draft = { done: string; next: string };
-type Drafts = Record<string, Draft>;
+type Drafts = Record<string, Draft & { dictated?: boolean }>;
 
 declare global {
   interface Window {

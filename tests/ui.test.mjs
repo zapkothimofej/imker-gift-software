@@ -731,6 +731,7 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       assert.equal(batch, 2);
       await assertNoHorizontalOverflow(page);
       await page.screenshot({path: ARTIFACT_DIR + "/dictation-split.png"});
+      await assertNotCoveredByBottomNav(page.locator(".recorder > .primary"));
       await page.getByText("Сохранить запись", { exact: true }).click();
       await page.locator("article").filter({ hasText: "Проверил рамки." }).filter({ hasText: "Завтра дать сироп. Morgen Futter prüfen." }).waitFor();
     } finally {
@@ -2289,3 +2290,81 @@ for (const engine of [chromium, webkit]) {
     });
   });
 }
+
+test("typed plans can be restored to the original note after saving", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await newPage(browser);
+      await page.goto(BASE_URL, { waitUntil: "networkidle" });
+      const original = "Königin markiert und zwei Waben eingehängt. In drei Tagen Futter prüfen.";
+      await page.locator("#done").fill(original);
+      await page.locator(".recorder .primary").click();
+      assert.equal(await page.locator("article > p").innerText(), "Königin markiert und zwei Waben eingehängt.");
+      assert.equal(await page.locator(".note-plan p").innerText(), "In drei Tagen Futter prüfen.");
+      await assertNoHorizontalOverflow(page);
+      await page.getByRole("button", { name: "Отменить распределение" }).click();
+      assert.equal(await page.locator("article > p").innerText(), original);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.getByRole("button", { name: "Журнал" }).click();
+      assert.equal(await page.locator("article > p").innerText(), original);
+      assert.equal(await page.locator(".note-plan").count(), 0);
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
+test("dictation review keeps the notebook and controls in place", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const { page } = await newPage(browser, { viewport: { width: 390, height: 844 } }, { mockTranscription: false });
+      await page.addInitScript(() => {
+        localStorage.setItem("imker-language", "de");
+        localStorage.setItem("imker-speech", "de");
+      });
+      await page.route("**/api/transcribe", route => route.fulfill({ json: {
+        text: "Königin gesehen. Zwei Waben eingehängt. In drei Tagen Futter prüfen."
+      } }));
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto(BASE_URL, { waitUntil: "networkidle" });
+      await page.getByLabel("Arbeit per Sprache erfassen").click();
+      const anchors = () => page.evaluate(() =>
+        [".notebook-date", ".recorder > .primary", "#done ~ .field-footer > button"].map(selector => {
+          const {x, y} = document.querySelector(selector).getBoundingClientRect();
+          return [x, y];
+        }));
+      const before = await anchors();
+      await mkdir(ARTIFACT_DIR, { recursive: true });
+      await page.screenshot({path: ARTIFACT_DIR + "/record-de.png"});
+      const liveTop = (await page.locator("#done").boundingBox()).y;
+      await page.evaluate(() => {
+        const input = document.querySelector("#done");
+        const observer = new MutationObserver(() => {
+          if (!input.closest(".review")) return;
+          observer.disconnect();
+          window.reviewStart = input.getBoundingClientRect().top;
+        });
+        observer.observe(document.querySelector(".recorder"), { attributes: true });
+      });
+      await page.getByLabel("Aufnahme beenden").click();
+      await page.locator(".review").waitFor();
+      assert.equal(await page.evaluate(() => window.reviewStart), liveTop);
+      await page.locator("#done").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      assert.ok((await page.locator("#done").boundingBox()).y > liveTop);
+      assert.equal(await page.locator(".review textarea").count(), 2);
+      await assertNoHorizontalOverflow(page);
+      await page.screenshot({path: ARTIFACT_DIR + "/review-de.png"});
+      assert.deepEqual(await anchors(), before);
+      assert.equal(await page.locator("#done").inputValue(), "Königin gesehen. Zwei Waben eingehängt.");
+      assert.equal(await page.locator("#next").inputValue(), "In drei Tagen Futter prüfen.");
+      await page.locator("#next").fill("Morgen Futter prüfen.");
+      await page.reload({waitUntil:"networkidle"});
+      await page.getByText("Eintrag speichern").click();
+      assert.equal(await page.locator(".note-plan p").innerText(), "Morgen Futter prüfen.");
+    } finally {
+      await browser.close();
+    }
+  });
+});

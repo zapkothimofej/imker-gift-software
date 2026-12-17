@@ -26,6 +26,8 @@ type Props = {
   search: (value: string) => void;
   editedResult: string;
   saved: string;
+  assignment?: { id: string; original: string; result: { done: string; next: string } };
+  undoAssignment: (note: Note) => void;
   edit: (note: Note) => void;
   entryAction: string;
   create: () => void;
@@ -40,7 +42,7 @@ export function NoteHistory({
   query,
   search,
   editedResult,
-  saved,
+  saved, assignment, undoAssignment,
   edit,
   entryAction,
   create,
@@ -114,9 +116,9 @@ export function NoteHistory({
     search("");
     input.current?.focus();
   }
-  const actionsRef = useRef({ edit, revise: manager.revise, showTrash });
+  const actionsRef = useRef({ edit, undoAssignment, revise: manager.revise, showTrash });
   useLayoutEffect(() => {
-    actionsRef.current = { edit, revise: manager.revise, showTrash };
+    actionsRef.current = { edit, undoAssignment, revise: manager.revise, showTrash };
   });
   const accountUserId = manager.account?.userId;
   const trashRemaining = inTrash ? entries.length : 0;
@@ -167,15 +169,21 @@ export function NoteHistory({
               )}
               {!!note.photoCount && <SavedPhotos id={note.id} user={accountUserId} t={t} />}
               {note.next && (
-                <>
+                <section className="note-plan">
                   <h3 className="next"><Icon name="next" size={16} />{t("Следующий осмотр", "Nächste Durchsicht")}</h3>
                   <p>{note.next}</p>
                   {next && <p className="translated" role="status" lang="de">{next}</p>}
-                </>
+                </section>
               )}
             </>
           )}
         </Translation>
+        {!inTrash && assignment?.id === note.id &&
+          assignment.result.done === note.done && assignment.result.next === note.next && (
+          <button className="undo-assignment" onClick={() => actionsRef.current.undoAssignment(note)}>
+            {t("Отменить распределение", "Zuordnung rückgängig machen")}
+          </button>
+        )}
         {inTrash ? (
           <button
             className="restore"
@@ -232,7 +240,7 @@ export function NoteHistory({
         )}
       </article>
     );
-  }), [notes, allHives, names, language, today, inTrash, saved, outside, originals, accountUserId, t, trashRemaining]);
+  }), [notes, allHives, names, language, today, inTrash, saved, assignment, outside, originals, accountUserId, t, trashRemaining]);
   const toggle = trashCount > 0 && (
     <button className="trash-toggle" onClick={() => showTrash(true)}>
       <Icon name="trash" size={18} />
