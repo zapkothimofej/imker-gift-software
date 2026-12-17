@@ -4,11 +4,14 @@ import { useEffect, useLayoutEffect, useState } from "react";
 export type Language = "ru" | "de";
 export type Translate = (ru: string, de: string) => string;
 
+const translateDe: Translate = (_, de) => de;
+const translateRu: Translate = (ru) => ru;
+
 export function useLanguage(updateMetadata = true) {
   const [language, setLanguage] = useState<Language>("de");
   const [speech, setSpeech] = useState<Language>("de");
   const [storageError, setStorageError] = useState(false);
-  const t: Translate = (ru, de) => (language === "de" ? de : ru);
+  const t: Translate = language === "de" ? translateDe : translateRu;
 
   useLayoutEffect(() => {
     try {

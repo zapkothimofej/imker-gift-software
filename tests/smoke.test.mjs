@@ -88,21 +88,16 @@ test("transcription route proxies ElevenLabs without exposing a fixed key", asyn
     (await readFile("app/lib/recognize.ts", "utf8"));
 
   assert.match(route, /ELEVENLABS_API_KEY/);
-  assert.match(route, /scribe_v2/);
+  assert.match(route, /"model_id", "scribe_v3"/);
   assert.match(route, /language_code/);
   assert.match(route, /request\.formData\(\)\.catch/);
   assert.match(route, /Неверный формат аудиозапроса/);
   assert.doesNotMatch(route, /sk_[A-Za-z0-9]/);
 });
 
-test("installed app names match on web, Android and iOS", async () => {
-  const config = JSON.parse(await readFile("mobile/app.json", "utf8")).expo;
-  assert.equal(config.name, "Imker Logbuch");
+test("installed app names match in both web manifests", async () => {
   for (const [lang, name] of [["de", "Imker Logbuch"], ["ru", "Дневник пчеловода"]]) {
-    const native = JSON.parse(await readFile("mobile/" + config.locales[lang], "utf8"));
     const manifest = JSON.parse(await readFile(lang === "de" ? "public/manifest.webmanifest" : "public/manifest.ru.webmanifest", "utf8"));
-    assert.equal(native.android.app_name, name);
-    assert.equal(native.ios.CFBundleDisplayName, name);
     assert.equal(manifest.name, name);
     assert.equal(manifest.short_name, name);
     assert.equal(manifest.lang, lang);
@@ -110,30 +105,15 @@ test("installed app names match on web, Android and iOS", async () => {
   }
 });
 
-test("the hive artwork is shared by the website, installed app and native launchers", async () => {
-  const config = JSON.parse(await readFile("mobile/app.json", "utf8")).expo;
+test("the website and installed web app share the hive artwork", async () => {
   const hive = await readFile("public/apiary.svg", "utf8");
   const icon = await readFile("public/icon.svg", "utf8");
   assert.ok(icon.includes(hive.slice(hive.indexOf(">") + 1, hive.lastIndexOf("</svg>"))));
-  const artwork = await readFile("mobile/src/ApiaryArt.tsx", "utf8");
-  assert.ok(artwork.includes(hive.trim()));
   for (const [file, size] of [
     ["public/apple-touch-icon.png", 180], ["public/icon-192.png", 192],
-    ["public/icon-512.png", 512], ["mobile/" + config.icon, 1024],
+    ["public/icon-512.png", 512],
   ]) {
     const meta = await sharp(file).metadata();
     assert.deepEqual([meta.width, meta.height, meta.hasAlpha], [size, size, false]);
   }
-  const adaptive = config.android.adaptiveIcon;
-  const { data, info } = await sharp("mobile/" + adaptive.foregroundImage).raw().toBuffer({ resolveWithObject: true });
-  assert.equal(info.channels, 4);
-  assert.equal(info.width, info.height);
-  let radius = 0;
-  for (let y = 0; y < info.height; y++) {
-    for (let x = 0; x < info.width; x++) {
-      if (!data[(y * info.width + x) * 4 + 3]) continue;
-      radius = Math.max(radius, Math.hypot(x + 0.5 - info.width / 2, y + 0.5 - info.height / 2) / info.width);
-    }
-  }
-  assert.ok(radius > 0.25 && radius <= 33 / 108, "Foreground is empty or outside Android's safe circle");
 });

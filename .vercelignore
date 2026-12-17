@@ -1,6 +1,5 @@
 .env*
 .ui-test-artifacts/
-mobile/
 video/
 docs/
 tests/

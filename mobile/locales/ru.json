@@ -1,9 +1,0 @@
-{
-  "ios": {
-    "CFBundleDisplayName": "Дневник пчеловода",
-    "NSMicrophoneUsageDescription": "Для диктовки заметок нужен микрофон."
-  },
-  "android": {
-    "app_name": "Дневник пчеловода"
-  }
-}

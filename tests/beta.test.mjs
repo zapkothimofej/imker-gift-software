@@ -1,3 +1,4 @@
+import { readPhoto, savePhoto } from "../app/lib/journal-photos.ts";
 import {
   exchange, changeNote, currentNote, isDeleted, previousTexts, hasAdditions,
   JournalConflict,
@@ -33,6 +34,31 @@ test("Clerk identity, platform, 15 seats, revocation and account deletion", asyn
       { code: "23514" },
     );
   }
+  await t.test("photos are immutable, scoped to a journal and survive older clients", async () => {
+    const [{id}] = await sql`insert into beta_accounts(email,platform,clerk_user_id)
+      values('photos@example.org','web','photo-user') returning id`;
+    const [other] = await sql`select id from beta_accounts where platform='android' limit 1`;
+    const note = {id:"note-123-abc", hiveId:"h", done:"Brut", next:"", createdAt:new Date().toISOString()};
+    const legacy = {hives:[{id:"h",name:"1"}], notes:[note]};
+    const attached = {...legacy, notes:[{...note,photoCount:2}]};
+    const bytes = Buffer.from([255,216,255,1,255,217]);
+    assert.equal(await savePhoto(sql,id,note.id,0,bytes),false);
+    await exchange(sql,id,0,attached);
+    assert.equal(await savePhoto(sql,id,note.id,0,bytes),true);
+    assert.equal(await savePhoto(sql,id,note.id,0,bytes),true);
+    assert.equal(await savePhoto(sql,id,note.id,0,Buffer.from("other")),false);
+    assert.equal(await savePhoto(sql,id,note.id,2,bytes),false);
+    assert.deepEqual(await readPhoto(sql,id,note.id,0),bytes);
+    assert.equal(await readPhoto(sql,other.id,note.id,0),undefined);
+    assert.equal(await savePhoto(sql,other.id,note.id,0,bytes),false);
+    assert.deepEqual((await exchange(sql,id,0,legacy)).journal,attached);
+    assert.deepEqual(mergeJournal(legacy,attached),attached);
+    for(const photoCount of [0,4,1.2,"2"]) {
+      assert.throws(()=>mergeJournal(legacy,{...legacy,notes:[{...note,photoCount}]}), InvalidJournal);
+    }
+    await sql`delete from beta_accounts where id=${id}`;
+    assert.equal(await readPhoto(sql,id,note.id,0),undefined);
+  });
   const email = "ios1@example.org";
   const [{ id }] =
     await sql`update beta_accounts set clerk_user_id='user_test' where email=${email} returning id`;

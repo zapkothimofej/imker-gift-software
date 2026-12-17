@@ -1,0 +1,25 @@
+.install-app {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 56px;
+  padding: 8px 20px;
+  border-radius: 17px;
+  border: 1.5px solid light-dark(#95662d, var(--ochre));
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 640;
+}
+@media (hover: hover) {
+  .install-app:hover { background: var(--cream); }
+}
+@media (display-mode: standalone) {
+  .install-app { display: none; }
+}
+.sheet:has(.install-steps) { font-size: 18px; }
+.install-steps { margin: 0 0 24px; padding-left: 1.6em; }
+.install-steps li { padding-left: 4px; margin-block: 14px; }
+.install-steps li::marker { font-weight: 750; color: var(--ochre); }
+.install-steps svg { display: inline; vertical-align: text-bottom; }

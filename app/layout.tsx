@@ -4,20 +4,32 @@ import { siteOrigin } from "./lib/brand";
 import { palette } from "./lib/appearance";
 import "./globals.css";
 
-const colors = Object.fromEntries(
-  Object.entries(palette).map(([name, value]) => ["--" + name, value])
-) as React.CSSProperties;
+const darkPaper = "#191612";
+const colors = Object.entries(palette)
+  .map(([name, value]) => `--${name}:${value}`)
+  .join(";");
 
+const allo = localFont({
+  src: "./fonts/allo-variable.woff2",
+  weight: "100 900",
+  variable: "--allo",
+  preload: false,
+  display: "swap",
+});
 const onest = localFont({
   src: "./fonts/onest-latin.woff2",
   weight: "100 900",
   variable: "--onest",
+  preload: false,
+  display: "swap",
 });
 const vollkorn = localFont({
   src: "./fonts/vollkorn-latin.woff2",
   weight: "640",
   variable: "--vollkorn",
   adjustFontFallback: "Times New Roman",
+  preload: false,
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -41,9 +53,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  // The journal uses the same paper background in both system appearances.
-  colorScheme: "light",
-  themeColor: palette.paper,
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: darkPaper },
+    { media: "(prefers-color-scheme: light)", color: palette.paper },
+  ],
   interactiveWidget: "resizes-content",
   viewportFit: "cover"
 };
@@ -54,8 +68,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="de" className={onest.variable + " " + vollkorn.variable} style={colors}>
+    <html lang="de" className={allo.variable + " " + onest.variable + " " + vollkorn.variable}>
       <head>
+        <style>{`:where(html){${colors};--dark-paper:${darkPaper}}`}</style>
         <meta name="apple-mobile-web-app-title" content="Imker Logbuch" />
         {/* Capture the one-use browser prompt even before React hydrates. */}
         <script dangerouslySetInnerHTML={{ __html: `

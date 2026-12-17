@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import "./install-app.css";
 import { createPortal } from "react-dom";
 import type { Language, Translate } from "../hooks/use-language";
 import { Icon } from "./app-icon";

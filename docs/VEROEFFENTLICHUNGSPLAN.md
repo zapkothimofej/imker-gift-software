@@ -1,5 +1,7 @@
 # Vom privaten Imkerjournal zur öffentlichen App
 
+> Historischer Vorschlag. Für die aktuelle Reihenfolge und die Abnahme der Webapp gilt der [Beschluss vom 17. Dezember 2026](DECISIONS.md).
+
 Stand 12. Dezember 2026 · Deutschland · Vorschlag für eine erste Saison
 
 Ich empfehle, die bestehende Web-App zunächst mit 12 Hobbyimkern zu testen. Die öffentliche Version soll zwei Fragen schnell beantworten. Was habe ich am Volk gemacht? Was will ich beim nächsten Besuch prüfen?
@@ -20,7 +22,7 @@ Die Links führen zu Anbieterangaben oder zum deutschen App Store. Die Preise si
 | [BeeInTouch](https://bienen.app/) | Bis 5 Völker und 2 Stände | Hobby Plus ab 3,08 €/Monat, Jahresgutschein 36,94 € | Bis 30 Völker und 6 Stände. Breite Verwaltung, Sprache über „Frag Willi“ in unterstützten Browsern. Umfang je Tarif prüfen. |
 | [HiveTracks](https://apps.apple.com/de/app/hivetracks/id1667408004) | Kostenloser Download | 69,99 € und 79,99 € als Jahreskäufe gelistet | Wetter, Aufgaben und Durchsichten. Der Store ordnet die Tarife keiner konkreten Völkerzahl zu. |
 
-**Schlussfolgerung.** Imkado bietet selbst bei acht Völkern viel kostenlos. Bienenstand ist die günstigste hier belegte Kaufalternative mit Diktat. Wer ausschließlich auf den Preis schaut, zahlt für unser vorgeschlagenes Jahresabo schon im ersten Jahr 5 € mehr als für Bienenstand. Deshalb müssen wir zeigen, dass der Ablauf im Alltag wirklich Zeit spart.
+**Schlussfolgerung.** Imkado bietet selbst bei acht Völkern viel kostenlos. Bienenstand ist die günstigste hier belegte Kaufalternative mit Diktat. Wer ausschließlich auf den Preis schaut, zahlt für unser vorgeschlagenes Jahresabo schon im ersten Jahr 10 € mehr als für Bienenstand. Deshalb müssen wir zeigen, dass der Ablauf im Alltag wirklich Zeit spart.
 
 ## Was zuerst gebaut wird
 
@@ -65,13 +67,13 @@ Pro Person benötigte Sekunden, Fehlzuordnungen, Korrekturen und Hilfestellungen
 | Zeit vom Öffnen bis zur gespeicherten Kurznotiz | Median höchstens 30 Sekunden und schneller als die bisherige Methode | Langsamsten Schritt überarbeiten und erneut testen |
 | Rückkehr bei mindestens zwei weiteren Besuchen | Mindestens 8 von 12 mit ausreichend Besuchsgelegenheiten | Gründe erfragen, keine weiteren Funktionen auf Verdacht |
 | Verlorene oder falsch zugeordnete Daten | 0 | Veröffentlichung stoppen und Ursache beheben |
-| Zahlungsbereitschaft nach dem Test | Mindestens 4 von 12 wählen ausdrücklich das Angebot für 14,99 €/Jahr | Kein Abo einbauen, erst Gegenangebot testen |
+| Zahlungsbereitschaft nach dem Test | Mindestens 4 von 12 wählen ausdrücklich das Angebot für 19,99 €/Jahr oder 2,99 €/Monat | Kein Abo einbauen, erst Gegenangebot testen |
 
 ## Preistest und Kosten
 
 **Kostenlos bleiben** beliebig viele lokale Völker, Text, Journal und Bearbeiten. Hinzu kommen Import, Export und fünf Diktatminuten pro Monat. Sprachfunktion von Anfang an erlebbar machen. Selbst nach Ablauf eines Abos bleiben alte Einträge lesbar, bearbeitbar und exportierbar.
 
-**Pro** würde für 14,99 € im Jahr monatlich 60 Diktatminuten enthalten. Vor dem Limit warnen. Kein automatischer Aufpreis. Eine automatische Sicherung erst bewerben, wenn sie verlässlich wiederhergestellt werden kann. Kein Kauf in der geschlossenen Beta. Bei Ablehnung separat einen Einmalkauf für lokale Zusatzfunktionen testen, ohne lebenslange Serverkosten zu versprechen.
+**Premium** würde für 19,99 € im Jahr oder 2,99 € im Monat monatlich 60 Diktatminuten enthalten. Vor dem Limit warnen. Kein automatischer Aufpreis. Eine automatische Sicherung erst bewerben, wenn sie verlässlich wiederhergestellt werden kann. Kein Kauf in der geschlossenen Beta. Bei Ablehnung separat einen Einmalkauf für lokale Zusatzfunktionen testen, ohne lebenslange Serverkosten zu versprechen.
 
 Der zuvor im [ElevenLabs-Dashboard](https://elevenlabs.io/app/developers/analytics/usage) beobachtete Schlüssel HONIG kam vom 7. Mai bis 12. Dezember 2026 auf 126 abrechenbare Anfragen, rund 38 Minuten und 0,197 USD ausgewiesenen Verbrauch. Das war ein Schlüssel in einem Teiljahr, keine repräsentative Stichprobe und kein Nachweis einer Einzelabbuchung. Die folgenden Beträge sind Modellwerte zum [öffentlichen API-Preis](https://elevenlabs.io/pricing/api) von 0,20 USD pro Audiostunde, vor Tarifbesonderheiten.
 

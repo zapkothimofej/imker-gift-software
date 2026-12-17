@@ -1,7 +1,9 @@
+import { copyGuestPhotos } from "../lib/web-photos";
 import { useEffect, useRef, useState } from "react";
 import { claimGuest, legacyOrigin, transferFlag } from "../lib/guest-import";
 import { STORAGE_KEY, parseState, type StoredState } from "../lib/hive-state";
 import type { HiveManager } from "../hooks/use-hive-manager";
+import { copyIntoManager } from "../lib/web-sync";
 import { Sheet } from "./sheet";
 
 export function GuestImport({ manager }: { manager: HiveManager }) {
@@ -60,7 +62,9 @@ export function GuestImport({ manager }: { manager: HiveManager }) {
           setCandidate(source);
           return;
         }
-        if (!current.current.copy(source)) return fail();
+        if (step === "local") await copyGuestPhotos(userId, source.notes);
+        if (!active) return;
+        if (!copyIntoManager(current.current, source)) return fail();
       }
       finish();
     };
@@ -107,9 +111,10 @@ export function GuestImport({ manager }: { manager: HiveManager }) {
   if (candidate) return <Sheet t={t} close={dismiss} title={t("Другой аккаунт", "Anderes Konto")}>
     <p style={{overflowWrap:"anywhere"}}>{t("Скопировать локальный журнал в", "Lokales Journal kopieren nach")} {account.email}?</p>
     <p>{t("Ульи", "Völker")} ({candidate.hives.length}) · {t("Записи", "Einträge")} ({candidate.notes.length})</p>
-    <button className="primary honey" onClick={() => {
+    <button className="primary honey" onClick={async () => {
       try {
-        if (!manager.copy(candidate)) setProblem(true);
+        if (step === "local" && userId) await copyGuestPhotos(userId, candidate.notes);
+        if (!copyIntoManager(current.current, candidate)) setProblem(true);
       } catch { setProblem(true); }
       dismiss();
     }}>{t("Скопировать один раз", "Einmalig kopieren")}</button>

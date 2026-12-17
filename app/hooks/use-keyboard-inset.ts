@@ -56,7 +56,8 @@ export function useKeyboardInset() {
         restingHeight = window.innerHeight;
       }
       if (!field?.matches("textarea, input") || viewport.scale !== 1) {
-        if (viewport.scale === 1) restingHeight = window.innerHeight;
+        // Focus can briefly leave the field while Android still has the IME open.
+        if (viewport.scale === 1 && !active) restingHeight = window.innerHeight;
         reset();
         return;
       }
@@ -66,7 +67,8 @@ export function useKeyboardInset() {
         return;
       }
       const changed = active !== field;
-      if (!active) root.setAttribute("data-keyboard", "");
+      const mode = covered <= 100 ? "resize" : "overlay";
+      if (root.dataset.keyboard !== mode) root.dataset.keyboard = mode;
       // Browser bars move during a swipe. Only reallocate space for a substantial
       // keyboard change (e.g. rotation), never for each frame of that swipe.
       if (!active || Math.abs(covered - space) > 80) {
@@ -79,13 +81,17 @@ export function useKeyboardInset() {
       // open, resize events must not drag the user back to an offscreen field.
       if (changed || revealTimer) {
         cancelReveal();
-        if (field.matches(".entry-field textarea")) revealTimer = window.setTimeout(reveal, 120);
+        // With resizes-content Chrome already scrolls the caret into view.
+        if (mode === "overlay" && field.matches(".entry-field textarea")) {
+          revealTimer = window.setTimeout(reveal, 120);
+        }
       }
     };
     const blur = () => {
       cancelReveal();
       blurFrame = requestAnimationFrame(update);
     };
+    window.addEventListener("resize", update);
     viewport.addEventListener("resize", update);
     viewport.addEventListener("scroll", positionSheet);
     document.addEventListener("focusin", update);
@@ -94,6 +100,7 @@ export function useKeyboardInset() {
     document.addEventListener("wheel", cancelReveal, { passive: true });
     return () => {
       cancelAnimationFrame(blurFrame);
+      window.removeEventListener("resize", update);
       viewport.removeEventListener("resize", update);
       viewport.removeEventListener("scroll", positionSheet);
       document.removeEventListener("focusin", update);

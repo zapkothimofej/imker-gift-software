@@ -1,3 +1,4 @@
+import { photoRequest } from "../../../lib/photo-request";
 import { authorize, database } from "../../../lib/beta";
 import { exchange, forJournalClient, JournalConflict, InvalidJournal } from "../../../lib/journal-sync";
 
@@ -13,6 +14,7 @@ export async function POST(request: Request) {
     const { seat, status } = await authorize(request, "web");
     if (!seat) return reply(status);
     const sql = database();
+    if (body?.action === "photo") return await photoRequest(sql, seat.id, body);
     if (body?.action === "history") {
       const versions = await sql`select revision,saved_at from journal_versions
         where account_id=${seat.id} order by revision desc limit 20`;

@@ -33,6 +33,11 @@ export default function DataPage() {
         "После выхода копия остаётся на устройстве. Пользуйтесь личным браузером. Наброски хранятся только в этой вкладке. Перед сменой устройства проверьте состояние синхронизации в разделе «Пасека → Настройки».",
         "Auch nach dem Abmelden bleibt die Kopie auf dem Gerät. Verwende deshalb einen eigenen Browser. Entwürfe bleiben im aktuellen Tab. Prüfe vor einem Gerätewechsel unter „Völker → Einstellungen“, ob alles synchronisiert ist."
       )}</p>
+      <h2>{t("Фото в дневнике", "Fotos im Logbuch")}</h2>
+      <p>{t(
+        "Когда вы сохраняете запись с фотографиями, приложение сохраняет сжатые копии на устройстве и при входе в аккаунт синхронизирует их с Supabase. Фотографии остаются в корзине вместе с записью. В резервную копию из браузера они не входят.",
+        "Wenn du einen Eintrag mit Fotos speicherst, legt die App komprimierte Kopien auf dem Gerät ab und synchronisiert sie bei angemeldetem Konto mit Supabase. Im Papierkorb bleiben die Bilder beim Eintrag. Die Sicherung aus dem Browser enthält keine Fotos."
+      )}</p>
       <h2>{t("Диктовка и перевод", "Diktat und Übersetzung")}</h2>
       <p>{t(
         "При нажатии на микрофон звук передаётся в ElevenLabs для распознавания речи. В дневник попадает только текст. Вы также можете вводить записи вручную.",

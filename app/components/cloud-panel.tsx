@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import "./cloud-panel.css";
 import type { HiveManager } from "../hooks/use-hive-manager";
 import { STORAGE_KEY, downloadBackup, type StoredState } from "../lib/hive-state";
 import { journal } from "../lib/journal-sync";
-import { requestJournal, syncMessage } from "../lib/web-sync";
+import { copyIntoManager, requestJournal, syncMessage } from "../lib/web-sync";
 import { Icon } from "./app-icon";
 import { SignOut } from "./journal-status";
 import { LoginLink } from "./login-link";
@@ -71,6 +72,10 @@ export function CloudPanel({ manager }: { manager: HiveManager }) {
 
     <div className="backup-section" aria-busy={loading}>
       <h2>{t("Резервные копии", "Daten und Sicherungen")}</h2>
+      {manager.data.notes.some(n => n.photoCount) && <p>{t(
+        "Файл содержит записи без фотографий.",
+        "Die Sicherungsdatei enthält die Einträge ohne Fotos."
+      )}</p>}
       <button className="settings-action" onClick={() => downloadBackup(JSON.stringify(manager.data))}>
         <Icon name="download" size={19} />
         {t("Скачать резервную копию", "Sicherung herunterladen")}
@@ -132,7 +137,7 @@ export function CloudPanel({ manager }: { manager: HiveManager }) {
       {manager.error && <p role="alert">{manager.error}</p>}
       <button className="primary honey" onClick={() => {
         try {
-          if (manager.copy(candidate)) {
+          if (copyIntoManager(manager, candidate)) {
             cancel();
             setMessage(t("Принято на устройстве.", "Auf dem Gerät übernommen."));
           }

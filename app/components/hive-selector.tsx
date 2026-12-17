@@ -1,17 +1,20 @@
-import { currentNote, hiveName, isDeleted } from "../lib/journal-sync";
-import { useMemo, useRef, useState } from "react";
-import { hiveCardLabel, type Note } from "../lib/hive-state";
+import dynamic from "next/dynamic";
+import { currentNote, hiveName } from "../lib/journal-sync";
+import { useRef, useState } from "react";
+import { hiveCardLabel } from "../lib/hive-state";
 import type { HiveManager } from "../hooks/use-hive-manager";
-import { Icon } from "./app-icon";
 import { Sheet } from "./sheet";
+import { Icon } from "./app-icon";
 import styles from "./hive-selector.module.css";
 
-import { SiteEditor } from "./site-editor";
-import { locations, siteOf, route } from "../lib/sites";
+import { locations, siteOf, route } from "../lib/site-of";
+
+const SiteEditor = dynamic(() => import("./site-editor").then((m) => m.SiteEditor), { ssr: false });
 
 type Panel = "site" | "add" | "details" | "rename" | "delete";
 
-export function HiveSelector({ manager, entryAction, navigate }: {
+export function HiveSelector({ manager, entryAction, navigate, desktop }: {
+  desktop: boolean;
   manager: HiveManager;
   entryAction: string;
   navigate: (view: "record" | "notes" | "settings") => void;
@@ -19,17 +22,9 @@ export function HiveSelector({ manager, entryAction, navigate }: {
   const selectedTile = useRef<HTMLButtonElement>(null);
   const sortButton = useRef<HTMLButtonElement>(null);
   const { t, language } = manager.locale;
-  const { data, hive, visible, archived, displayName, hiveNotes, error, setError } = manager;
+  const { hive, visible, archived, displayName, hiveNotes, error, setError } = manager;
   const singleColony = manager.account && visible.length === 1;
-  const latest = useMemo(() => {
-    const entries = new Map<string, Note>();
-    for (const note of data.notes) {
-      if (isDeleted(note)) continue;
-      const previous = entries.get(note.hiveId);
-      if (!previous || Date.parse(note.createdAt) > Date.parse(previous.createdAt)) entries.set(note.hiveId, note);
-    }
-    return entries;
-  }, [data.notes]);
+  const latest = manager.latestByHive;
   const today = new Date();
   const last = latest.get(hive.id);
   const plan = last && currentNote(last).next.trim();
@@ -58,7 +53,7 @@ export function HiveSelector({ manager, entryAction, navigate }: {
 
   function show(next?: Panel) {
     setError("");
-    if (next === "add" || next === "delete") setFilter("");
+    if (next === "delete") setFilter("");
     setPanel(next);
     setName(next === "rename" ? hiveName(hive) : "");
   }
@@ -86,7 +81,7 @@ export function HiveSelector({ manager, entryAction, navigate }: {
         {plan}
       </div>}
       <div className={styles.actions}>
-        <button className="primary honey" onClick={() => navigate("record")}>{entryAction}</button>
+        {!desktop && <button className="primary honey" onClick={() => navigate("record")}>{entryAction}</button>}
         <button className="secondary" onClick={() => navigate("notes")}>{t("Журнал", "Journal")}</button>
       </div>
       <div className={styles.rows}>
@@ -119,19 +114,23 @@ export function HiveSelector({ manager, entryAction, navigate }: {
     <>
       <header className={styles.header}>
         <h1>{t("Пасека", "Völker")}</h1>
-        <button type="button" className={styles.settings} onClick={() => navigate("settings")}>
-          <Icon name="settings" size={19} />
-          {t("Настройки", "Einstellungen")}
+        <button type="button" className={styles.settings} aria-label={t("Настройки", "Einstellungen")} onClick={() => navigate("settings")}>
+          <Icon name="settings" />
         </button>
       </header>
-      {singleColony ? (
-        <>
-          <div className={styles.single} role="group" aria-label={titles.details}>
-            <h2>{titles.details}</h2>
-            {details}
-          </div>
+      {!sorting && (
+        <div className={styles.toolbar}>
           {add}
-        </>
+          {!manager.account && visible.length > 1 && <button ref={sortButton} className={styles.sort} onClick={toggleSorting}>
+            <Icon name="drag" size={18} />{t("Порядок", "Sortieren")}
+          </button>}
+        </div>
+      )}
+      {singleColony ? (
+        <div className={styles.single} role="group" aria-label={titles.details}>
+          <h2>{titles.details}</h2>
+          {details}
+        </div>
       ) : sorting ? (
         <div className={styles.sorting}>
           <p>{t("Перетащите улей за значок справа", "Zum Verschieben am rechten Symbol ziehen")}</p>
@@ -142,20 +141,12 @@ export function HiveSelector({ manager, entryAction, navigate }: {
       ) : sites.length ? (
         <div className={styles.filters} role="group" aria-label={t("Место", "Standort")}>
           {["", ...sites.map(s => s.name)].map(name => (
-            <button key={name} aria-pressed={filter === name} onClick={() => {
-              setFilter(name);
-              const first = visible.find(item => siteOf(item)?.name === name);
-              if (first) manager.select(first.id);
-            }}>
+            <button key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}>
               {name || t("Все", "Alle")}
             </button>
           ))}
         </div>
-      ) : (
-        <p className={styles.selectHint}>
-          {t("Выберите улей для записи.", "Für welches Volk möchtest du etwas eintragen?")}
-        </p>
-      )}
+      ) : null}
       {!singleColony && <div className={styles.grid}>
         {visible.filter(item => !filter || siteOf(item)?.name === filter).map((item, index) => {
           const active = !sorting && item.id === hive.id;
@@ -223,13 +214,9 @@ export function HiveSelector({ manager, entryAction, navigate }: {
             </div>
           );
         })}
-        {!sorting && add}
       </div>}
       {!sorting && (
         <>
-          {!manager.account && <button ref={sortButton} className={styles.sort} onClick={toggleSorting}>
-            <Icon name="drag" size={18} />{t("Порядок", "Sortieren")}
-          </button>}
           {manager.archivedFallback && <button className="secondary" onClick={() => manager.restoreHive(hive.id)}>
             {t("Вернуть улей из архива", "Volk aus dem Archiv holen")}
           </button>}
@@ -277,7 +264,13 @@ export function HiveSelector({ manager, entryAction, navigate }: {
                 e.preventDefault();
                 if (manager.renameHive(name, panel === "add")) {
                   show();
-                  if (panel === "add") requestAnimationFrame(() => selectedTile.current?.focus({ preventScroll: true }));
+                  if (panel === "add") {
+                    setFilter("");
+                    requestAnimationFrame(() => {
+                      selectedTile.current?.focus({ preventScroll: true });
+                      selectedTile.current?.scrollIntoView({ block: "nearest" });
+                    });
+                  }
                 }
               }}
             >

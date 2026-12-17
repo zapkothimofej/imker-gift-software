@@ -6,8 +6,8 @@
   "scope": "/",
   "start_url": "/app/cloud",
   "display": "standalone",
-  "background_color": "#faf7ef",
-  "theme_color": "#faf7ef",
+  "background_color": "#191612",
+  "theme_color": "#191612",
   "lang": "de",
   "icons": [
     {

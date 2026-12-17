@@ -1,25 +1,30 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { JournalSidebar } from "./journal-sidebar";
+import { NoteHistory } from "./note-history";
+import { HiveSelector } from "./hive-selector";
+import { Translation } from "./translation";
+import { EntryPhotos, SavedPhotos } from "./entry-photos";
 import type { WebAccount } from "../lib/web-sync";
-import { Settings } from "./settings";
+import { useDesktop } from "../hooks/use-desktop";
 import { FirstEntry } from "./first-entry";
-import { GuestImport } from "./guest-import";
-import { AccountStatus, JournalStatus } from "./journal-status";
 import { useDrafts, type Draft } from "../hooks/use-drafts";
-import { Translation } from "../components/translation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { HiveSelector } from "../components/hive-selector";
-import { NoteHistory } from "../components/note-history";
-import { Icon } from "../components/app-icon";
-import { Sheet } from "../components/sheet";
-import { waveFrame } from "../lib/voice-level";
-import { liveScribe } from "../lib/live-scribe";
+import { Sheet } from "./sheet";
+import { Icon } from "./app-icon";
+import type { liveScribe as LiveScribeFn } from "../lib/live-scribe";
 import { useKeyboardInset } from "../hooks/use-keyboard-inset";
 import { useHiveManager } from "../hooks/use-hive-manager";
-import { formatDate, type Note } from "../lib/hive-state";
+import { siteOf } from "../lib/site-of";
+import { createId, formatDate, journalDate, type Note } from "../lib/hive-state";
+
+const Settings = dynamic(() => import("./settings").then((m) => m.Settings), { ssr: false });
+const GuestImport = dynamic(() => import("./guest-import").then((m) => m.GuestImport), { ssr: false });
+const AccountStatus = dynamic(() => import("./journal-status").then((m) => m.AccountStatus), { ssr: false });
+const JournalStatus = dynamic(() => import("./journal-status").then((m) => m.JournalStatus), { ssr: false });
 
 const empty = { done: "", next: "" };
-
 
 export default function JournalApp({ account }: { account?: WebAccount }) {
   useKeyboardInset();
@@ -34,13 +39,19 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const editTrigger = useRef<string | null>(null);
   const { hive, error, setError } = manager;
   type Tab = (typeof tabs)[number][0];
-  const [view, setView] = useState<Tab | "settings">("record");
+  const [requestedView, setView] = useState<Tab | "settings">("record");
+  const [directAccount, setDirectAccount] = useState(false);
+  const [travel, setTravel] = useState(0);
   const settingsOrigin = useRef<Tab>("hives");
   const [editing, setEditing] = useState<Note>();
   const [editDraft, setEditDraft] = useState(empty);
   const { drafts, setDrafts, unavailable } = useDrafts(account?.userId, manager.ready, manager.data.hives);
   const draft = editing ? editDraft : (Object.hasOwn(drafts, hive.id) ? drafts[hive.id] : empty);
-  const draftText = draft.done.trim() || draft.next.trim();
+  const [pictures, setPictures] = useState<Record<string, string[]>>({});
+  const [processing, setProcessing] = useState(false);
+  const photos = !editing && Object.hasOwn(pictures, hive.id) ? pictures[hive.id] : [];
+  const photoLabel = t("Фото осмотра", "Foto der Durchsicht");
+  const draftText = draft.done.trim() || draft.next.trim() || (photos.length ? photoLabel : "");
   const entryAction = draftText
     ? t("Продолжить черновик", "Entwurf fortsetzen")
     : t("Новая запись", "Neuer Eintrag");
@@ -54,11 +65,12 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const [seconds, setSeconds] = useState(0);
   const recording = dictation?.phase === "recording";
   const transcribing = dictation?.phase === "transcribing";
-  const busy = !!dictation;
+  const busy = !!dictation || processing;
   const [saveErrorField, setSaveErrorField] = useState<keyof Draft>("done");
   const [recordError, setRecordError] = useState<{ field: keyof Draft; message: string }>();
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const live = useRef<ReturnType<typeof liveScribe> | null>(null);
+  const live = useRef<ReturnType<typeof LiveScribeFn> | null>(null);
+  const waveFrameRef = useRef<((history: number[], level: number) => number[]) | null>(null);
   const wave = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const element = wave.current;
@@ -67,7 +79,9 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     const history = Array<number>((bars.length + 1) / 2).fill(0);
     element.dataset.active = "true";
     const timer = setInterval(() => {
-      const frame = waveFrame(history, live.current?.level() ?? 0);
+      const wf = waveFrameRef.current;
+      if (!wf) return;
+      const frame = wf(history, live.current?.level() ?? 0);
       bars.forEach((bar, index) => {
         bar.style.transform = `scaleY(${0.1 + frame[index] * 0.9})`;
         bar.style.opacity = String(0.45 + frame[index] * 0.55);
@@ -81,24 +95,58 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const pendingRequest = useRef(0);
   const [trashOpen, setTrashOpen] = useState(false);
   const inTrash = trashOpen && manager.trash.length > 0;
+  const [allHives, setAllHives] = useState(false);
   const [query, setQuery] = useState("");
   const [editedResult, setEditedResult] = useState("");
   const recordStream = useRef<MediaStream | undefined>(undefined);
   const request = useRef<AbortController | undefined>(undefined);
 
+  const [hydrated, setHydrated] = useState(false);
+  useLayoutEffect(() => {
+    window.__imkerEndEarlyInput?.();
+    setHydrated(true);
+  }, []);
 
   useLayoutEffect(() => {
     const field = fieldRef.current;
     if (field && (preview || transcribing)) field.scrollTop = field.scrollHeight;
   }, [preview, transcribing]);
   const dirty = editing && (draft.done !== editing.done || draft.next !== editing.next);
+  const wide = useDesktop();
+  const desktop = wide && !(busy && !editing && requestedView === "record");
+  const view = desktop && requestedView === "record" ? "notes" : requestedView;
   const entry = view === "record" || !!editing;
   const returnTo = useRef(0);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker.register("/sw.js").then(async () => {
+        if (account) return;
+        // Warm the local tools only after the worker can cache their chunks.
+        await navigator.serviceWorker.ready;
+        if (!navigator.serviceWorker.controller) {
+          await new Promise<void>(resolve => navigator.serviceWorker.addEventListener(
+            "controllerchange", () => resolve(), { once: true }
+          ));
+        }
+        await Promise.allSettled([
+          import("./settings"), import("./cloud-panel"), import("./site-editor"),
+          import("./journal-status"), import("../medova/demo"),
+        ]);
+      }).catch(() => undefined);
+    function activateFont() { document.documentElement.dataset.allo = "1"; }
+    const fontTimer = setTimeout(() => {
+      if (document.documentElement.dataset.allo) return;
+      const family = getComputedStyle(document.documentElement).getPropertyValue("--allo").trim();
+      if (!family || !document.fonts?.load) return;
+      void document.fonts.load("400 16px " + family).then(() => {
+        if (document.activeElement?.matches("textarea, input")) {
+          document.activeElement.addEventListener("blur", activateFont, { once: true });
+        } else activateFont();
+      }).catch(() => undefined);
+    }, 3500);
     return () => {
+      clearTimeout(fontTimer);
       pendingRequest.current++;
       request.current?.abort();
       recordStream.current?.getTracks().forEach(track => track.stop());
@@ -113,26 +161,24 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   }, []);
 
   useEffect(() => {
-    if (!dirty && !busy) return;
+    if (!dirty && !busy && !Object.values(pictures).some(p => p.length)) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, busy]);
+  }, [dirty, busy, pictures]);
 
   useEffect(() => {
-    // Losing access while the microphone is open removes the stop controls.
-    // Release the stream immediately, including a late permission response.
     if (!manager.ready && busy) cancelWait();
   }, [manager.ready, busy]);
 
   useLayoutEffect(() => {
-    if (editing) document.querySelector<HTMLElement>(".editing h1")?.focus({ preventScroll: true });
+    if (editing) document.querySelector<HTMLElement>(".edit-title")?.focus({ preventScroll: true });
     else if (editTrigger.current) {
       document.getElementById(editTrigger.current)?.focus({ preventScroll: true });
       editTrigger.current = null;
     }
-    window.scrollTo(0, view === "notes" && !editing ? returnTo.current : 0);
-  }, [view, editing]);
+    if (!desktop || !editing) window.scrollTo(0, view === "notes" && !editing ? returnTo.current : 0);
+  }, [view, editing, desktop]);
 
   useEffect(() => {
     if (!saved) return;
@@ -176,24 +222,58 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
       return;
     }
-    if (next === "settings" && view !== "settings") settingsOrigin.current = view;
+    if (next === "settings" && view !== "settings") {
+      settingsOrigin.current = view;
+      if (view === "notes") returnTo.current = window.scrollY;
+    }
     setError("");
     setRecordError(undefined);
     setDiscard(false);
     setEditing(undefined);
     lastInput.current = "done";
-    if (!editing && next !== view) {
+    if (!editing && next !== view && next !== "settings" && view !== "settings") {
       returnTo.current = 0;
+      setAllHives(false);
       search("");
     }
-    setTrashOpen(false);
+    if (next !== "settings" && view !== "settings") setTrashOpen(false);
+    if (next !== "settings") setDirectAccount(false);
     setView(next);
   }
 
-  const canSave = !busy && !!(draft.done.trim() || draft.next.trim()) && (!editing || dirty);
-  function save() {
+  useEffect(() => {
+    if (!editing || busy || discard || !desktop) return;
+    function cancel(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      if (dirty) setDiscard(true);
+      else navigate("notes");
+    }
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [editing, busy, discard, desktop, dirty]);
+
+  const canSave = !busy && !!draftText && (!editing || dirty);
+  async function save() {
     if (!canSave) return;
-    const id = manager.saveNote(draft.done.trim(), draft.next.trim(), editing);
+    const attachment = photos.length ? { id: createId("note"), photoCount: photos.length } : undefined;
+    let photoApi: typeof import("../lib/web-photos") | undefined;
+    if (attachment) {
+      setProcessing(true);
+      try {
+        photoApi = await import("../lib/web-photos");
+        await photoApi.saveAlbum(account?.userId, attachment.id, photos);
+      } catch {
+        setError(t("Не удалось сохранить фото. Проверьте свободное место.", "Foto konnte nicht gespeichert werden. Prüfe den freien Speicher."));
+        return;
+      } finally {
+        setProcessing(false);
+      }
+    }
+    const done = draft.done.trim() || (!draft.next.trim() && attachment ? photoLabel : "");
+    const id = manager.saveNote(done, draft.next.trim(), editing, attachment);
+    if (attachment && !id && photoApi) void photoApi.removeAlbum(account?.userId, attachment.id).catch(() => undefined);
+    if (attachment && id) setPictures(all => ({ ...all, [hive.id]: [] }));
     if (!id) {
       setSaveErrorField(lastInput.current);
       return;
@@ -254,12 +334,17 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     let stream: MediaStream | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordStream.current = stream;
+      const [scribeMod, levelMod] = await Promise.all([
+        import("../lib/live-scribe"),
+        import("../lib/voice-level"),
+      ]);
+      waveFrameRef.current = levelMod.waveFrame;
       if (capture !== pendingRequest.current || document.hidden) {
         stream.getTracks().forEach(track => track.stop());
         if (capture === pendingRequest.current) setDictation(undefined);
         return;
       }
-      recordStream.current = stream;
       const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 64000 });
       const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => {
@@ -268,7 +353,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
 
       mediaRecorderRef.current = recorder;
       setConnection("connecting");
-      const session = liveScribe(stream, { onText: setPreview, onStatus: setConnection }, speech);
+      const session = scribeMod.liveScribe(stream, { onText: setPreview, onStatus: setConnection }, speech);
       live.current = session;
       recorder.onstop = async () => {
         if (live.current !== session) return;
@@ -361,55 +446,66 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   }
 
   function showAccount() {
+    setDirectAccount(true);
     navigate("settings");
-    requestAnimationFrame(() => {
-      const panel = document.querySelector<HTMLElement>(".account-section");
-      panel?.focus({ preventScroll: true });
-      panel?.scrollIntoView({ block: "start" });
-    });
   }
+
+  function selectHive(id: string) {
+    lastInput.current = "done";
+    manager.select(id);
+    setTrashOpen(false);
+    setAllHives(false);
+    setSaved("");
+    search("");
+    setError("");
+    setRecordError(undefined);
+    returnTo.current = 0;
+    if (desktop) {
+      setView("notes");
+      window.scrollTo(0, 0);
+    }
+  }
+
+  const selectHiveRef = useRef(selectHive);
+  selectHiveRef.current = selectHive;
+  const handleSelectHive = useCallback((id: string) => selectHiveRef.current(id), []);
+  const toggleManageRef = useRef(() => navigate(view === "hives" ? "notes" : "hives"));
+  toggleManageRef.current = () => navigate(view === "hives" ? "notes" : "hives");
+  const handleToggleManage = useCallback(() => toggleManageRef.current(), []);
 
   if (!manager.ready || manager.phase === "access") return <JournalStatus manager={manager} />;
 
+  const last = manager.hiveNotes[0];
+  const today = new Date();
+  const singleField = !editing && !draft.next;
   const time = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
-  return (
-    <main className={editing ? "shell journal-shell editing" : "shell journal-shell"}>
-      {editing ? (
-        <>
-          <header>
-            <button disabled={busy} onClick={() => (dirty ? setDiscard(true) : navigate("notes"))}>
-              {t("Отмена", "Abbrechen")}
-            </button>
-            <strong className="hive-name">
-              {t("Улей", "Volk")} {manager.displayName(hive)}
-            </strong>
-          </header>
-          <h1 tabIndex={-1}>{t("Изменить запись", "Eintrag bearbeiten")}</h1>
-          <p className="date">{formatDate(editing.createdAt)}</p>
-        </>
-      ) : (
-        (view === "record" || view === "notes") && (
+  const editedHive = editing ? manager.visible.find(item => item.id === editing.hiveId) : hive;
+  const sidebar = desktop && view !== "settings";
+  const journalActions = <>
+    {account && <AccountStatus manager={manager} disabled={busy} open={showAccount} />}
+    <button type="button" className="gear" disabled={busy} aria-label={t("Настройки", "Einstellungen")}
+      onPointerEnter={() => { void import("./settings"); }}
+      onClick={() => navigate("settings")}>
+      <Icon name="settings" />
+    </button>
+  </>;
+  const journal = (
+    <>
+      {!desktop && !editing && (view === "record" || view === "notes") && (
           <header className="inspection-header">
-            <h1>{view === "record" ? t("Осмотр", "Durchsicht") : inTrash ? t("Корзина", "Papierkorb") : t("Журнал", "Journal")}</h1>
+            <h1 className={entry ? "visually-hidden" : undefined}>{view === "record" ? t("Осмотр", "Durchsicht") : inTrash ? t("Корзина", "Papierkorb") : t("Журнал", "Journal")}</h1>
             <div className="journal-context">
             <label className="picker">
-              <Icon name="hive" size={19} />
               <span>
                 {t("Улей", "Volk")} {manager.displayName(hive)}
+                {siteOf(hive)?.name && <small>{siteOf(hive)?.name}</small>}
               </span>
               <Icon name="down" size={16} />
               <select
                 aria-label={t("Выбранный улей", "Ausgewähltes Volk")}
-                disabled={busy}
+                disabled={!hydrated || busy}
                 value={hive.id}
-                onChange={(e) => {
-                  lastInput.current = "done";
-                  manager.select(e.target.value);
-                  setTrashOpen(false);
-                  search("");
-                  setError("");
-                  setRecordError(undefined);
-                }}
+                onChange={event => selectHive(event.target.value)}
               >
                 {manager.visible.map((h) => (
                   <option key={h.id} value={h.id}>
@@ -418,31 +514,77 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
                 ))}
               </select>
             </label>
-            <AccountStatus manager={manager} disabled={busy} open={showAccount} />
+            {journalActions}
             </div>
           </header>
-        )
       )}
 
       {account && <GuestImport manager={manager} />}
-      {view === "settings" && <Settings manager={manager} back={() => navigate(settingsOrigin.current)} />}
-      {view === "hives" && <HiveSelector manager={manager} entryAction={entryAction} navigate={navigate} />}
+      {view === "settings" && <Settings initialAccount={directAccount} manager={manager} back={() => navigate(settingsOrigin.current)} />}
+      {view === "hives" && <HiveSelector desktop={desktop} manager={manager} entryAction={entryAction} navigate={navigate} />}
+      {view === "notes" && (!editing || desktop) && (
+          <NoteHistory
+            desktop={desktop}
+            desktopActions={desktop && journalActions}
+            allHives={allHives}
+            scope={value => { setAllHives(value); search(query); }}
+            manager={manager}
+            t={t}
+            draftText={draftText}
+            inTrash={inTrash}
+            setTrashOpen={setTrashOpen}
+            query={query}
+            search={search}
+            editedResult={editedResult}
+            limit={limit}
+            more={() => setLimit((n) => n + 30)}
+            saved={saved}
+            entryAction={entryAction}
+            create={() => navigate("record")}
+            edit={(note) => {
+              editTrigger.current = "edit-" + note.id;
+              returnTo.current = window.scrollY;
+              setSaved("");
+              setEditing(note);
+              setEditDraft({ done: note.done, next: note.next });
+            }}
+          />
+      )}
+    </>
+  );
+  const composer = (
+    <>
+      {editing && (
+        <>
+          <header>
+            <button disabled={busy} onClick={() => (dirty ? setDiscard(true) : navigate("notes"))}>
+              {t("Отмена", "Abbrechen")}
+            </button>
+            <strong className="hive-name">
+              {t("Улей", "Volk")} {editedHive ? manager.displayName(editedHive) : "…"}
+            </strong>
+          </header>
+          <h1 className="edit-title" tabIndex={-1}>{t("Изменить запись", "Eintrag bearbeiten")}</h1>
+          <p className="date">{formatDate(editing.createdAt)}</p>
+        </>
+      )}
       {entry && !editing && manager.data.notes.length === 0 && (
         <FirstEntry language={manager.locale.language} disabled={busy}
           onWrite={() => document.getElementById(lastInput.current)?.focus()} />
       )}
-      {entry && !editing && manager.hiveNotes[0]?.next && (
+      {entry && !editing && last && (
         <details className="last-plan" key={hive.id}>
           <summary>
-            <strong>{t("План с прошлого осмотра", "Beim letzten Mal geplant")}</strong>
-            <span>{manager.hiveNotes[0].next}</span>
+            <strong>{last.next ? t("План с прошлого осмотра", "Beim letzten Mal geplant") : t("Последний осмотр", "Letzter Besuch")} · {journalDate(last.createdAt, manager.locale.language, today)}</strong>
+            <span>{last.next || last.done}</span>
             <Icon name="down" size={18} />
           </summary>
         </details>
       )}
-      {entry ? (
-        <section className="recorder">
+      {entry && (
+        <section className={singleField ? "recorder notebook" : "recorder"}>
           {(["done", "next"] as const).map((field) => {
+            if (field === "next" && (singleField || (desktop && !editing?.next && !draft.next))) return null;
             const label =
               field === "done" ? t("Сделано", "Erledigt") : t("Следующий осмотр", "Nächste Durchsicht");
             const active = dictation?.field === field;
@@ -454,10 +596,13 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
             return (
               <div key={field} className="entry-group">
                 <div className={active ? "entry-field dictating" : "entry-field"}>
-                  <label htmlFor={field}>
+                  {singleField ? <div className="notebook-date" suppressHydrationWarning>
+                    {today.toLocaleDateString(manager.locale.language === "ru" ? "ru-RU" : "de-DE", { weekday: "long", day: "numeric", month: "long" })}
+                    <img alt="" src="/bee.svg" width="30" height="30" />
+                  </div> : <label htmlFor={field}>
                     <span className={field}><Icon name={field === "done" ? "check" : "next"} size={18} /></span>
                     {label}
-                  </label>
+                  </label>}
                   <textarea
                     id={field}
                     aria-label={label}
@@ -467,7 +612,8 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
                         ? [draft[field], preview].filter(Boolean).join(" ")
                         : draft[field]
                     }
-                    readOnly={busy}
+                    readOnly={!hydrated || busy}
+                    suppressHydrationWarning
                     onKeyDown={(event) => {
                       if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.nativeEvent.isComposing) {
                         event.preventDefault();
@@ -483,11 +629,17 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
                     }}
                     placeholder={
                       field === "done"
-                        ? t("Например, добавили рамки", "Zum Beispiel „Waben ergänzt“")
+                        ? t("Что вы сделали сегодня?", "Was hast du heute gemacht?")
                         : t("Например, проверить корм", "Zum Beispiel „Futter prüfen“")
                     }
                   />
                   <div className="field-footer">
+                    {field === "done" && (!editing ? (
+                      <EntryPhotos key={hive.id} t={t} busy={busy} working={setProcessing}
+                        images={photos} change={images => setPictures(all => ({ ...all, [hive.id]: images }))} />
+                    ) : editing.photoCount ? (
+                      <SavedPhotos id={editing.id} user={account?.userId} t={t} />
+                    ) : null)}
                     {/[а-яё]/i.test(draft[field]) && (
                       <Translation disabled={busy} key={draft[field]} text={draft[field]} t={t} />
                     )}
@@ -497,7 +649,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
                           {Array.from({ length: 9 }, (_, index) => <span key={index} />)}
                         </span>
                         <span className="live-status" data-connection={connection}>
-                          {time} · <span role="status">{connection === "live"
+                          {time} <span className={connection === "live" ? "visually-hidden" : undefined} role="status">{connection === "live"
                             ? t("Текст в реальном времени", "Live-Mitschrift")
                             : connection === "fallback"
                               ? t("Текст появится после остановки", "Text folgt nach dem Stopp")
@@ -540,9 +692,9 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
           {unavailable && !editing && <p role="status">{t("Сохраните запись перед выходом.", "Speichere den Eintrag, bevor du die Seite verlässt.")}</p>}
           {!canSave && (
             <span id="entry-hint" hidden>
-              {busy ? t("Дождитесь окончания диктовки.", "Warte, bis das Diktat abgeschlossen ist.")
+              {processing ? t("Обработка фото…", "Foto wird verarbeitet …") : busy ? t("Дождитесь окончания диктовки.", "Warte, bis das Diktat abgeschlossen ist.")
                 : editing && !dirty ? t("Сначала измените текст.", "Ändere zuerst den Text.")
-                : t("Заполните хотя бы одно поле.", "Fülle mindestens ein Feld aus.")}
+                : t("Добавьте текст или фото.", "Füge Text oder ein Foto hinzu.")}
             </span>
           )}
           <button
@@ -556,33 +708,19 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
               : t("Сохранить запись", "Eintrag speichern")}
           </button>
         </section>
-      ) : (
-        view === "notes" && (
-          <NoteHistory
-            key={hive.id}
-            manager={manager}
-            t={t}
-            draftText={draftText}
-            inTrash={inTrash}
-            setTrashOpen={setTrashOpen}
-            query={query}
-            search={search}
-            editedResult={editedResult}
-            limit={limit}
-            more={() => setLimit((n) => n + 30)}
-            saved={saved}
-            entryAction={entryAction}
-            create={() => navigate("record")}
-            edit={(note) => {
-              editTrigger.current = "edit-" + note.id;
-              returnTo.current = window.scrollY;
-              setSaved("");
-              setEditing(note);
-              setEditDraft({ done: note.done, next: note.next });
-            }}
-          />
-        )
       )}
+    </>
+  );
+  return (
+    <main className={"shell journal-shell" + (editing ? " editing" : "") + (sidebar ? " desktop-journal" : "")}>
+      {sidebar && <JournalSidebar manager={manager} select={handleSelectHive} managing={view === "hives"}
+        manage={handleToggleManage} disabled={!!editing || busy} />}
+      {sidebar ? (
+        <>
+          <div className="journal-workspace" inert={!!editing}>{journal}</div>
+          {editing && <div className="entry-workspace">{composer}</div>}
+        </>
+      ) : <>{journal}{composer}</>}
       {discard && (
         <Sheet
           t={t}
@@ -598,19 +736,22 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
           </button>
         </Sheet>
       )}
-      {!editing && (
-        <nav className="bottom-nav" aria-label={t("Основные разделы", "Hauptnavigation")}>
+      {!desktop && !editing && view !== "settings" && (
+        <nav className="bottom-nav" data-view={view} data-travel={travel} aria-label={t("Основные разделы", "Hauptnavigation")}>
+          <span className="dock-mark" aria-hidden="true" />
           {tabs.map(([id, label, icon]) => (
             <button
               key={id}
               disabled={busy}
-              aria-current={(view === "settings" ? "hives" : view) === id ? "page" : undefined}
-              onClick={() => navigate(id)}
+              aria-current={view === id ? "page" : undefined}
+              data-tab={id}
+              onClick={event => {
+                const distance = Math.abs(tabs.findIndex(tab => tab[0] === view) - tabs.findIndex(tab => tab[0] === id));
+                setTravel(event.detail === 0 ? 0 : distance === 2 ? 245 : 205);
+                navigate(id);
+              }}
             >
-              <i>
-                <Icon name={icon} />
-              </i>
-              {label}
+              <i><Icon name={icon} /><span>{label}</span></i>
             </button>
           ))}
         </nav>

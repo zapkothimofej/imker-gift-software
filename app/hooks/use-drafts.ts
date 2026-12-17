@@ -1,8 +1,14 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Hive } from "../lib/hive-state";
 
 export type Draft = { done: string; next: string };
 type Drafts = Record<string, Draft>;
+
+declare global {
+  interface Window {
+    __imkerEndEarlyInput?: () => void;
+  }
+}
 
 function read(key: string): Drafts {
   if (typeof window === "undefined") return {};
@@ -19,10 +25,23 @@ function read(key: string): Drafts {
 // from backups and the synchronised journal until the user explicitly saves.
 export function useDrafts(userId: string | undefined, ready: boolean, hives: Hive[]) {
   const key = "imker-drafts:" + (userId ?? "local");
-  const [drafts, setDrafts] = useState<Drafts>(() => read(key));
+  const [drafts, setDrafts] = useState<Drafts>({});
   const [unavailable, setUnavailable] = useState(false);
+  const hydrated = useRef(false);
 
   useLayoutEffect(() => {
+    if (!hydrated.current) {
+      hydrated.current = true;
+      const saved = read(key);
+      if (!userId && window.__imkerEndEarlyInput && !saved["hive-1"]) {
+        const field = document.querySelector<HTMLTextAreaElement>("#done");
+        if (field?.value) saved["hive-1"] = { done: field.value, next: "" };
+      }
+      if (Object.keys(saved).length) {
+        setDrafts(saved);
+        return;
+      }
+    }
     if (!ready) return;
     const store = () => {
       try {
@@ -44,7 +63,7 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
       window.removeEventListener("pagehide", store);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [drafts, hives, key, ready]);
+  }, [drafts, hives, key, ready, userId]);
 
   return { drafts, setDrafts, unavailable };
 }

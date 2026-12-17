@@ -50,12 +50,19 @@ test("email verification, account isolation, offline saves and cross-device sync
   });
   browser = await chromium.launch();
   const errors = [];
+  async function openEmail(page) {
+    const useEmail = page.getByRole("button", { name: "Mit E-Mail fortfahren" });
+    const address = page.locator('input[name=email]');
+    await address.or(useEmail).first().waitFor();
+    if (await useEmail.isVisible()) await useEmail.click();
+    await address.waitFor();
+  }
   async function visit() {
     const page = await browser.newPage({ viewport:{width:393,height:852}, isMobile:true, hasTouch:true });
     page.setDefaultTimeout(16000);
     page.on("pageerror",error=>errors.push(error.message));
     await page.goto(base + "/app/cloud");
-    await page.locator('input[name=email]').waitFor();
+    await openEmail(page);
     return page;
   }
   async function enter(page,index,checkErrors=false) {
@@ -132,6 +139,7 @@ test("email verification, account isolation, offline saves and cross-device sync
   await second.getByRole("dialog").getByRole("button",{name:"Archivieren"}).click();
   await second.getByText("Archiv (1)").waitFor();
   await click(second,"Einstellungen");
+  await second.getByRole("button",{name:/Daten und Sicherungen/}).click();
   await second.locator(".sync-label[data-synced=true]").waitFor();
   await first.reload();
   await synced(first);
@@ -140,7 +148,10 @@ test("email verification, account isolation, offline saves and cross-device sync
   await first.getByText("Archiv (1)").click();
   await click(first,"Wiederherstellen");
   await click(first,"Einstellungen");
+  await first.getByRole("button",{name:/Daten und Sicherungen/}).click();
   await first.locator(".sync-label[data-synced=true]").waitFor();
+  await click(first,"Zurück");
+  await click(first,"Zurück");
   await click(first,"Journal");
   await first.getByText("Honigraum aufgesetzt").waitFor();
   await first.locator(".account-status").click();
@@ -168,7 +179,7 @@ test("email verification, account isolation, offline saves and cross-device sync
   await click(first,"Erneut versuchen");
   await first.locator(".sync-label[data-synced=true]").waitFor();
   await click(first,"Abmelden");
-  await first.locator("input[name=email]").waitFor();
+  await openEmail(first);
   await enter(first,1);
   assert.equal(await first.locator(".picker option").count(),1);
   assert.equal(await first.locator("#done").inputValue(),"");

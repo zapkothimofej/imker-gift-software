@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Einstellungen · Imker Logbuch</title>
+<style>
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  will-change: transform;
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition: color 150ms ease-out;
+}
+
+.proto-picker-item:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+
+
+@font-face{font-family:Allo;src:url(../../app/fonts/allo-variable.woff2);font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;padding:74px 0 12px;font:14px system-ui;color:var(--foreground,#392616)}
+.phone,#options{max-width:393px;margin:auto}
+#options{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;gap:4px;flex-wrap:wrap}
+#options select,#options button{border:0;border-radius:10px;padding:8px;color:inherit;background:var(--secondary,#eeeae3);font:inherit;cursor:pointer}
+.phone{--ink:#392616;--paper:#faf7ef;--surface:#fffefa;--muted:#6a6154;--line:#e5dfd1;--honey:#ffc044;--ochre:#954708;--tint:#fff0c9;--green:#3e6444;--h:852px;position:relative;overflow:hidden;height:var(--h);background:var(--paper);color:var(--ink);font:16px/1.45 Allo,system-ui;font-variation-settings:"ROND" 50;border:1px solid var(--line);border-radius:24px;isolation:isolate}
+.phone.dark{--ink:#fff3de;--paper:#191610;--surface:#28231d;--muted:#c9bcaa;--line:#504639;--tint:#493516;--ochre:#ffbf70;--green:#a7d6a5}
+.phone button,.phone textarea{font:inherit;color:inherit;font-variation-settings:inherit;background:none;border:0;padding:0}
+.phone button{cursor:pointer;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:580;transition:transform .15s ease-out}
+.phone button:active{transform:scale(.97)}
+.phone button:disabled{cursor:default;opacity:.5}
+.phone :focus-visible{outline:2px solid var(--ochre);outline-offset:-2px;border-radius:10px}
+.phone{container-type:inline-size}
+.phone svg{width:21px;height:21px;flex:none;vertical-align:middle}
+.phone .screen{height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:0 18px 24px}
+.phone header{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;margin:0 -8px 14px;padding-block:12px 6px;position:sticky;top:0;background:var(--paper);z-index:1}
+h1,h2,p{margin:0}
+.phone h1{font-size:21px;line-height:1.16;text-align:center;letter-spacing:-.03em;font-weight:680;overflow-wrap:anywhere}
+.phone h2{font-size:15px;line-height:1.35;color:var(--muted);margin:22px 0 7px 12px;font-weight:590}
+.phone .back{border-radius:50%}
+.group{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:0 14px}
+.phone .row{display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:55px;width:100%;text-align:left;padding-block:10px;font-weight:535;line-height:1.3}
+.row+.row,.inline+.inline{border-top:1px solid var(--line)}
+.row span,.account span{min-width:0;overflow-wrap:anywhere}
+.phone .row .title{flex:1}
+.row .end,.phone small,.phone p{font-size:14px;color:var(--muted);font-weight:450}
+.phone small{display:block;margin-top:3px;line-height:1.38}
+.phone .end{max-width:45%;text-align:right}
+.phone .arrow{color:var(--muted);transform:rotate(-90deg);height:16px;width:16px}
+.phone .row>svg:first-child{color:var(--ochre)}
+.phone .account{display:flex;width:100%;justify-content:flex-start;gap:13px;text-align:left;padding:17px 15px;border-radius:20px;background:var(--surface);border:1px solid var(--line);line-height:1.25}
+.account .id{flex:1}
+.account b{font-size:18px;letter-spacing:-.02em;font-weight:650}
+.account .avatar{background:var(--tint);display:grid;place-items:center;flex:none;width:50px;height:50px;border-radius:50%}
+.avatar svg{width:25px;height:25px}
+.phone .status{color:var(--green);display:flex;align-items:center;gap:6px;margin-top:6px;font-size:14px;font-weight:535}
+.phone .status svg{width:17px;height:17px}
+.phone .warn{color:var(--ochre)}
+.phone p{line-height:1.5;margin:12px 4px 18px}
+.phone .row.danger,.phone .row.danger svg{color:#ac392b}
+.phone.dark .row.danger,.phone.dark .row.danger svg{color:#ff998c}
+.phone .title b{font-size:17px;font-weight:600;letter-spacing:-.015em}
+.phone .direct{background:var(--surface);padding-inline:22px}
+.phone .direct header{background:var(--surface);margin-bottom:2px;display:flex;gap:6px}
+.direct h1{font-size:27px}
+.phone .direct .account{background:none;border:0;padding:14px 0 18px;border-bottom:1px solid var(--line);border-radius:0}
+.direct .avatar{border-radius:15px}
+.direct .group{background:none;padding:0;border:none}
+.direct h2{margin:22px 0 4px;font-size:18px;color:var(--ink);letter-spacing:-.02em}
+.inline{display:flex;align-items:center;justify-content:space-between;padding:10px 0;gap:8px;font-weight:540;flex-wrap:wrap}
+.segments{display:flex;position:relative;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:2px;isolation:isolate}
+.segments:before{content:"";position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);background:var(--surface);border-radius:10px;box-shadow:0 1px 5px #3926161a;transition:transform 190ms cubic-bezier(.36,.03,.24,1);z-index:-1}
+.segments[data-value=ru]:before{transform:translateX(100%)}
+.phone .segments button{width:79px;font-size:14px;color:var(--muted);font-weight:500}
+.phone .segments button[aria-pressed=true]{color:var(--ink);font-weight:650}
+.phone .compact header{margin-bottom:4px}
+.phone .compact .account{background:transparent;border:0;flex-direction:column;text-align:center;gap:7px;padding:4px 0 18px}
+.compact .account b{font-size:20px}
+.compact .status{justify-content:center}
+.compact .account img{width:96px;height:77px}
+.compact .row{min-height:78px}
+.compact .group{border:0;background:none;padding:0}
+.compact .row>svg:first-child{width:24px;height:24px}
+.compact .row:first-child{border-top:1px solid var(--line)}
+.phone .lead{font-size:18px;color:var(--ink);font-weight:550;overflow-wrap:anywhere}
+.phone .action{background:var(--honey);border-radius:15px;width:100%;min-height:51px;color:#392616;margin-top:18px;font-weight:640}
+.phone .preview{padding:18px;background:var(--surface);border-radius:18px;border:1px solid var(--line)}
+.phone .preview p{font-size:17px;line-height:30px;color:var(--ink);background:repeating-linear-gradient(transparent 0 29px,var(--line) 29px 30px);margin:8px 0}
+.phone .checked{color:var(--green)}
+.phone .linehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.linehead strong{font-size:23px}
+.linehead img{width:26px}
+.phone .screen.in{animation:appear 155ms ease-out}
+@keyframes appear{from{opacity:.55;transform:translateX(5px)}}
+.phone .row[aria-pressed=true] .title{font-weight:680}
+.phone .notice{font-size:14px;color:var(--ochre);background:var(--tint);padding:12px;border-radius:12px;overflow-wrap:anywhere}
+.phone a{color:var(--ochre)}
+@media(hover:hover) and (pointer:fine){.phone .row:hover .title,.phone .account:hover b,.phone .back:hover{color:var(--ochre)}}
+@container(max-width:355px){.phone .screen{padding-inline:13px}.phone .account{gap:9px;padding-inline:10px}.phone .row{gap:8px}.group{padding-inline:11px}.phone .segments button{width:69px;font-size:13px}.phone .inline{font-size:15px}.account .avatar{width:40px;height:40px}}
+@media(prefers-reduced-motion:reduce){.phone .screen.in{animation:none}.phone .segments:before,.phone button{transition:none}.phone button:active{transform:none}}
+</style>
+<nav data-position="top" class="proto-picker" aria-label="Entwurf">
+<span class="proto-picker-highlight" aria-hidden="true"></span>
+<button class="proto-picker-item" data-active aria-current="true">Gruppen</button>
+<button class="proto-picker-item">Direkt</button>
+<button class="proto-picker-item">Kompakt</button>
+</nav>
+<div id="options"><select aria-label="Höhe" id="size"><option value="852">852 px</option><option value="660">660 px</option></select><select id="state" aria-label="Kontostatus"><option value="online">Konto</option><option value="offline">Offline</option><option value="local">Lokal</option></select><button id="theme">Dunkel</button><button id="reset">Zurücksetzen</button></div>
+<main class="phone" id="stage"></main>
+<p style="text-align:center;font-size:13px">Vorschau mit Testdaten · keine echten Konto- oder Dateiaktionen</p>
+<script>
+const paths={"person": "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0", "book": "M5 5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1-2-2ZM5 19q0-2 2-2h12M9 7h6M9 11h4", "cloud": "M6 18a4.5 4.5 0 0 1-.7-8.9A6.7 6.7 0 0 1 18 8a5 5 0 1 1 0 10ZM9 12l2 2 4-4", "offline": "M3 3l18 18M6 18a4.5 4.5 0 0 1-.7-8.9M9 5a6.7 6.7 0 0 1 9 3 5 5 0 0 1 3 8M6 18h10", "globe": "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM3 12h18M12 2.5c-5.3 4.2-5.3 14.8 0 19 5.3-4.2 5.3-14.8 0-19Z", "mic": "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3", "archive": "M3 4H21V9H3ZM5 9V20H5V9H19V20H5M10 13H14", "play": "M8 5.3q0-1.6 1.4-.8L20 11q1.5 1 0 2L9.4 19.5q-1.4.8-1.4-.8Z", "download": "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4", "mail": "M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM4 7l8 6 8-6", "shield": "M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6Z M8 12l3 3 5-6", "repeat": "M4 10a8.3 8.3 0 1 1 1.7 8M4 4v6h6", "exit": "M10 4H5q-2 0-2 2v12q0 2 2 2h5M9 12h12m-5-5 5 5-5 5", "upload": "M12 16V4m-5 5 5-5 5 5M3 16v3q0 2 2 2h14q2 0 2-2v-3", "back": "M20 12H4M10 6l-6 6 6 6", "down": "M6 9l6 6 6-6", "check": "M4 12l5 5L20 6", "settings": "M10 2h4l.6 2.4 1.8.8 2.2-1.3 2.8 2.8-1.3 2.2.8 1.8L23 11v2l-2.1.3-.8 1.8 1.3 2.2-2.8 2.8-2.2-1.3-1.8.8L14 22h-4l-.6-2.4-1.8-.8-2.2 1.3-2.8-2.8 1.3-2.2-.8-1.8L1 13v-2l2.1-.3.8-1.8-1.3-2.2 2.8-2.8 2.2 1.3 1.8-.8Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0"};
+const $=s=>document.querySelector(s),stage=$('#stage'),variants=['groups','direct','compact'];
+const icon=k=>'<svg aria-hidden="true" class="'+(k==='down'?'arrow':'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>';
+let lang='de',speech='ru',state='online',stack=[],page='home';
+const t=(de,ru)=>lang==='de'?de:ru;
+const language=v=>v==='de'?t('Deutsch','Немецкий'):t('Russisch','Русский');
+const account=()=>state==='local'?t('Auf diesem Gerät','На этом устройстве'):t('Mein Konto','Мой аккаунт');
+const status=()=>state==='local'?'':state==='offline'?'<small class="status warn">'+icon('offline')+t('Abgleich ausstehend','Нет синхронизации')+'</small>':'<small class="status">'+icon('cloud')+t('Synchronisiert','Синхронизировано')+'</small>';
+const btn=(a,html,cls='row',extra='')=>'<button data-act="'+a+'" class="'+cls+'" '+extra+'>'+html+'</button>';
+const row=(a,k,text,end='',hint='')=>btn(a,(k?icon(k):'')+'<span class="title">'+(hint?'<b>'+text+'</b><small>'+hint+'</small>':text)+'</span>'+(end?'<span class="end">'+end+'</span>':'')+icon('down'));
+const group=(label,content)=>(label?'<h2>'+label+'</h2>':'')+'<div class="group">'+content+'</div>';
+function names(){return {home:t('Einstellungen','Настройки'),account:account(),languages:t('Sprachen','Языки'),lang:t('Sprache','Язык'),speech:t('Diktiersprache','Язык диктовки'),data:t('Daten und Sicherungen','Данные и копии'),help:t('Hilfe und Kontakt','Помощь и связь'),demo:t('Durchsicht ausprobieren','Пример осмотра'),install:t('App installieren','Установить приложение'),contact:t('Kontakt','Связаться с нами'),privacy:t('Datenschutz','Конфиденциальность'),download:t('Sicherung herunterladen','Скачать резервную копию'),upload:t('Sicherung einlesen','Загрузить копию'),versions:t('Frühere Versionen','Предыдущие версии'),transfer:t('Bisheriges Journal übernehmen','Перенести дневник'),logout:t('Abmelden','Выйти'),login:t('Anmelden','Войти'),sync:t('Jetzt synchronisieren','Синхронизировать'),done:t('Vorschau','Пример')}}
+function identity(){
+ const local=state==='local',compact=current===2;
+ return btn('account',(compact?'<img alt="" src="../../public/apiary.svg">':'<span class="avatar">'+icon(local?'book':'person')+'</span>')+'<span class="id"><b>'+account()+'</b><small>'+(local?t('Lokales Journal','Местный дневник'):'beispiel@example.org')+'</small>'+status()+'</span>'+(compact?'':icon('down')),'account')
+}
+function segments(key,v){
+ return '<div class="inline"><span>'+names()[key]+'</span><div class="segments" role="group" aria-label="'+names()[key]+'" data-value="'+v+'">'+['de','ru'].map(k=>btn(key+'-'+k,k==='de'?'Deutsch':'Русский','','aria-pressed="'+(v===k)+'" lang="'+k+'"')).join('')+'</div></div>'
+}
+function languageRows(){const n=names();return row('lang','globe',n.lang,language(lang))+row('speech','mic',n.speech,language(speech))}
+function helpRows(){const n=names();return (current===1?'':row('demo','play',n.demo))+row('install','download',n.install)+row('contact','mail',n.contact)+row('privacy','shield',n.privacy)}
+function home(){
+ const n=names(),general=t('Allgemein','Основные'),support=t('Hilfe','Помощь');
+ if(current===0)return identity()+group(general,languageRows()+row('data','archive',n.data))+group(support,helpRows());
+ if(current===1)return identity()+group(n.languages,segments('lang',lang)+segments('speech',speech))+group(t('Journal','Журнал'),row('data','archive',n.data))+group(support,row('demo','play',n.demo)+row('help','mail',t('Installation, Kontakt und Datenschutz','Установка, связь и данные')));
+ return identity()+group('',row('account','person',t('Konto verwalten','Управление аккаунтом'),'',state==='local'?n.login:t('Abgleich und Anmeldung','Вход и синхронизация'))+row('languages','globe',n.languages,'',language(lang)+' · '+t('Diktat','Диктовка')+' '+language(speech))+row('data','archive',n.data,'',t('Export und Wiederherstellung','Экспорт и восстановление'))+row('help','book',n.help,'',t('Einführung, Installation und Datenschutz','Введение, установка и данные')))
+}
+function view(){
+ const n=names(),local=state==='local',offline=state==='offline';
+ if(page==='home')return home();
+ if(page==='languages')return group('',languageRows());
+ if(page==='lang'||page==='speech')return group('', ['de','ru'].map(k=>{let selected=(page==='lang'?lang:speech)===k;return btn(page+'-'+k,'<span class="title">'+(k==='de'?'Deutsch':'Русский')+'</span>'+(selected?icon('check'):''),'row','aria-pressed="'+selected+'"')}).join(''));
+ if(page==='account')return local?'<p>'+t('Beim ersten Anmelden wird das Journal ins Konto kopiert. Das Original bleibt in diesem Browser.','При первом входе дневник копируется в аккаунт. Оригинал останется в браузере.')+'</p>'+btn('login',n.login,'action'):'<p class="lead">beispiel@example.org</p>'+status()+'<p>'+ (offline?t('Ein Eintrag wartet auf Netz. Er ist auf diesem Gerät gespeichert.','Одна запись сохранена на устройстве и ждёт подключения.'):t('Letzter Abgleich heute um 10:23 Uhr.','Последняя синхронизация сегодня в 10:23.'))+'</p>'+group('',btn('sync',icon('repeat')+n.sync)+btn('logout',icon('exit')+n.logout,'row danger'))+'<p role="status" id="message"></p>';
+ if(page==='data')return group('',row('download','download',n.download)+row('upload','upload',n.upload)+(local?'':row('versions','cloud',n.versions)+row('transfer','book',n.transfer)))+'<p>'+t('Die Sicherungsdatei enthält keine Fotos.','В файле нет фотографий.')+'</p>';
+ if(page==='help')return group('',helpRows());
+ if(page==='demo')return '<div class="preview"><div class="linehead"><strong>'+t('Volk 3','Улей 3')+'</strong><img alt="" src="../../public/bee.svg"></div><p id="demo">'+t('Was hast du heute gemacht?','Что вы сделали сегодня?')+'</p></div>'+btn('play',icon('mic')+t('Beispieldiktat starten','Запустить пример'),'action');
+ if(page==='install')return '<p class="lead">'+t('In Safari auf dem iPhone','В Safari на iPhone')+'</p><p>'+t('Öffne „Teilen“ und wähle „Zu Home-Bildschirm hinzufügen“. Bestätige mit „Hinzufügen“.','Нажмите «Поделиться», выберите «На экран Домой» и нажмите «Добавить».')+'</p>';
+ if(page==='contact')return '<p>'+t('Fragen oder Feedback zum Logbuch?','Вопросы или отзывы о дневнике?')+'</p><p class="lead">imkerlogbuch@gmail.com</p>';
+ if(page==='privacy')return '<p>'+t('Beim Diktieren geht die Aufnahme zur Spracherkennung an ElevenLabs. Im Journal wird der Text gespeichert.','При диктовке звук отправляется в ElevenLabs. В дневнике сохраняется текст.')+'</p><a target="_blank" rel="noopener" href="https://imker.thimofej.de/daten">'+t('Deine Daten im Logbuch','Ваши данные в дневнике')+'</a>';
+ if(page==='versions')return group('',[17,13,7].map(d=>row('version-'+d,'book',t(d+'. Dezember',d+' декабря'))).join(''));
+ if(page.startsWith('version-'))return '<div class="preview"><strong>'+t('Volk 3','Улей 3')+'</strong><p>'+({17:t('Flugloch frei.','Леток свободен.'),13:t('Gewicht geprüft.','Вес проверен.'),7:t('Boden gereinigt.','Дно очищено.')})[page.split('-')[1]]+'</p></div>';
+ if(page==='done')return '<p class="notice">'+t('Beispiel abgeschlossen. Dein Konto und deine Dateien bleiben unverändert.','Пример завершён. Аккаунт и файлы не изменены.')+'</p>'+btn('home',n.home,'action');
+ const info={login:t('Zum Testen ein Beispielkonto öffnen.','Открыть тестовый аккаунт.'),logout:offline?t('Eine Änderung ist nur auf diesem Gerät gespeichert. Trotzdem abmelden?','Одна запись ещё не синхронизирована. Всё равно выйти?'):t('Vom Beispielkonto abmelden?','Выйти из тестового аккаунта?'),download:t('10 Völker und 23 Einträge als JSON-Datei ohne Fotos.','10 ульев и 23 записи в формате JSON без фото.'),upload:t('Beispieldatei · 2 Völker, 4 Einträge. Bestehende Einträge bleiben erhalten.','Пример файла · 2 улья и 4 записи. Текущие записи сохранятся.'),transfer:t('Ein lokales Journal vom bisherigen Weblink ins Konto kopieren.','Скопировать местный дневник с прежнего адреса в аккаунт.')};
+ return '<p>'+info[page]+'</p>'+btn('confirm',page==='login'||page==='logout'?n[page]:t('Mit Testdaten ausprobieren','Попробовать на примере'),'action')
+}
+function draw(animate=false,y=0,focus=''){
+ stage.lang=lang;
+ const title=names()[page]||names().versions;
+ stage.innerHTML='<div class="screen '+(page==='home'?variants[current]:'detail')+(animate?' in':'')+'">'+(page==='origin'?'<div class="linehead"><strong>'+t('Obstwiese Nord 3','Улей 3')+'</strong>'+btn('home',icon('settings'),'','aria-label="'+names().home+'"')+'</div><div class="preview"><b>'+t('Durchsicht','Осмотр')+'</b><p>'+t('Flugloch geprüft.','Леток проверен.')+'</p></div>':'<header>'+btn('back',icon('back'),'back','aria-label="'+t('Zurück','Назад')+'"')+'<h1 tabindex="-1">'+title+'</h1></header>'+view())+'</div>';
+ $('.screen').scrollTop=y;
+ if(focus)stage.querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true});
+ else if(animate)$('h1')?.focus({preventScroll:true})
+}
+function back(){const prev=stack.pop();page=prev?.page||'origin';draw(false,prev?.y,prev?.cmd||'home')}
+function mount(){stack=[];page='home';draw()}
+function go(cmd){stack.push({page,y:$('.screen').scrollTop,cmd});page=cmd;draw(true)}
+function setState(v){state=v;$('#state').value=v;mount()}
+stage.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;const cmd=b.dataset.act;
+ if(cmd==='back')return back();
+ if(cmd==='home')return mount();
+ if(cmd==='confirm'){if(page==='login'||page==='logout')return setState(page==='login'?'online':'local');return go('done')}
+ if(cmd==='sync'){
+ const target=$('#message');b.disabled=true;target.textContent=t('Abgleich läuft …','Синхронизация…');
+ setTimeout(()=>{if(!b.isConnected)return;b.disabled=false;target.textContent=state==='offline'?t('Kein Netz. Der Eintrag bleibt auf diesem Gerät.','Нет сети. Запись останется на устройстве.'):t('Alle Einträge sind aktuell.','Все записи актуальны.')},650);return
+ }
+ if(cmd==='play'){$('#demo').textContent=t('Honigraum aufgesetzt. In einer Woche nachsehen, ob die Bienen ihn annehmen.','Поставил магазин. Через неделю проверю, осваивают ли его пчёлы.');b.textContent=t('Zurück zum Beispiel','Вернуться к примеру');b.dataset.act='restart';return}
+ if(cmd==='restart')return draw();
+ if(/^(lang|speech)-/.test(cmd)){
+   const [key,v]=cmd.split('-');if(key==='lang')lang=v;else speech=v;
+   if(page===key)return back();
+   if(key==='speech'){const g=b.parentElement;g.dataset.value=v;for(const x of g.children)x.setAttribute('aria-pressed',String(x===b));return}
+   return draw(false,$('.screen').scrollTop,cmd)
+ }
+ go(cmd)
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page!=='origin')back()});
+$('#state').onchange=e=>setState(e.target.value);
+$('#size').onchange=e=>stage.style.setProperty('--h',e.target.value+'px');
+$('#theme').onclick=()=>{$('#theme').textContent=stage.classList.toggle('dark')?'Hell':'Dunkel'};
+$('#reset').onclick=()=>{lang='de';speech='ru';setState('online')};
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  try { history.replaceState(null, '', url); } catch {}
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if ($(".sheet") || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const initial=Number(new URLSearchParams(location.search).get('v'))-1;
+setActive(variants[initial] ? initial : 0);
+
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+
+
+</script></html>

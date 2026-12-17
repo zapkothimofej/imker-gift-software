@@ -1,5 +1,7 @@
 # Imker Logbuch
 
+**Aktuell entwickeln wir die Webapp für Smartphone und Desktop.** [Praxistest und Reihenfolge für native Apps und Uhren](docs/DECISIONS.md).
+
 [Imker Logbuch](https://imker.thimofej.de) ist eine deutsch-russische Stockkarte für den Bienenstand. Eine Durchsicht hält fest, was erledigt wurde und was beim nächsten Besuch ansteht. Die Oberfläche und die Diktiersprache lassen sich unter **Völker → Einstellungen** getrennt einstellen. Beide starten auf Deutsch.
 
 ## Einstieg
@@ -8,7 +10,6 @@
 - **App öffnen** führt ins [Kontojournal](https://imker.thimofej.de/app/cloud). Eine aktive Sitzung öffnet das Journal direkt. Bei öffentlicher Registrierung reicht der Code aus dem Postfach auch für das Anlegen eines Kontos.
 - Ein neues Webkonto beginnt mit einem Volk. Bestehende Journale behalten ihre Völker, Zeitstempel und Notizen. Neue Völker und das Archiv findest du unter **Völker**.
 - Die installierte Web-App startet ebenfalls beim Konto. Das bisherige [lokale Journal](https://imker.thimofej.de/app?local=1) bleibt in seinem ursprünglichen Browser und unter seiner ursprünglichen Domain erhalten. Details zur [Übernahme vom bisherigen iPhone](docs/GIFT-HANDOVER.md).
-- Der native Client hat zusätzliche Zugangsregeln. [Einrichtung, Testplätze und Veröffentlichung der mobilen Beta](docs/BETA.md).
 
 ## Daten und Offline-Betrieb
 
@@ -53,12 +54,10 @@ BETA_DATABASE_URL=postgres://localhost/imker_dev npm run dev
 ```sh
 npm run lint
 npm run test:all
-npm run test:beta
-sh tests/check-beta-api.sh
 npm run test:account
 ```
 
-`test:all` baut die App vor den UI-Tests. Der separate Kontotest benötigt ein eigenes Clerk-Testprojekt mit E-Mail-Codes. Er verweigert Produktionsschlüssel, erstellt zwei temporäre Testnutzer und räumt diese und seine Datenbank anschließend auf. Unter [mobile](mobile) zusätzlich `npm run lint` und `npm run typecheck` ausführen.
+`test:all` baut die App vor den UI-Tests. Der separate Kontotest benötigt ein eigenes Clerk-Testprojekt mit E-Mail-Codes. Er verweigert Produktionsschlüssel, erstellt zwei temporäre Testnutzer und räumt diese und seine Datenbank anschließend auf. Für Änderungen an gemeinsamen Backend-Funktionen zusätzlich `npm run test:beta` ausführen. Nach dem Build prüft `sh tests/check-beta-api.sh` den Zugriff auf die APIs mit einer temporären lokalen Datenbank.
 
 Die produktiven Funktionen laufen in Frankfurt bei der Datenbank. Das Hosting und beide Adressen teilen das vollständige Next.js-Projekt. Vor der Umschaltung mit `vercel deploy --prod --skip-domain` bereitstellen. Auf der neuen Adresse die Datenbankprobe und die Ablehnung anonymer Anfragen an alle vier Konto-APIs prüfen. Erst dann das geprüfte Deployment mit `vercel promote` übernehmen. Anschließend beide Adressen und eine echte Anmeldung testen. Keine privaten Schlüssel in den Browser, ins Repository oder in EAS kopieren.
 
@@ -66,7 +65,7 @@ Diktat und Übersetzung können Kosten verursachen. Die Web-APIs begrenzen Anfra
 
 ## Gestaltung
 
-Das [Bienenstockmotiv](public/apiary.svg) ist die gemeinsame Vorlage für Website und App. `npm run icons` erzeugt Web-, Apple- und Expo-Symbole. Ein natives App-Symbol erfordert einen neuen Build.
+Das [Bienenstockmotiv](public/apiary.svg) ist die gemeinsame Vorlage für Website und App. `npm run icons` erzeugt die Web-Symbole einschließlich des Apple-Touch-Icons.
 
 Nach Änderungen an der Titelschrift oder am Motiv zuerst `npm run build` und dann `npm run covers` ausführen. Die Linkvorschauen für Deutsch und Russisch entstehen aus den fertig gerenderten Startseiten. Sie werden beim normalen Seitenbesuch nicht mitgeladen.
 

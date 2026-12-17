@@ -1,5 +1,3 @@
-import { FirstEntry } from "../../components/first-entry";
-import { InstallApp } from "../../components/install-app";
 import { useSignIn, useSignUp } from "@clerk/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../../components/app-icon";
@@ -52,6 +50,8 @@ export function SignInForm({ options, locale, onChallenge, interrupted }: Props)
   const [email, setEmail] = useState(pending?.email ?? "");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(!!pending);
+  const [emailOpen, setEmailOpen] = useState(!!pending);
+  const choosing = !sent && !emailOpen && options.providers.length > 0;
   const [local, setLocal] = useState(false);
   const [action, setAction] = useState<Action>();
   const [error, setError] = useState(interrupted ? "oauth" : "");
@@ -85,7 +85,7 @@ export function SignInForm({ options, locale, onChallenge, interrupted }: Props)
   useEffect(() => {
     if (initial.current) { initial.current = false; return; }
     if (matchMedia("(pointer:fine)").matches) field.current?.focus();
-  }, [sent, delivery]);
+  }, [sent, delivery, choosing]);
 
   async function run(next: Action, work: () => Promise<void>) {
     if (lock.current) return;
@@ -156,18 +156,18 @@ export function SignInForm({ options, locale, onChallenge, interrupted }: Props)
 
   return (
     <Access locale={locale}>
-      <h1>{sent ? t("Введите код", "Code eingeben") : t("Войти в дневник", "Ins Logbuch")}</h1>
+      {choosing && <img className={s.bee} src="/bee.svg" width="46" height="46" alt="" />}
+      <h1>{sent ? t("Введите код", "Code eingeben") : choosing ? t("Войти", "Anmelden") : t("Войти по почте", "Mit E-Mail anmelden")}</h1>
       {sent ? (
         <p>{t("Шесть цифр вы найдёте в теме письма на адрес", "Der sechsstellige Code steht im Betreff der E-Mail an")}
           <strong className={s.address} dir="ltr">{email.slice(0, domainStart)}<wbr />{email.slice(domainStart)}</strong>
         </p>
       ) : (
         <p>{options.registration
-          ? t("При первом входе мы создадим ваш аккаунт. Пароль не нужен.", "Beim ersten Anmelden erstellen wir dein Konto. Du brauchst kein Passwort.")
+          ? t("При первом входе мы создадим ваш аккаунт.", "Beim ersten Anmelden erstellen wir dein Konto.")
           : t("Используйте адрес из приглашения.", "Melde dich mit der E-Mail-Adresse deiner Einladung an.")}</p>
       )}
-      {!sent && <FirstEntry language={locale.language} disabled={busy} />}
-      {options.emailCode && <form onSubmit={submit} noValidate aria-busy={busy}>
+      {!choosing && options.emailCode && <form onSubmit={submit} noValidate aria-busy={busy}>
         <label htmlFor="access-field">{sent ? t("Код из письма", "E-Mail-Code") : t("Электронная почта", "E-Mail-Adresse")}</label>
         {sent ? (
           <input key="code" ref={field} id="access-field" name="code" type="text" inputMode="numeric"
@@ -211,8 +211,7 @@ export function SignInForm({ options, locale, onChallenge, interrupted }: Props)
         </div>
       ) : (
         <>
-          {options.providers.length > 0 && <div className={s.social}>
-            {options.emailCode && <span>{t("или", "oder")}</span>}
+          {choosing && <div className={s.social}>
             {options.providers.map(provider => {
               const name = provider === "oauth_apple" ? "Apple" : "Google";
               return <button key={provider} disabled={busy} type="button" onClick={() => oauth(provider)}>
@@ -221,15 +220,26 @@ export function SignInForm({ options, locale, onChallenge, interrupted }: Props)
                   t("Войти через " + name, "Mit " + name + " fortfahren")}
               </button>;
             })}
-            {!options.emailCode && error && <p role="alert">{authMessage(error, t)}</p>}
+            {error && <p role="alert">{authMessage(error, t)}</p>}
           </div>}
+          {choosing && options.emailCode && (
+            <button type="button" className="primary honey" disabled={busy}
+              onClick={() => { setError(""); setEmailOpen(true); }}>
+              <Icon name="mail" size={21} />{t("Войти по почте", "Mit E-Mail fortfahren")}
+            </button>
+          )}
+          {!choosing && options.providers.length > 0 && (
+            <button type="button" className={s.textButton} disabled={busy}
+              onClick={() => { setError(""); setEmailOpen(false); }}>
+              <Icon name="back" size={18} />{t("Назад", "Zurück")}
+            </button>
+          )}
           {local && <small className={s.notice}>{t(
             "При первом входе местные записи копируются в аккаунт. Оригинал останется в браузере.",
             "Beim ersten Anmelden wird dein lokales Journal ins Konto kopiert. Das Original bleibt in diesem Browser."
           )}</small>}
-          <InstallApp language={locale.language} />
           <a className={s.info} href="/daten" target="_blank" rel="noopener">
-            {t("Ваши данные в дневнике", "Deine Daten im Logbuch")}
+            {t("Защита данных", "Datenschutz")}
           </a>
         </>
       )}

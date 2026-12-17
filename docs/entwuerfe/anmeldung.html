@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anmeldung · Imker Logbuch</title>
+<style>
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  will-change: transform;
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition: color 150ms ease-out;
+}
+
+.proto-picker-item:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+
+
+@font-face{font-family:Allo;src:url(../../app/fonts/allo-variable.woff2);font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;padding:74px 0 12px;font:14px system-ui;color:var(--foreground,#392616)}
+.phone,#options{max-width:393px;margin:auto}
+#options{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;gap:4px;flex-wrap:wrap}
+#options select,#options button{border:0;border-radius:10px;padding:8px;color:inherit;background:var(--secondary,#eeeae3);font:inherit;cursor:pointer}
+.phone{--ink:#392616;--paper:#faf7ef;--surface:#fffefa;--muted:#6a6154;--line:#e5dfd1;--honey:#ffc044;--ochre:#954708;--tint:#fff0c9;--green:#3e6444;--h:852px;position:relative;overflow:hidden;height:var(--h);background:var(--paper);color:var(--ink);font:16px/1.45 Allo,system-ui;font-variation-settings:"ROND" 50;border:1px solid var(--line);border-radius:24px;isolation:isolate}
+.phone.dark{--ink:#fff3de;--paper:#191610;--surface:#28231d;--muted:#c9bcaa;--line:#504639;--tint:#493516;--ochre:#ffbf70;--green:#a7d6a5}
+.phone button,.phone textarea{font:inherit;color:inherit;font-variation-settings:inherit;background:none;border:0;padding:0}
+.phone button{cursor:pointer;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:580;transition:transform .15s ease-out}
+.phone button:active{transform:scale(.97)}
+.phone button:disabled{cursor:default;opacity:.5}
+.phone :focus-visible{outline:2px solid var(--ochre);outline-offset:-2px;border-radius:10px}
+.phone{container-type:inline-size}
+.phone svg{width:21px;height:21px;flex:none;vertical-align:middle}
+.screen{height:100%;overflow:auto;scrollbar-width:none;display:flex;flex-direction:column;isolation:isolate}
+.phone header{display:flex;align-items:center;justify-content:space-between;padding:15px 19px 0;gap:8px;flex:none}
+.brand{font-size:19px;letter-spacing:-.04em;line-height:1.12;font-weight:690;display:flex;align-items:center;gap:7px}
+.brand img{width:38px;flex:none}
+.phone .language{font-size:14px;min-width:50px;gap:5px}
+.language svg{width:16px}
+.body{margin:auto 0;padding:26px 23px;text-align:center;position:relative}
+h1{font-size:35px;font-weight:690;line-height:1.09;letter-spacing:-.045em;margin:0;text-wrap:balance}
+.phone p{color:var(--muted);margin:11px 0 23px;line-height:1.45;text-wrap:pretty}
+.phone .sub{font-size:15px;max-width:29ch;margin-inline:auto}
+.phone .cta{display:flex;width:100%;border-radius:16px;border:1px solid var(--line);background:var(--surface);min-height:54px;padding:10px;font-size:17px;font-weight:610;gap:10px;line-height:1.25}
+.phone .cta+.cta{margin-top:11px}
+.phone .primary{background:var(--honey);border-color:transparent;color:#392616}
+.phone .cta img{width:21px;height:21px;background:white;border-radius:50%}
+.phone footer{text-align:center;padding:0 12px 16px}
+.phone .link{font-size:14px;color:var(--muted);font-weight:500;gap:6px;padding:0 6px}
+.phone .link svg{width:17px}
+.phone footer a{max-width:100%;overflow-wrap:anywhere;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-size:14px;color:var(--muted);text-decoration:none}
+.phone .form{display:flex;flex-direction:column;align-items:stretch;text-align:left}
+.phone label{font-size:15px;font-weight:610;margin-bottom:6px}
+.phone input{appearance:none;min-width:0;width:100%;border-radius:15px;background:var(--surface);border:1px solid color-mix(in srgb,var(--muted) 48%,transparent);font:inherit;font-size:17px;color:var(--ink);height:54px;padding-inline:14px}
+.phone input::placeholder{color:var(--muted);opacity:.85}
+.phone input:focus-visible{outline-offset:1px;border-radius:15px}
+.phone .form .cta{margin-top:12px}
+.phone .error{font-size:14px;color:#a52e24;margin-top:8px}
+.phone.dark .error{color:#ffaaa0}
+.phone .error:empty{display:none}
+.phone input[aria-invalid=true]{border-color:currentColor}
+.phone .links{display:flex;justify-content:space-between;flex-wrap:wrap;margin-top:10px}
+.phone input.code{text-align:center;letter-spacing:.35em;padding-left:1em;font-size:23px;font-variant-numeric:tabular-nums}
+.phone .address{font-size:16px;display:block;margin-top:6px;color:var(--ink);font-weight:590;overflow-wrap:anywhere}
+.phone .divider{display:flex;align-items:center;gap:12px;margin:17px 0;font-size:14px;color:var(--muted)}
+.divider:before,.divider:after{content:"";height:1px;background:var(--line);flex:1}
+.wiese{background:var(--parchment,#fff6e5)}
+.dark .wiese{--parchment:#211c16}
+.wiese .body{padding-top:46px;padding-bottom:0}
+.wiese h1{font-size:39px}
+.wiese .bee{width:36px;margin-bottom:10px;transform:rotate(-15deg)}
+.wiese footer{padding-bottom:0}
+.wiese .meadow{flex:none;height:calc(var(--h)*.265);background:url(../../public/bienenwiese.webp) center 74%/cover;mask-image:linear-gradient(transparent,#000 33%);margin-top:0}
+.dark .meadow{filter:brightness(.7)}
+.wiese:not(.start) .meadow{height:calc(var(--h)*.15)}
+.direct{background:var(--surface)}
+.direct .body{text-align:left;padding-inline:24px}
+.direct .sub{margin-inline:0;max-width:100%}
+.direct .cta:not(.primary){border-color:color-mix(in srgb,var(--muted) 42%,transparent)}
+.direct .backrow{text-align:left}
+.direct .body h1{font-size:37px}
+.book{background:linear-gradient(175deg,var(--tint) 0%,var(--paper) 48%)}
+.book .body{padding:18px 16px}
+.book header{justify-content:flex-end}
+.book .cover img{width:112px;display:block;margin:0 auto 8px}
+.book .cover strong{font-size:28px;display:block;letter-spacing:-.04em;font-weight:680;line-height:1.14}
+.book .card{padding:22px 18px 16px;margin-top:27px;background:var(--surface);border-radius:22px;border:1px solid var(--line);box-shadow:0 3px 0 -1px var(--surface),0 4px 0 -1px var(--line)}
+.book .card h1{font-size:24px;letter-spacing:-.03em}
+.book .card .sub{font-size:15px;margin-bottom:18px}
+.book .card .cta:not(.primary){background:var(--paper)}
+.phone .expand{margin:8px auto 0;font-size:16px;min-height:48px}
+.expand svg{width:17px}
+.expand[aria-expanded=true] svg{transform:rotate(180deg)}
+.book .form{margin-top:7px}
+.book:not(.start) .cover img,.book:has(.expand[aria-expanded=true]) .cover img{width:65px}
+.phone .sample{font-size:14px;padding:10px 12px;border-radius:12px;background:var(--tint);margin:0 0 15px}
+.phone .success{display:inline-grid;place-items:center;width:58px;height:58px;border-radius:50%;background:var(--tint);margin-bottom:14px}
+.phone .success svg{width:30px;height:30px}
+#caption{font-size:13px;text-align:center;max-width:390px;margin:10px auto;color:var(--muted-foreground,#6a6154)}
+.phone.short .meadow{height:122px}
+.phone.short .wiese:not(.start) .meadow{height:60px}
+.phone.short .body{padding-top:12px;padding-bottom:8px}
+.phone.short .book .cover img{width:72px}
+.phone.short .book .card{margin-top:14px;padding-top:16px}
+.phone.short .book:has(.form) .cover img{display:none}
+.phone.short .book:has(.form) .cover strong{font-size:21px}
+.phone.short header{padding-top:7px}
+.phone.short footer{padding-bottom:5px}
+@container(max-width:355px){.brand{font-size:16px}.brand img{width:30px}.phone header{padding-inline:13px}.phone h1,.direct .body h1{font-size:30px}.body,.direct .body{padding-inline:17px}.phone .cta{font-size:16px}.phone .book .body{padding-inline:11px}.phone .link{font-size:13px;padding:0 2px}.phone .book .card{padding-inline:12px}.phone .sub{font-size:14px}}
+@media(hover:hover) and (pointer:fine){.phone .cta:hover{border-color:var(--muted)}.phone .primary:hover{background:#ffb52e;border-color:transparent}.phone .link:hover,.phone footer a:hover{text-decoration:underline}}
+@media(prefers-reduced-motion:no-preference){.appear{animation:appear 165ms cubic-bezier(.23,1,.32,1)}@keyframes appear{from{opacity:.5;transform:translateY(4px)}}}
+@media(prefers-reduced-motion:reduce){.phone button{transition:none}.phone button:active{transform:none}}
+</style>
+<nav data-position="top" class="proto-picker" aria-label="Entwurf"><span class="proto-picker-highlight" aria-hidden="true"></span>
+<button class="proto-picker-item" data-active aria-current="true">Wiese</button>
+<button class="proto-picker-item">Direkt</button>
+<button class="proto-picker-item">Logbuch</button></nav>
+<div id="options"><select aria-label="Höhe" id="size"><option value="852">852 px</option><option value="660">660 px</option></select><button id="sample">Testadresse</button><button id="theme">Dunkel</button><button id="reset">Zurücksetzen</button></div>
+<main id="stage" class="phone"></main>
+<div id="caption">Simulation · Kein Mailversand · Testcode 123456</div>
+<script>
+const paths={"mail": "M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM4 7l8 6 8-6", "next": "M4 12h16M14 6l6 6-6 6", "person": "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0", "book": "M5 5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1-2-2ZM5 19q0-2 2-2h12M9 7h6M9 11h4", "cloud": "M6 18a4.5 4.5 0 0 1-.7-8.9A6.7 6.7 0 0 1 18 8a5 5 0 1 1 0 10ZM9 12l2 2 4-4", "offline": "M3 3l18 18M6 18a4.5 4.5 0 0 1-.7-8.9M9 5a6.7 6.7 0 0 1 9 3 5 5 0 0 1 3 8M6 18h10", "globe": "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM3 12h18M12 2.5c-5.3 4.2-5.3 14.8 0 19 5.3-4.2 5.3-14.8 0-19Z", "mic": "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3", "archive": "M3 4H21V9H3ZM5 9V20H5V9H19V20H5M10 13H14", "play": "M8 5.3q0-1.6 1.4-.8L20 11q1.5 1 0 2L9.4 19.5q-1.4.8-1.4-.8Z", "download": "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4", "shield": "M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6Z M8 12l3 3 5-6", "repeat": "M4 10a8.3 8.3 0 1 1 1.7 8M4 4v6h6", "exit": "M10 4H5q-2 0-2 2v12q0 2 2 2h5M9 12h12m-5-5 5 5-5 5", "upload": "M12 16V4m-5 5 5-5 5 5M3 16v3q0 2 2 2h14q2 0 2-2v-3", "back": "M20 12H4M10 6l-6 6 6 6", "down": "M6 9l6 6 6-6", "check": "M4 12l5 5L20 6", "settings": "M10 2h4l.6 2.4 1.8.8 2.2-1.3 2.8 2.8-1.3 2.2.8 1.8L23 11v2l-2.1.3-.8 1.8 1.3 2.2-2.8 2.8-2.2-1.3-1.8.8L14 22h-4l-.6-2.4-1.8-.8-2.2 1.3-2.8-2.8 1.3-2.2-.8-1.8L1 13v-2l2.1-.3.8-1.8-1.3-2.2 2.8-2.8 2.2 1.3 1.8-.8Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0"},variants=['wiese','direct','book'];
+const $=s=>document.querySelector(s),stage=$('#stage');
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>';
+let ru=false,step='start',expanded=false,email='',code='',error='',until=0,via='';
+const t=(de,r)=>ru?r:de;
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const btn=(a,html,cls='link',extra='')=>'<button type="button" class="'+cls+'" data-act="'+a+'" '+extra+'>'+html+'</button>';
+const logo='<img alt="" src="../../public/apiary.svg">';
+const google='<img alt="" src="../../public/google.png">';
+const app=()=>t('Imker Logbuch','Дневник пчеловода');
+const googleBtn=()=>btn('google',google+t('Mit Google fortfahren','Войти через Google'),'cta');
+const sub=()=>'<p class="sub">'+t('Beim ersten Anmelden erstellen wir dein Konto.','При первом входе мы создадим ваш аккаунт.')+'</p>';
+const head=()=>'<h1>'+t('Anmelden','Войти')+'</h1>';
+const emailLabel=()=>t('E-Mail-Adresse','Электронная почта');
+const change=()=>btn('edit',icon('back')+t('Adresse ändern','Изменить адрес'));
+const back=()=>'<div class="backrow">'+btn('return',icon('back')+t('Zurück','Назад'))+'</div>';
+function form(pin=false){
+ return '<form novalidate class="form"><label for="field">'+(pin?t('E-Mail-Code','Код из письма'):emailLabel())+'</label>'+
+ '<input id="field" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="error" aria-invalid="'+!!error+'" '+(pin?'type="text" inputmode="numeric" maxlength="6" class="code" placeholder="000000"':'type="email" inputmode="email" maxlength="254" placeholder="name@example.org"')+' value="'+esc(pin?code:email)+'"><div id="error" class="error" role="alert">'+error+'</div><button class="cta primary" type="submit">'+(pin?t('Anmelden','Войти'):t('Code per E-Mail erhalten','Получить код'))+icon('next')+'</button></form>';
+}
+function start(){
+ if(current===0)return '<img class="bee" alt="" src="../../public/bee.svg">'+head()+sub()+googleBtn()+btn('email',icon('mail')+t('Mit E-Mail fortfahren','Войти по почте'),'cta primary');
+ if(current===1)return head()+sub()+form()+'<div class="divider">'+t('oder','или')+'</div>'+googleBtn();
+ return head()+sub()+googleBtn()+btn('expand',t('Mit E-Mail anmelden','Войти по почте')+icon('down'),'expand','aria-expanded="'+expanded+'"')+(expanded?form():'');
+}
+function content(){
+ if(step==='start')return start();
+ if(step==='email')return '<h1>'+t('Mit E-Mail anmelden','Войти по почте')+'</h1><p class="sub">'+t('Wir schicken dir einen sechsstelligen Code.','Мы отправим вам шестизначный код.')+'</p>'+form()+back();
+ if(step==='code')return '<h1>'+t('Code eingeben','Введите код')+'</h1><p class="sub">'+t('Der Code steht im Betreff der E-Mail an','Код в теме письма на адрес')+'<span class="address">'+esc(email)+'</span></p>'+form(true)+'<div class="links">'+change()+btn('resend','','link','id="resend"')+'</div><div role="status" id="notice"></div>';
+ if(step==='google')return '<h1>'+t('Mit Google anmelden','Войти через Google')+'</h1><p class="sub">'+t('Simulierte Kontoauswahl','Пример выбора аккаунта')+'</p>'+btn('accept',google+'beispiel@example.org','cta')+back();
+ return '<div class="success">'+icon('check')+'</div><h1>'+t('Angemeldet','Вход выполнен')+'</h1><p class="sub">'+esc(via)+'</p><p class="sample">'+t('Die Vorschau endet hier. Es wurde kein Konto angelegt.','Это пример. Аккаунт не создан.')+'</p>'+btn('return',t('Zur Anmeldung','К началу'),'cta primary');
+}
+function clock(){
+ const b=$('#resend');if(!b)return;
+ const left=Math.max(0,Math.ceil((until-Date.now())/1000));b.disabled=left>0;
+ b.textContent=left?t('Neuer Code in '+left+' s','Новый код через '+left+' с'):t('Code erneut senden','Отправить ещё раз')
+}
+function draw(animate=false,focus=false){
+ stage.lang=ru?'ru':'de';
+ const book=current===2,meadow=current===0;
+ stage.innerHTML='<div class="screen '+variants[current]+' '+step+'"><header>'+(book?'':'<div class="brand">'+logo+app()+'</div>')+btn('lang',icon('globe')+(ru?'RU':'DE'),'language','aria-label="'+t('Auf Russisch wechseln','Перейти на немецкий')+'"')+'</header><div class="body'+(animate?' appear':'')+'">'+(book?'<div class="cover">'+logo+'<strong>'+app()+'</strong></div><div class="card">':'')+content()+(book?'</div>':'')+'</div><footer><a href="https://imker.thimofej.de/daten" target="_blank" rel="noopener">'+t('Datenschutz','Защита данных')+'</a></footer>'+(meadow?'<div class="meadow"></div>':'')+'</div>';
+ clock();if(focus)$('#field')?.focus({preventScroll:true})
+}
+function mount(){step='start';code=error='';expanded=false;draw()}
+function fail(msg){error=msg;$('#error').textContent=msg;$('#field').setAttribute('aria-invalid','true');$('#field').focus();$('#field').select()}
+function clear(){error='';if($('#error')){$('#error').textContent='';$('#field').setAttribute('aria-invalid','false')}}
+stage.oninput=e=>{const el=e.target;clear();if(step==='code'){code=el.value.replace(/\D/g,'').slice(0,6);el.value=code}else email=el.value};
+stage.onsubmit=e=>{
+ e.preventDefault();const el=$('#field');
+ if(step==='code'){
+  if(code.length!==6)return fail(t('Gib alle sechs Ziffern ein.','Введите все шесть цифр.'));
+  if(code!=='123456')return fail(t('Der Code stimmt nicht. Versuche es erneut.','Неверный код. Попробуйте ещё раз.'));
+  via=email;step='done'
+ }else{
+  email=el.value.trim();if(!email||!el.validity.valid)return fail(t('Gib eine gültige E-Mail-Adresse ein.','Введите верный адрес электронной почты.'));
+  step='code';until=Date.now()+30000;code=''
+ }
+ error='';draw(true,step==='code')
+};
+stage.onclick=e=>{
+ const cmd=e.target.closest('[data-act]')?.dataset.act;if(!cmd)return;
+ clear();
+ if(cmd==='lang'){ru=!ru;draw();return}
+ if(cmd==='return'){mount();return}
+ if(cmd==='expand')expanded=!expanded;
+ if(cmd==='email'||cmd==='google')step=cmd;
+ if(cmd==='accept'){step='done';via='beispiel@example.org'}
+ if(cmd==='edit'){step=current===0?'email':'start';expanded=true;code=''}
+ if(cmd==='resend'){until=Date.now()+30000;code='';draw(false,true);$('#notice').textContent=t('Neuer Testcode 123456','Новый тестовый код 123456');return}
+ draw(true,['edit','email'].includes(cmd)||cmd==='expand'&&expanded)
+};
+$('#sample').onclick=()=>{email='beispiel@example.org';expanded=true;step=current===0?'email':'start';code=error='';draw(false,true)};
+$('#size').onchange=e=>{stage.style.setProperty('--h',e.target.value+'px');stage.classList.toggle('short',e.target.value==='660')};
+$('#theme').onclick=()=>{$('#theme').textContent=stage.classList.toggle('dark')?'Hell':'Dunkel'};
+$('#reset').onclick=()=>{ru=false;email='';mount()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(step==='code')$('[data-act=edit]').click();else mount()}});
+setInterval(clock,500);
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  try { history.replaceState(null, '', url); } catch {}
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if ($(".sheet") || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const initial=Number(new URLSearchParams(location.search).get('v'))-1;
+setActive(variants[initial] ? initial : 0);
+
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+
+
+</script></html>

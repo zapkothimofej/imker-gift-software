@@ -51,6 +51,15 @@ async function withServer(run) {
   }
 }
 
+// Existing two-field drafts must still support both microphones and save without data loss.
+async function seedPlanDraft(page) {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("imker-drafts:local")) {
+      sessionStorage.setItem("imker-drafts:local", JSON.stringify({ "hive-1": { done: "", next: "Plan" } }));
+    }
+  });
+}
+
 async function newPage(browser, profile = IPHONE_14_PRO, options = {}) {
   const { mockMediaRecorder = true, mockTranscription = true } = options;
   const context = await browser.newContext({
@@ -144,20 +153,16 @@ test("iPhone 14 Pro portrait gift flow is usable without layout or runtime regre
       await assert.equal(await page.getByRole("button", { name: "Сохранить запись" }).isDisabled(), true);
       await page.screenshot({ path: `${ARTIFACT_DIR}/iphone-14-pro-home.png`, fullPage: true });
 
-      await page.getByLabel("Следующий осмотр").click();
-      await page.getByRole("button", { name: "Записать план голосом" }).click();
+      assert.equal(await page.locator(".recorder textarea").count(), 1);
+      await page.getByLabel("Сделано").fill("Осмотрел рамки");
+      await page.getByRole("button", { name: "Записать выполненную работу голосом" }).click();
       await page.getByRole("button", { name: "Завершить запись" }).click();
-      const nextTextarea = page
-        .locator(".entry-field")
-        .filter({ hasText: "Следующий осмотр" })
-        .locator("textarea");
-      await waitForValue(nextTextarea, /матка есть/);
+      await waitForValue(page.locator("#done"), /Осмотрел рамки матка есть/);
       await assert.equal(await page.getByRole("button", { name: "Сохранить запись" }).isEnabled(), true);
       await page.getByRole("button", { name: "Сохранить запись" }).scrollIntoViewIfNeeded();
       await assertInViewport(page.getByRole("button", { name: "Сохранить запись" }));
       await assertNotCoveredByBottomNav(page.getByRole("button", { name: "Сохранить запись" }));
 
-      await page.getByLabel("Сделано").fill("Осмотрел рамки");
       await page.getByRole("button", { name: "Сохранить запись" }).click();
       await page.locator("article").waitFor();
       assert.equal(await page.locator("article").count(), 1);
@@ -206,12 +211,10 @@ test("iPhone 14 Pro portrait gift flow is usable without layout or runtime regre
       await page.getByRole("dialog", { name: /Удалить улей Северный участок пасеки 9/ }).waitFor();
       await page.getByRole("button", { name: "Отмена" }).click();
       assert.ok(await renamed.isVisible());
-      // The confirmation returns focus to the tile. The new grid actions precede navigation.
+      // The confirmation returns focus to the tile. The toolbar now precedes the grid.
       assert.ok(await renamed.evaluate(element => element === document.activeElement));
-      for (const next of ["Новый улей", "Порядок", "Осмотр"]) {
-        await page.keyboard.press("Tab");
-        assert.ok(await page.getByRole("button", { name: next, exact: true }).evaluate(el => el === document.activeElement));
-      }
+      await page.keyboard.press("Tab");
+      assert.ok(await page.getByRole("button", { name: "Осмотр", exact: true }).evaluate(el => el === document.activeElement));
 
       await page.screenshot({ path: `${ARTIFACT_DIR}/iphone-14-pro-hives.png`, fullPage: true });
       assert.deepEqual(runtimeErrors, []);
@@ -257,6 +260,7 @@ test("iPhone 14 Pro handles missing microphone support with manual entry", async
     });
 
     try {
+      await seedPlanDraft(page);
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
       await page.evaluate(() => localStorage.clear());
       await page.reload({ waitUntil: "networkidle" });
@@ -365,7 +369,7 @@ async function waitForValue(locator, pattern, timeoutMs = 5000) {
 }
 
 async function assertTouchTargets(page) {
-  const smallTargets = await page.locator("button, input, select, textarea").evaluateAll((elements) =>
+  const smallTargets = await page.locator("button, input:not([hidden]), select, textarea").evaluateAll((elements) =>
     elements
       .map((element) => {
         const rect = element.getBoundingClientRect();
@@ -490,6 +494,7 @@ test("v1 journal edits preserve identity, other hives, drafts and the downloadab
       await page.getByText("Новая заметка").waitFor();
       await tap("Пасека");
       await tap("Настройки");
+      await page.getByRole("button", { name: /Аккаунт/ }).click();
       const download = page.waitForEvent("download");
       await tap("Скачать резервную копию");
       const { readFile } = await import("node:fs/promises");
@@ -678,9 +683,9 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
         });
       });
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
-      const field = page.getByLabel("Следующий осмотр");
+      const field = page.locator("#done");
       await field.fill("Завтра");
-      const dictate = page.getByRole("button", { name: "Записать план голосом" });
+      const dictate = page.getByRole("button", { name: "Записать выполненную работу голосом" });
       const stop = page.getByRole("button", { name: /Завершить запись/ });
       await dictate.click();
       await waitForValue(field, /^Завтра Проверил рамки$/);
@@ -694,7 +699,7 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       sendPartial("");
       await page.waitForTimeout(700);
       assert.equal(await field.inputValue(), "Завтра Проверил рамки печатного расплода");
-      assert.equal(await page.getByLabel("Сделано").inputValue(), "");
+      assert.equal(await page.locator(".recorder textarea").count(), 1);
       assert.ok(await page.getByText("Сохранить запись").isDisabled());
       await stop.click();
       await waitForValue(field, /^Завтра Проверил рамки\.$/);
@@ -715,11 +720,12 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       await page.getByRole("button", { name: "Пасека" }).click();
       await page.getByRole("button", { name: "Настройки" }).click();
       await page.getByLabel("Язык диктовки").selectOption("de");
+      await page.getByRole("button", { name: "Назад", exact: true }).click();
       await page.getByRole("button", { name: "Осмотр", exact: true }).click();
       await page.getByRole("button", { name: "Записать выполненную работу голосом" }).click();
       await page.getByText("Текст появится после остановки").waitFor();
       await stop.click();
-      await waitForValue(page.getByLabel("Сделано"), /Запасной текст/);
+      await waitForValue(field, /Запасной текст Запасной текст$/);
       assert.equal(batch, 2);
     } finally {
       await browser.close();
@@ -858,6 +864,7 @@ test("backup import preserves divergent notes, repeated imports and previous sta
       await page.reload();
       await page.getByRole("button", { name: "Völker" }).click();
       await page.getByRole("button", { name: "Einstellungen" }).click();
+      await page.getByRole("button", { name: /Daten und Sicherungen/ }).click();
       const imported = structuredClone(state);
       imported.notes[0].done = "Alternative";
       for (let i=0; i<2; i++) {
@@ -957,14 +964,14 @@ test("trash keeps the entry across reloads, supports cancellation and restores i
   });
 });
 
-test("inspection keeps the plan per hive, fits landscape and reacts to a software keyboard", async () => {
+test("inspection keeps the last visit per hive, fits landscape and reacts to a software keyboard", async () => {
   await withServer(async () => {
     const browser = await chromium.launch();
     try {
       const { page } = await newPage(browser, IPHONE_14_PRO);
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
       const plan = "Futtervorrat " + "kontrollieren ".repeat(20).trim();
-      await page.locator("#next").fill(plan);
+      await page.locator("#done").fill(plan);
       await page.locator(".recorder .primary").click();
       await page.locator("article").waitFor();
       await page.locator(".bottom-nav button").first().click();
@@ -975,26 +982,24 @@ test("inspection keeps the plan per hive, fits landscape and reacts to a softwar
       assert.equal(await page.locator(".last-plan").count(), 0);
       await page.locator(".picker select").selectOption("hive-1");
       assert.equal(await page.locator(".last-plan[open]").count(), 0);
-      const next = page.locator("#next");
-      await next.focus();
+      const field = page.locator("#done");
+      await field.focus();
       await page.evaluate(() => {
         Object.defineProperty(visualViewport, "height", { configurable: true, value: 330 });
         visualViewport.dispatchEvent(new Event("resize"));
       });
-      await page.waitForFunction(() => document.querySelector("#next").getBoundingClientRect().bottom <= 330);
+      await page.waitForFunction(() => document.querySelector("#done").getBoundingClientRect().bottom <= 330);
       assert.equal(await page.locator(".bottom-nav").isVisible(), false);
       await page.evaluate(() => {
         delete visualViewport.height;
         document.activeElement.blur();
         window.scrollTo(0, 0);
       });
-      for (const [width, height] of [[320,568],[375,667],[390,844],[844,390],[1440,900]]) {
+      for (const [width, height] of [[320,568],[375,667],[390,844],[844,390],[980,900]]) {
         await page.setViewportSize({ width, height });
         await assertNoHorizontalOverflow(page);
         await assertNotCoveredByBottomNav(page.locator(".recorder .primary"));
-        const first = await page.locator("#done").boundingBox();
-        const second = await next.boundingBox();
-        assert.equal(first.y === second.y, width >= 760);
+        assert.equal(await page.locator(".recorder textarea").count(), 1);
       }
     } finally {
       await browser.close();
@@ -1003,12 +1008,39 @@ test("inspection keeps the plan per hive, fits landscape and reacts to a softwar
 });
 
 for (const engine of [chromium, webkit]) {
+  test(engine.name() + " system colors change without losing the inspection draft", async () => {
+    await withServer(async () => {
+      const browser = await engine.launch();
+      try {
+        const { page } = await newPage(browser);
+        await page.goto(BASE_URL, { waitUntil: "networkidle" });
+        assert.match(await page.locator('meta[name="viewport"]').getAttribute("content"),
+          /interactive-widget=resizes-content/);
+        const field = page.locator("#done");
+        await field.fill("Kontrolle");
+        for (const colorScheme of ["dark", "light"]) {
+          await page.emulateMedia({ colorScheme });
+          const dark = colorScheme === "dark";
+          const ink = dark ? "rgb(255, 243, 222)" : "rgb(57, 38, 22)";
+          const card = dark ? "rgb(48, 42, 35)" : "rgb(255, 254, 250)";
+          assert.equal(await field.evaluate(el => getComputedStyle(el).color), ink);
+          assert.equal(await field.evaluate(el => getComputedStyle(el.closest(".entry-field")).backgroundColor), card);
+          assert.equal(await page.locator(".recorder .primary").evaluate(el => getComputedStyle(el).color), "rgb(57, 38, 22)");
+          assert.equal(await field.inputValue(), "Kontrolle");
+        }
+      } finally {
+        await browser.close();
+      }
+    });
+  });
+
   test(engine.name() + " touch controls record into the tapped field and keep sheets in view", async () => {
     await withServer(async () => {
       const browser = await engine.launch();
       try {
         const { page } = await newPage(browser);
         page.setDefaultTimeout(4500);
+        await seedPlanDraft(page);
         await page.goto(BASE_URL, { waitUntil: "networkidle" });
         await assertTouchTargets(page);
         if (engine === chromium) {
@@ -1016,6 +1048,7 @@ for (const engine of [chromium, webkit]) {
           await page.locator("#done").tap();
           await page.setViewportSize({ width: 393, height: 430 });
           await page.waitForSelector("html[data-keyboard]");
+          assert.equal(await page.locator(".journal-shell").evaluate(el => getComputedStyle(el).paddingBottom), "22px");
           await page.locator("#next").tap();
           await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
           assert.equal(await page.locator(".bottom-nav").isVisible(), false);
@@ -1029,7 +1062,7 @@ for (const engine of [chromium, webkit]) {
           await page.locator(".recording").waitFor();
           assert.equal(await page.evaluate(() => document.activeElement.tagName === "TEXTAREA"), false);
           await mics.nth(index).tap();
-          await waitForValue(page.locator("textarea").nth(index), /^матка есть$/);
+          await waitForValue(page.locator("textarea").nth(index), index === 1 ? /^Plan матка есть$/ : /^матка есть$/);
           if (index === 1) assert.equal(await page.locator("#done").inputValue(), "");
         }
         await page.locator(".recorder .primary").tap();
@@ -1067,6 +1100,7 @@ for (const engine of [chromium, webkit]) {
       const browser = await engine.launch();
       try {
         const { page } = await newPage(browser);
+        await seedPlanDraft(page);
         await page.goto(BASE_URL, { waitUntil: "networkidle" });
         await page.locator("#done").fill("Kontrolle\n".repeat(35));
         const result = await page.evaluate(async () => {
@@ -1123,7 +1157,7 @@ test("the microphone stays put and the plan leaves room for recording and saving
       const { page } = await newPage(browser);
       page.setDefaultTimeout(6000);
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
-      await page.fill("#next", "Проверить кормовой запас и осмотреть крайние рамки.");
+      await page.fill("#done", "Проверить кормовой запас и осмотреть крайние рамки.");
       await page.locator(".recorder > .primary").click();
       await page.waitForSelector("article");
       await page.locator(".bottom-nav button").first().click();
@@ -1138,7 +1172,7 @@ test("the microphone stays put and the plan leaves room for recording and saving
       });
       const controls = async () => {
         const points = [];
-        for (const [width, height] of [[320,568], [640,360], [390,844], [1440,900]]) {
+        for (const [width, height] of [[320,568], [640,360], [390,844], [980,900]]) {
           await page.setViewportSize({ width, height });
           const layout = await page.evaluate(async () => {
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1147,19 +1181,17 @@ test("the microphone stays put and the plan leaves room for recording and saving
             const save = box(".recorder > .primary");
             const status = box(".live-status");
             const nav = box(".bottom-nav");
-            const sideBySide = box("#done").top === box("#next").top;
             return {
               centers: mics.map(mic => [mic.x + mic.width / 2, mic.y + mic.height / 2]),
               sizes: mics.map(mic => [mic.width, mic.height]),
               gap: nav.top - save.bottom,
               overlap: mics.some(mic => mic.bottom > save.top) ||
                 (status && (status.right > mics[0].left || status.bottom > mics[0].bottom || status.top < mics[0].top)),
-              offset: sideBySide ? mics[1].top - mics[0].top : 0,
               pageHeight: document.documentElement.scrollHeight
             };
           });
-          assert.deepEqual(layout.sizes, [[56, 56], [56, 56]]);
-          assert.ok(layout.gap >= 4 && !layout.overlap && Math.abs(layout.offset) <= 2,
+          assert.deepEqual(layout.sizes, [[56, 56]]);
+          assert.ok(layout.gap >= 4 && !layout.overlap,
             JSON.stringify({ width, height, ...layout }));
           if (width === 390) assert.equal(layout.pageHeight, height);
           points.push(layout.centers);
@@ -1169,7 +1201,7 @@ test("the microphone stays put and the plan leaves room for recording and saving
       const idle = await controls();
       await page.getByRole("button", { name: "Записать выполненную работу голосом" }).click();
       await page.waitForSelector("#done + .field-footer .cancel-recording");
-      assert.ok(await page.locator("#next + .field-footer .field-mic").isDisabled());
+      assert.equal(await page.locator(".recorder textarea").count(), 1);
       assert.ok(await page.locator(".picker select").isDisabled());
       assert.equal(await page.locator(".bottom-nav button:enabled").count(), 0);
       assert.deepEqual(await controls(), idle);
@@ -1204,7 +1236,8 @@ test("the landing example works without microphone access in both languages and 
       await page.getByRole("link",{name:"Beispiel ansehen"}).click();
       const german = await positions();
       await page.getByRole("button",{name:"Beispieldiktat starten"}).click();
-      await page.getByText("Honigraum aufgesetzt.", {exact:true}).waitFor();
+      await page.locator("#beispiel em").first().waitFor();
+      assert.equal(await page.locator("#beispiel em").first().evaluate(el=>getComputedStyle(el).opacity), "1");
       assert.deepEqual(await positions(), german);
       await page.getByRole("button",{name:"Im Beispiel speichern"}).click();
       await page.getByText("Beispieleintrag für Volk 3 gespeichert").waitFor();
@@ -1245,24 +1278,23 @@ test("unsaved fields survive reload per hive and Ctrl+Enter stores the selected 
       await page.goto(BASE_URL);
       await page.fill("#done","Wiese");
       await page.selectOption(".picker select","hive-3");
-      await page.fill("#next","Rähmchen prüfen");
+      await page.fill("#done","Rähmchen prüfen");
       await page.reload();
-      await page.waitForSelector("#next");
+      await page.waitForSelector("#done");
       assert.equal(await page.locator(".picker select").inputValue(),"hive-3");
-      assert.equal(await page.locator("#done").inputValue(),"");
-      assert.equal(await page.locator("#next").inputValue(),"Rähmchen prüfen");
+      assert.equal(await page.locator("#done").inputValue(),"Rähmchen prüfen");
       assert.equal(await page.evaluate(()=>localStorage.getItem("imker-pwa-state-v1")),null);
-      await page.locator("#next").press("Control+Enter");
+      await page.locator("#done").press("Control+Enter");
       await page.waitForSelector("article");
       await page.reload();
-      await page.waitForSelector("#next");
-      assert.equal(await page.locator("#next").inputValue(),"");
+      await page.waitForSelector("#done");
+      assert.equal(await page.locator("#done").inputValue(),"");
       await page.selectOption(".picker select","hive-1");
       assert.equal(await page.locator("#done").inputValue(),"Wiese");
       const data=await page.evaluate(()=>JSON.parse(localStorage.getItem("imker-pwa-state-v1")));
       assert.equal(data.notes.length,1);
       assert.equal(data.notes[0].hiveId,"hive-3");
-      assert.equal(data.notes[0].done,"");
+      assert.equal(data.notes[0].done,"Rähmchen prüfen");
     }finally{await browser.close();}
   });
 });
@@ -1281,6 +1313,7 @@ test("search reaches older notes, keeps edits scoped and handles a search withou
       });
       await page.reload();
       await page.getByRole("button",{name:"Journal",exact:true}).click();
+      await page.getByRole("button", { name: "Einträge durchsuchen" }).click();
       const search=page.getByRole("searchbox");
       const date = page.locator("article time").nth(12);
       const label = await date.innerText();
@@ -1322,6 +1355,7 @@ test("recognition and cancellation stay in the tapped field even after focusing 
       page.setDefaultTimeout(5000);
       await page.addInitScript(() => { window.AudioContext = undefined; });
       await page.route("**/api/transcribe", route => route.fulfill({ status: 429, json: {} }));
+      await seedPlanDraft(page);
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
       await page.fill("#next", "Корм");
       await page.focus("#done");
@@ -1344,7 +1378,8 @@ test("recognition and cancellation stay in the tapped field even after focusing 
       assert.ok(await link.isHidden());
       assert.ok(await next.getByRole("status").isVisible());
       assert.ok(await page.locator("#done").evaluate(el => el.readOnly));
-      assert.ok(await page.locator(".recorder > .primary").isDisabled());
+      assert.ok(await page.locator(".picker select").isDisabled());
+            assert.ok(await page.locator(".recorder > .primary").isDisabled());
       await assertNoHorizontalOverflow(page);
       await cancel.click();
       await held.fulfill({ json: { text: "Поздний ответ" } });
@@ -1513,6 +1548,7 @@ test("saving a search result that lost its keyword keeps the row and focus until
         });
         await page.reload();
         await page.getByRole("button", { name: "Journal", exact: true }).click();
+        await page.getByRole("button", { name: "Einträge durchsuchen" }).click();
         const search = page.getByRole("searchbox");
         await search.fill("Königin");
         await page.locator("#edit-141").click();
@@ -1599,6 +1635,10 @@ test("installation offers device instructions, consumes a prompt once and hides 
         const page = await browser.newPage({ ...profile, reducedMotion: "reduce" });
         page.setDefaultTimeout(5000);
         await page.goto(new URL(path, BASE_URL).href);
+        assert.equal(await page.getByRole("button", { name: title, exact: true }).count(), 0);
+        await page.evaluate(lang => localStorage.setItem("imker-language",lang), path === "/ru" ? "ru":"de");
+        await page.goto(BASE_URL + "?local=1");
+        await page.getByRole("button", {name: /Einstellungen|Настройки/}).click();
         const install = page.getByRole("button", { name: title, exact: true });
         await page.evaluate(() => { delete window.imkerPrompt; });
         await install.click();
@@ -1663,6 +1703,7 @@ test("small phones show the saved message and named actions, installed journals 
       await page.goto(BASE_URL + "?local=1");
       await page.getByRole("button", { name: "Völker" }).click();
       await page.getByRole("button", { name: "Einstellungen" }).click();
+      await page.getByRole("button", { name: /Daten und Sicherungen/ }).click();
       await page.getByText("Lokales Journal", { exact: true }).waitFor();
       await install.waitFor({ state: "hidden" });
     } finally {
@@ -1692,17 +1733,17 @@ test("choosing a hive reveals the next actions and keeps drafts separate", async
       await assertInViewport(button("Neuer Eintrag"));
       await button("Neuer Eintrag").click();
       assert.equal(await page.locator("#done").inputValue(), "");
-      await page.fill("#next", "Futter prüfen");
+      await page.fill("#done", "Futter prüfen");
       await button("Eintrag speichern").click();
       await page.getByText("Futter prüfen", { exact: true }).waitFor();
       await button("Durchsicht").click();
       const draft = "Winterfutter".repeat(30);
-      await page.fill("#next", draft);
+      await page.fill("#done", draft);
       await button("Journal").click();
       assert.equal(await button("Entwurf fortsetzen").locator("span").textContent(), draft);
       await assertNoHorizontalOverflow(page);
       await button("Entwurf fortsetzen").click();
-      assert.equal(await page.inputValue("#next"), draft);
+      assert.equal(await page.inputValue("#done"), draft);
       await button("Völker").click();
       await button("Volk 1, Noch kein Eintrag").click();
       const actions = page.getByRole("dialog", { name: "Volk 1" });
@@ -1735,17 +1776,17 @@ test("first inspection example leaves the selected hive and real draft untouched
         }, language);
         await page.goto(BASE_URL);
         await page.locator(".picker select").selectOption("hive-2");
-        await page.fill("#next", "Wabe prüfen");
+        await page.fill("#done", "Wabe prüfen");
         await page.getByRole("button", { name: language === "de" ? "So geht eine Durchsicht" : "Как сделать запись" }).click();
         const dialog = page.getByRole("dialog");
         await dialog.getByRole("button", { name: /Beispieldiktat starten|Запустить пример/ }).click();
         await dialog.getByRole("button", { name: /Im Beispiel speichern|Сохранить в примере/ }).click();
         await assertNoHorizontalOverflow(page);
         assert.equal(await page.evaluate(() => window.micCalls), 0);
-        await dialog.getByRole("button", { name: /Selbst schreiben|Написать свою запись/ }).click();
-        assert.equal(await page.evaluate(() => document.activeElement.id), "next");
+        await dialog.getByRole("button", { name: /Loslegen|Начать/ }).click();
+        assert.equal(await page.evaluate(() => document.activeElement.id), "done");
         assert.equal(await page.locator(".picker select").inputValue(), "hive-2");
-        assert.equal(await page.locator("#next").inputValue(), "Wabe prüfen");
+        assert.equal(await page.locator("#done").inputValue(), "Wabe prüfen");
         await page.click(".recorder .primary");
         await page.waitForSelector("article");
         assert.equal(await page.locator("article").count(), 1);
@@ -1767,7 +1808,7 @@ test("settings separate language, help and backups from hives and preserve draft
       await page.goto(BASE_URL);
       const nav = page.locator(".bottom-nav");
       await page.fill("#done", "Erste Wabe");
-      await nav.getByText("Völker").click();
+      await nav.getByRole("button", { name: "Völker" }).click();
       assert.equal(await page.locator(".cloud-panel, .settings-action, select").count(), 0);
       assert.equal(await nav.getByRole("button").count(), 3);
       await page.getByRole("button", { name: "Einstellungen", exact: true }).click();
@@ -1775,12 +1816,14 @@ test("settings separate language, help and backups from hives and preserve draft
       await page.getByText("Durchsicht ausprobieren").click();
       await page.getByText("Zurück zu den Einstellungen").click();
       await page.getByLabel("Sprache / Язык").selectOption("ru");
-      assert.equal(await nav.locator("[aria-current]").innerText(), "Пасека");
+      assert.equal(await nav.count(), 0);
+      await page.getByRole("button", { name: /Аккаунт/ }).click();
       await page.getByText("Скачать резервную копию").waitFor();
       await assertNoHorizontalOverflow(page);
       await page.getByRole("button", { name: "Назад", exact: true }).click();
-      await page.getByRole("button", { name: "Настройки", exact: true }).waitFor();
-      await nav.getByText("Осмотр").click();
+      await page.getByRole("button", { name: "Назад", exact: true }).click();
+      assert.equal((await nav.locator("[aria-current]").innerText()).trim(), "Пасека");
+      await nav.getByRole("button", { name: "Осмотр" }).click();
       assert.equal(await page.locator("#done").inputValue(), "Erste Wabe");
     } finally { await browser.close(); }
   });
@@ -1812,7 +1855,7 @@ for (const engine of [chromium, webkit]) {
           for (const index of [1, 2, 0]) {
             await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
             const box = await nav.boundingBox();
-            assert.ok(Math.abs(box.y + box.height - height) < 1, JSON.stringify(box));
+            assert.ok(Math.abs(box.y + box.height + 34 + 18 - height) < 1, JSON.stringify(box));
             const tab = nav.locator("button").nth(index);
             const target = await tab.boundingBox();
             assert.ok(target.height >= 44 && target.y + target.height <= height - 34);
@@ -1821,7 +1864,20 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await tab.getAttribute("aria-current"), "page");
           }
         }
-        await page.locator("#done").tap();
+        const field = page.locator("#done");
+        const top = (await field.boundingBox()).y;
+        await field.tap();
+        for (const height of [710, 620, 480, 844]) {
+          await page.setViewportSize({ width: 390, height });
+          await page.waitForFunction(open => document.documentElement.hasAttribute("data-keyboard") === open, height < 844);
+          assert.equal((await field.boundingBox()).y, top);
+          assert.equal(await nav.isVisible(), height === 844);
+          if (height === 480) {
+            const save = await page.locator(".recorder .primary").boundingBox();
+            assert.ok(Math.abs(height - save.y - save.height - 22) <= 1);
+            assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom), "12px");
+          }
+        }
         await page.setViewportSize({ width: 390, height: 420 });
         await page.waitForSelector("html[data-keyboard]");
         // Rotation and keyboard dismissal can leave the text field focused.
@@ -1854,7 +1910,7 @@ test("locations can be reused, filtered and changed without losing history", asy
       assert.equal(await chip("Alle").getAttribute("aria-pressed"), "true");
       await chip("Garten").click();
       assert.equal(await chip("Garten").getAttribute("aria-pressed"), "true");
-      assert.equal(await page.locator("[data-hive-id=hive-1] button").getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator("[data-hive-id=hive-2] button").getAttribute("aria-pressed"), "true");
       assert.equal(await page.locator("[data-hive-id]").count(),2);
       await click("Volk 1, Garten, Noch kein Eintrag");
       assert.equal(await page.getByRole("button", { name: "Route starten" }).count(), 0);
@@ -1943,3 +1999,287 @@ test("nine hives fit above navigation, show the latest active plan and keep sele
     } finally { await browser.close(); }
   });
 });
+
+test("inspection photos survive a reload, stay with their colony and open at full size", async () => {
+  await withServer(async () => {
+    for (const engine of [chromium, webkit]) {
+      const browser = await engine.launch();
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "de-DE" });
+        page.setDefaultTimeout(6000);
+        const button = name => page.getByRole("button", { name, exact: true });
+        await page.goto(BASE_URL + "?local=1");
+        await page.waitForSelector("#done");
+        await page.evaluate(() => document.fonts.ready);
+        const positions = () => page.locator(".entry-field, .field-mic, .recorder > .primary")
+          .evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+        const before = await positions();
+        const choose = page.locator('input[type=file][multiple]');
+        await choose.setInputFiles("public/bienenwiese.webp");
+        await button("Foto öffnen 1").waitFor();
+        assert.deepEqual(await positions(), before);
+        for (const [width, height] of [[320,568],[390,844]]) {
+          await page.setViewportSize({width,height});
+          await button("Foto öffnen 1").click();
+          await page.locator("dialog[open] img").evaluate(img => img.decode());
+          await page.keyboard.press("Escape");
+          await page.locator("dialog[open]").waitFor({state:"detached"});
+        }
+        await button("Foto entfernen 1").click();
+        assert.equal(await button("Eintrag speichern").isDisabled(), true);
+        await choose.setInputFiles(["public/bienenwiese.webp", "public/icon-512.png"]);
+        await button("Foto öffnen 2").waitFor();
+        const select = page.locator(".picker select");
+        await select.selectOption("hive-2");
+        assert.equal(await button("Eintrag speichern").isDisabled(), true);
+        await select.selectOption("hive-1");
+        await button("Eintrag speichern").click();
+        await page.locator("article img").nth(1).waitFor();
+        await page.reload();
+        await button("Journal").click();
+        await button("Foto öffnen 2").click();
+        await page.locator("dialog[open] img").evaluate(img => img.decode());
+        await page.keyboard.press("Escape");
+        await page.locator("article dialog img").waitFor({state:"detached"});
+        assert.equal(await page.locator("article img").count(), 2);
+      } finally {
+        await browser.close();
+      }
+    }
+  });
+});
+
+test("hive actions stay above a long list and a new colony is visible after saving", async () => {
+  await withServer(async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage(IPHONE_14_PRO);
+      const button = name => page.getByRole("button", { name, exact: true });
+      await page.goto(BASE_URL + "?local=1");
+      await page.waitForSelector("#done");
+      await page.evaluate(() => {
+        const hives = Array.from({ length: 24 }, (_, i) => ({ id: "hive-" + i, name: String(i + 1) }));
+        localStorage.setItem("imker-pwa-state-v1", JSON.stringify({ hives, notes: [] }));
+      });
+      await page.reload();
+      await button("Völker").tap();
+      const first = await page.locator("[data-hive-id]").first().boundingBox();
+      for (const name of ["Neues Volk", "Sortieren"]) {
+        const box = await button(name).boundingBox();
+        assert.ok(box.y >= 0 && box.y + box.height <= first.y);
+      }
+      await button("Neues Volk").tap();
+      await page.fill("#hive-name", "25");
+      await button("Hinzufügen").tap();
+      const added = button("Volk 25, Noch kein Eintrag");
+      await added.waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-pressed") === "true");
+      await assertNotCoveredByBottomNav(added);
+      assert.equal(await added.getAttribute("aria-pressed"), "true");
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
+test("desktop switches sites with delayed bee and edits a cross-hive match in context", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage(DESKTOP);
+      page.setDefaultTimeout(5000);
+      await page.goto(BASE_URL);
+      await page.evaluate(() => {
+        const at = new Date().toISOString();
+        const hives = ["Wald", "Wald", "Garten", "Garten"].map((name, i) => ({
+          id: "h" + i, name: String(i + 1),
+          changes: [{id:"m" + i, at, sequence:1, kind:"move", site:{name, address:"", point:null}}]
+        }));
+        const notes = ["Drohnenrahmen", "Futtervorrat prüfen", "Futter prüfen", "Futter prüfen"].map((done,i) => ({
+          id:"n" + i, hiveId:"h" + i, done, next:"", createdAt:at,
+          ...(i===2 ? {changes:[{id:"deleted",kind:"delete",at,sequence:1}]} : {})
+        }));
+        hives[3].changes.push({id:"archived",kind:"archive",at,sequence:2});
+        localStorage.setItem("imker-pwa-state-v1", JSON.stringify({hives,notes}));
+      });
+      await page.reload();
+      const sidebar=page.locator(".desktop-journal > aside");
+      await sidebar.waitFor();
+      assert.equal(await sidebar.locator("details[open]").count(),1);
+      assert.equal(await page.locator(".bottom-nav,.recorder").count(),0);
+      await sidebar.getByText("Garten").click();
+      await sidebar.getByRole("button",{name:"Volk 3"}).click();
+      await page.locator("h1").getByText("Volk 3").waitFor();
+      const bee=sidebar.locator("[aria-current] img");
+      const timing=await bee.evaluate(el=>el.getAnimations()[0]?.effect.getTiming());
+      assert.equal(timing.delay,145);
+      assert.ok(timing.duration>=400 && timing.duration<=640);
+      await page.emulateMedia({reducedMotion:"reduce"});
+      await sidebar.getByRole("button",{name:"Volk 1"}).click();
+      assert.equal(await bee.evaluate(el=>el.getAnimations().length),0);
+      await page.keyboard.press("Control+f");
+      const search=page.getByRole("searchbox");
+      assert.ok(await search.evaluate(el=>el===document.activeElement));
+      await search.fill("Futter prüfen");
+      await page.getByText("Keine passenden Einträge.").waitFor();
+      await page.getByRole("button",{name:"Alle Völker"}).click();
+      assert.equal(await page.locator("article").count(),1);
+      await page.locator("article").getByText("Volk 2").waitFor();
+      await page.click("#edit-n1");
+      assert.equal(await page.locator("article").count(),1);
+      assert.equal(await page.locator(".entry-workspace textarea").count(),1);
+      await page.locator(".entry-workspace").getByText("Volk 2").waitFor();
+      await page.fill("#done","Vorrat reicht");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button",{name:"Weiter bearbeiten"}).click();
+      await page.locator("#done").press("Control+Enter");
+      await page.getByText("Vorrat reicht").waitFor();
+      assert.equal(await search.inputValue(),"Futter prüfen");
+      assert.equal(await page.locator(".recorder").count(),0);
+      const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem("imker-pwa-state-v1")).notes);
+      assert.equal(stored[1].hiveId,"h1");
+      assert.equal(stored[1].done,"Vorrat reicht");
+      assert.equal(stored[0].done,"Drohnenrahmen");
+      await page.setViewportSize({width:393,height:852});
+      await page.waitForSelector(".bottom-nav");
+      await page.getByRole("button",{name:"Durchsicht",exact:true}).click();
+      await page.fill("#done","Mobiler Entwurf");
+      await page.setViewportSize(DESKTOP.viewport);
+      await sidebar.waitFor();
+      assert.equal(await page.locator(".recorder").count(),0);
+      await page.setViewportSize({width:393,height:852});
+      await page.waitForSelector("#done");
+      assert.equal(await page.inputValue("#done"),"Mobiler Entwurf");
+    } finally { await browser.close(); }
+  });
+});
+
+test("landing runs one proportional phone timeline and can pause, resume and reset", async () => {
+  await withServer(async () => {
+    const browser=await webkit.launch();
+    try {
+      const page=await browser.newPage({viewport:{width:393,height:852}});
+      page.setDefaultTimeout(5000);
+      await page.goto(new URL("/",BASE_URL).href);
+      assert.equal(await page.locator("header a[href*='/app/cloud']").count(),0);
+      await page.getByRole("link",{name:"Beispiel ansehen"}).click();
+      const demo=page.locator("#beispiel");
+      await demo.getByRole("button",{name:"Pause"}).click();
+      const time=()=>demo.locator("em").first().evaluate(el=>el.getAnimations()[0].currentTime);
+      const paused=await time();
+      await page.waitForTimeout(140);
+      assert.equal(await time(),paused);
+      for (const width of [320,393,1280]) {
+        await page.setViewportSize({width,height:852});
+        await page.waitForTimeout(100);
+        const box=await demo.locator("div[aria-hidden=true] > div").boundingBox();
+        assert.ok(Math.abs(box.width/box.height - 413/872)<.001);
+        assert.ok(box.x>=0 && box.x+box.width<=width+1);
+        await assertNoHorizontalOverflow(page);
+      }
+      await demo.getByRole("button",{name:"Fortsetzen"}).click();
+      await demo.getByText("Beispieleintrag für Volk 3 gespeichert").waitFor({timeout:9500});
+      await demo.getByRole("button",{name:"Zurücksetzen"}).click();
+      assert.equal(await time(),0);
+    } finally { await browser.close(); }
+  });
+});
+
+test("mobile search from an empty hive finds another hive and preserves its own draft", async () => {
+  await withServer(async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: "reduce" });
+      page.setDefaultTimeout(5000);
+      await page.goto(BASE_URL);
+      await page.fill("#done", "Futtervorrat prüfen");
+      await page.click(".recorder > .primary");
+      await page.waitForSelector("article");
+      await page.selectOption(".picker select","hive-2");
+      await page.getByRole("button",{name:"Durchsicht",exact:true}).click();
+      await page.fill("#done","Wabe markiert");
+      await page.getByRole("button",{name:"Journal",exact:true}).click();
+      await page.click(".open-search");
+      await page.getByRole("searchbox").fill("Futter prüfen");
+      await page.getByRole("button",{name:"Alle Völker"}).click();
+      await page.locator("article").getByText("Volk 1").waitFor();
+      await page.getByRole("button",{name:"Bearbeiten",exact:true}).click();
+      assert.equal(await page.locator(".hive-name").innerText(),"Volk 1");
+      await page.fill("#done","Futter geprüft");
+      await page.getByRole("button",{name:"Änderungen speichern"}).click();
+      await page.locator(".search-updated").waitFor();
+      await assertNoHorizontalOverflow(page);
+      assert.equal(await page.locator(".picker select").inputValue(),"hive-2");
+      await page.getByRole("button",{name:"Durchsicht",exact:true}).click();
+      assert.equal(await page.inputValue("#done"),"Wabe markiert");
+    } finally { await browser.close(); }
+  });
+});
+
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + " protects per-hive drafts while startup scripts are delayed", async () => {
+    await withServer(async () => {
+      const browser = await engine.launch();
+      try {
+        for (const existing of [true, false]) {
+          const context = await browser.newContext({ ...IPHONE_14_PRO, serviceWorkers: "block" });
+          const page = await context.newPage();
+          page.setDefaultTimeout(7000);
+          const errors = [];
+          page.on("pageerror", error => errors.push(error.message));
+          page.on("console", msg => {
+            if (engine === webkit && msg.text() === 'Viewport argument key "interactive-widget" not recognized and ignored.') return;
+            if (msg.type() === "error") errors.push(msg.text());
+          });
+          const drafts = {
+            "hive-1": { done: "Erster Entwurf", next: "Plan 1" },
+            "hive-2": { done: "Zweiter Entwurf", next: "Plan 2" }
+          };
+          if (existing) await page.addInitScript(saved => {
+            sessionStorage.setItem("imker-selection:local", "hive-2");
+            sessionStorage.setItem("imker-drafts:local", JSON.stringify(saved));
+          }, drafts);
+          let release;
+          const gate = new Promise(resolve => { release = resolve; });
+          await page.route("**/_next/static/**/*.js*", async route => {
+            await gate;
+            await route.continue();
+          });
+          const field = page.locator("#done");
+          try {
+            await page.goto(BASE_URL, { waitUntil: "commit" });
+            await page.waitForFunction(() => document.readyState !== "loading");
+            await field.waitFor();
+            if (existing) {
+              assert.equal(await field.isEditable(), false);
+            } else {
+              assert.equal(await field.isEditable(), true);
+              await field.fill("Frühe Eingabe");
+            }
+            assert.ok(await page.locator(".picker select").isDisabled());
+            assert.ok(await page.locator(".recorder > .primary").isDisabled());
+          } finally {
+            release();
+          }
+          await page.waitForFunction(() => !document.querySelector("#done")?.readOnly &&
+            !window.__imkerEndEarlyInput && !document.querySelector(".recorder > .primary")?.disabled);
+          assert.equal(await field.inputValue(), existing ? drafts["hive-2"].done : "Frühe Eingabe");
+          if (existing) assert.equal(await page.locator("#next").inputValue(), "Plan 2");
+          assert.equal(await page.evaluate(() => localStorage.getItem("imker-pwa-state-v1")), null);
+          if (existing) {
+            assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("imker-drafts:local"))), drafts);
+          } else {
+            await page.locator(".recorder > .primary").click();
+            await page.waitForFunction(() => localStorage.getItem("imker-pwa-state-v1"));
+            const notes = await page.evaluate(() => JSON.parse(localStorage.getItem("imker-pwa-state-v1")).notes);
+            assert.deepEqual(notes.map(n => [n.hiveId, n.done]), [["hive-1", "Frühe Eingabe"]]);
+          }
+          assert.deepEqual(errors, []);
+          await context.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    });
+  });
+}

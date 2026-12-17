@@ -12,12 +12,20 @@ curl --retry 4 --retry-connrefused -sf http://127.0.0.1:3987/api/health
 kill -0 "$pid"
 node --input-type=module <<'JS'
 import assert from "node:assert/strict";
-import {checkBeta} from "./mobile/scripts/check-beta.mjs";
-const config={ios:{bundleIdentifier:"fixture"},android:{package:"fixture"},extra:{eas:{projectId:"fixture"}}};
-const env={EXPO_PUBLIC_BETA:"1",EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:"pk_live_fixture"};
-const request=(url,init)=>fetch("http://127.0.0.1:3987"+new URL(url).pathname,init);
-assert.deepEqual(await checkBeta(config,env,request),[]);
-env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_live_other";
-assert.match((await checkBeta(config,env,request))[0],/403/);
+const origin = "http://127.0.0.1:3987";
+for (const [key, status] of [["pk_live_fixture", 204], ["pk_live_other", 403]]) {
+  const response = await fetch(origin + "/api/beta", {
+    headers: { "x-beta-publishable-key": key }, redirect: "error", signal: AbortSignal.timeout(8000),
+  });
+  assert.equal(response.status, status);
+}
+for (const path of ["/api/web/journal", "/api/beta", "/api/beta/journal", "/api/beta/transcribe", "/api/beta/photos"]) {
+  const response = await fetch(origin + path, {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+    headers: { "content-type": "application/json", "x-beta-platform": "ios" },
+    body: JSON.stringify({ platform: "ios", action: "check" }),
+  });
+  assert.equal(response.status, 401, path);
+}
 console.log("Local API gates OK");
 JS

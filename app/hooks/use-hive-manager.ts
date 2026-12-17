@@ -1,4 +1,4 @@
-import { useMemo, useState, useLayoutEffect } from "react";
+import { useMemo, useRef, useState, useLayoutEffect } from "react";
 import {
   createId,
   type Note, type NoteAction,
@@ -7,10 +7,27 @@ import {
 
 import { useLanguage } from "./use-language";
 
-import { hiveEntries, changeNote, hasAdditions, changeHive, hiveLists, hiveName, isArchived } from "../lib/journal-sync";
-import { copyJournal, type WebAccount } from "../lib/web-sync";
+import { currentNote, isDeleted, changeNote, changeHive, hiveLists, hiveName, isArchived } from "../lib/journal-sync";
+import type { WebAccount } from "../lib/web-sync";
 
 import { useJournalSync } from "./use-journal-sync";
+
+const EMPTY_NOTES: Note[] = [];
+const resolvedNotes = new WeakMap<Note, Note>();
+
+function stableCurrentNote(note: Note): Note {
+  if (!note.changes?.length) return note;
+  let resolved = resolvedNotes.get(note);
+  if (!resolved) {
+    resolved = currentNote(note);
+    resolvedNotes.set(note, resolved);
+  }
+  return resolved;
+}
+
+function isStandardUtcIso(value: string) {
+  return value.length === 24 && value.charCodeAt(23) === 90 && value.charCodeAt(10) === 84;
+}
 
 export function useHiveManager(account?: WebAccount) {
   const locale = useLanguage();
@@ -18,9 +35,8 @@ export function useHiveManager(account?: WebAccount) {
   const { data, ready, readFailed, write, original, phase, sync, pending } = useJournalSync(account);
   const [error, setError] = useState("");
   const selectedKey = "imker-selection:" + (account?.userId ?? "local");
-  const [selectedId, select] = useState(() => {
-    try { return sessionStorage.getItem(selectedKey) ?? ""; } catch { return ""; }
-  });
+  const [selectedId, select] = useState("");
+  const selectionLoaded = useRef(false);
   const { hives, notes } = data;
   const { visible, archived } = useMemo(() => hiveLists(hives), [hives]);
   const hive = visible.find((h) => h.id === selectedId) ?? visible[0];
@@ -38,10 +54,74 @@ export function useHiveManager(account?: WebAccount) {
     };
   }, [visible]);
   useLayoutEffect(() => {
+    if (!selectionLoaded.current) {
+      selectionLoaded.current = true;
+      try {
+        const saved = sessionStorage.getItem(selectedKey);
+        if (saved) {
+          select(saved);
+          return;
+        }
+      } catch { /* Selection is optional. */ }
+    }
     if (!ready) return;
     try { sessionStorage.setItem(selectedKey, hive.id); } catch { /* Selection is optional. */ }
   }, [ready, selectedKey, hive.id]);
-  const { active: hiveNotes, trash } = useMemo(() => hiveEntries(notes, hive.id), [notes, hive.id]);
+
+  // Index notes once per notes array so hive switches, history lookups, and HiveSelector are O(1).
+  const noteIndex = useMemo(() => {
+    const byHive = new Map<string, { active: Note[]; trash: Note[] }>();
+    const originals = new Map<string, Note>();
+    const latestByHive = new Map<string, Note>();
+    const latestTimes = new Map<string, number>();
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      const hasChanges = !!note.changes?.length;
+      if (hasChanges) originals.set(note.id, note);
+      let bucket = byHive.get(note.hiveId);
+      if (!bucket) {
+        bucket = { active: [], trash: [] };
+        byHive.set(note.hiveId, bucket);
+      }
+      const deleted = hasChanges && isDeleted(note);
+      const current = hasChanges ? stableCurrentNote(note) : note;
+      if (deleted) {
+        bucket.trash.push(current);
+      } else {
+        bucket.active.push(current);
+        const previous = latestByHive.get(note.hiveId);
+        if (!previous) {
+          latestByHive.set(note.hiveId, note);
+        } else if (isStandardUtcIso(note.createdAt) && isStandardUtcIso(previous.createdAt)) {
+          if (note.createdAt > previous.createdAt) {
+            latestByHive.set(note.hiveId, note);
+            latestTimes.delete(note.hiveId);
+          }
+        } else {
+          let prevTime = latestTimes.get(note.hiveId);
+          if (prevTime === undefined) {
+            prevTime = Date.parse(previous.createdAt);
+            latestTimes.set(note.hiveId, prevTime);
+          }
+          const nextTime = Date.parse(note.createdAt);
+          if (nextTime > prevTime) {
+            latestByHive.set(note.hiveId, note);
+            latestTimes.set(note.hiveId, nextTime);
+          }
+        }
+      }
+    }
+    return { byHive, originals, latestByHive };
+  }, [notes]);
+
+  const currentBucket = noteIndex.byHive.get(hive.id);
+  const hiveNotes = currentBucket ? currentBucket.active : EMPTY_NOTES;
+  const trash = currentBucket ? currentBucket.trash : EMPTY_NOTES;
+
+  const allActiveNotes = useMemo(() => {
+    const visibleIds = new Set(visible.map(h => h.id));
+    return notes.filter(note => visibleIds.has(note.hiveId) && !isDeleted(note)).map(stableCurrentNote);
+  }, [notes, visible]);
 
   function fail(message: string) {
     setError(message);
@@ -78,12 +158,12 @@ export function useHiveManager(account?: WebAccount) {
     return commit({ notes: notes.map(n => n.id === stored.id ? updated : n) });
   }
 
-  function saveNote(done: string, next: string, original?: Note) {
+  function saveNote(done: string, next: string, original?: Note, photos?: {id:string; photoCount:number}) {
     if (original && (account || original.changes))
       return revise(original, { kind: "edit", done, next }) ? original.id : null;
     const note = original
       ? { ...original, done, next }
-      : { id: createId("note"), hiveId: hive.id, createdAt: new Date().toISOString(), done, next };
+      : { ...(photos ?? { id: createId("note") }), hiveId: hive.id, createdAt: new Date().toISOString(), done, next };
     const updated = original ? notes.map((n) => (n.id === original.id ? note : n)) : [note, ...notes];
     return commit({ notes: updated }) ? note.id : null;
   }
@@ -137,15 +217,16 @@ export function useHiveManager(account?: WebAccount) {
     commit({ hives: updated });
   }
 
+  function applyCopy(merged: StoredState, unchanged: boolean) {
+    if (unchanged) return true;
+    if (account && new Blob([JSON.stringify(merged)]).size > 3999000)
+      return fail(t("Слишком большой журнал.", "Journal ist zu groß."));
+    return commit(merged);
+  }
+
   return {
     account, phase, sync, pending,
-    copy: (incoming: StoredState) => {
-      const merged = copyJournal(original === null ? null : data, incoming);
-      if (original && !hasAdditions(merged, data)) return true;
-      if (account && new Blob([JSON.stringify(merged)]).size > 3999000)
-        return fail(t("Слишком большой журнал.", "Journal ist zu groß."));
-      return commit(merged);
-    },
+    applyCopy,
     locale,
     data,
     ready,
@@ -160,7 +241,7 @@ export function useHiveManager(account?: WebAccount) {
     hive, displayName, visible, archived,
     restoreHive: (id: string) => setArchived(id, false),
     archivedFallback: isArchived(hive),
-    hiveNotes, trash, revise,
+    hiveNotes, trash, originals: noteIndex.originals, latestByHive: noteIndex.latestByHive, allActiveNotes, revise,
     select,
     saveNote,
     saveSites: (updated: StoredState["hives"]) => commit({ hives: updated }),

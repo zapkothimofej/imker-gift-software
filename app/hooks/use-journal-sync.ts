@@ -1,3 +1,4 @@
+import { syncPhotos } from "../lib/web-photos";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { initialState, parseState, STORAGE_KEY, type StoredState } from "../lib/hive-state";
 import { hasAdditions, InvalidJournal, journal, JournalConflict, mergeJournal } from "../lib/journal-sync";
@@ -16,7 +17,7 @@ export function useJournalSync(account?: WebAccount) {
   const [data, setData] = useState<StoredState>(() => account
     ? { hives: [initialState.hives[0]], notes: [] }
     : initialState);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(!account);
   const [readFailed, setReadFailed] = useState(false);
   const [phase, setPhase] = useState<SyncPhase>("loading");
   const [attempt, retry] = useState(0);
@@ -51,6 +52,7 @@ export function useJournalSync(account?: WebAccount) {
     } catch {
       init.current = false;
       setReadFailed(true);
+      setReady(false);
     }
   }, [key]);
 
@@ -109,7 +111,8 @@ export function useJournalSync(account?: WebAccount) {
       setReady(true);
       refreshed.current = true;
       lastSync.current = Date.now();
-      setPhase("synced");
+      if (raw.current) await syncPhotos(account, JSON.parse(raw.current).notes, controller.signal);
+      if (!controller.signal.aborted) setPhase("synced");
     };
     // Coalesce rapid local writes and React's development mount probe.
     const timer = setTimeout(() => {
@@ -128,9 +131,12 @@ export function useJournalSync(account?: WebAccount) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [account, key, attempt]);
 
+  // IndexedDB may finish after a background refresh. Never commit an older
+  // render's notes over a newer journal returned while saving the photos.
+  const snapshot = raw.current;
   function write(updated: StoredState) {
     if (!ready) return false;
-    if (localStorage.getItem(key) !== raw.current) {
+    if (snapshot !== raw.current || localStorage.getItem(key) !== raw.current) {
       setPhase("changed");
       return false;
     }

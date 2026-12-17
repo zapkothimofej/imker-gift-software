@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desktop · Imker Logbuch</title>
+<style>
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  will-change: transform;
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition: color 150ms ease-out;
+}
+
+.proto-picker-item:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+
+
+@font-face{font-family:Allo;src:url(../../app/fonts/allo-variable.woff2);font-weight:100 900;font-display:swap}
+.proto-picker-item{min-height:28px}*{box-sizing:border-box}
+body{margin:0;padding:79px 0 8px;font:14px system-ui}
+button,input,textarea,select{font:inherit;color:inherit;border:none;background:none}
+button,select{cursor:pointer}
+button,.row,label,header,.brand{display:flex;align-items:center;gap:10px}
+button{border-radius:12px;justify-content:center;padding:0 12px;min-height:40px;font-weight:570;transition:background .15s,transform .15s}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid #be781a;outline-offset:2px}
+#view,footer{max-width:1280px;margin:auto;overflow:auto}
+footer{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--text-secondary,#827769)}
+footer button{padding:0 4px}
+#app{--paper:#faf7ef;--card:#fffefa;--ink:#392616;--line:#e5dfd1;--dim:#746957;--tint:#fff0c9;--side:#f3eee2;
+background:var(--paper);color:var(--ink);font:17px Allo,sans-serif;font-variation-settings:"ROND" 50;width:1280px;height:830px;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:20px;display:flex}
+#app.dark{--paper:#231f1a;--card:#302922;--ink:#fff5da;--line:#51483b;--dim:#c7bca9;--tint:#62451c;--side:#29241e;color-scheme:dark}
+#app button:hover{background:var(--side)}
+svg{width:21px;height:21px;flex:none}
+.brand{font-weight:720;font-size:22px;letter-spacing:-.7px}
+.brand img{width:43px}
+aside{width:267px;flex:none;padding:26px 18px;background:var(--paper);border-right:1px solid var(--line);overflow:auto}
+aside .brand{margin:0 9px 34px}
+aside h2{margin:0 12px 6px;font-size:16px;font-weight:650;letter-spacing:-.25px}
+aside details+details{margin-top:8px}
+aside summary{display:flex;align-items:center;justify-content:space-between;padding:12px;cursor:pointer;font-size:16px;font-weight:620;list-style:none}
+aside summary::-webkit-details-marker{display:none}
+aside summary svg{width:16px;height:16px;color:var(--dim);transform:rotate(-90deg)}
+aside details[open] summary svg{transform:none}
+
+aside nav button img{pointer-events:none;position:relative;z-index:1}
+.combined section:only-child{width:100%;max-width:860px;margin-inline:auto}
+.combined .title .search{margin-right:4px}
+aside nav button{padding-inline:22px 12px;color:var(--dim);height:40px;margin:0;font-weight:450;border-radius:8px}
+aside nav button img{width:24px;margin-left:auto}
+aside button{width:100%;justify-content:start}
+#app aside button:hover{background:var(--side);color:var(--ink)}
+#app aside .on{background:var(--side);color:var(--ink);font-weight:650}
+main,section,.editor{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}
+header{height:88px;padding:0 38px;border-bottom:1px solid var(--line);gap:22px}
+.push{margin-left:auto}
+.icon{padding:0;width:40px;color:var(--dim)}
+.gold,#app .gold:hover{background:#ffc044;color:#392616;height:46px;padding:0 20px;font-weight:650}
+#app .gold:hover{background:#ffb424}
+h1,h2,p{margin:0}
+h1,.choice{font-size:34px;font-weight:690;letter-spacing:-1.1px}
+h2{font-size:21px;letter-spacing:-.4px;font-weight:650}
+small,time{color:var(--dim);font-size:15px;font-weight:450}
+.title{margin:0 0 22px;gap:14px}
+section{padding:32px 38px 0}
+.single{width:846px;max-width:100%;margin:auto}
+.search{border:1px solid var(--line);background:var(--card);height:44px;width:232px;padding:0 12px;border-radius:13px;color:var(--dim);gap:6px}
+.search input{min-width:0;width:100%;outline:none;color:var(--ink)}
+.search:focus-within{border-color:#b87b11}
+.feed{flex:1;overflow:auto;scrollbar-width:thin;padding:0 3px 30px;margin:0 -3px}
+article,.page,.pop{background:var(--card);border-radius:22px;border:1px solid var(--line);padding:18px 24px 24px;margin-bottom:16px;box-shadow:0 3px 8px #51300a04}
+article p{font-size:18px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+.photo{padding:0;margin-top:16px;overflow:hidden;border-radius:14px}
+.photo img{width:206px;height:116px;object-fit:cover}
+header .choice{margin-left:60px;font-size:25px;border-left:1px solid var(--line);padding-left:30px}.choice{position:relative;display:flex;gap:10px;align-items:center}
+.choice select{position:absolute;inset:0;width:100%;opacity:0}
+.choice:focus-within{outline:2px solid orange}
+.choice small{letter-spacing:0;margin-left:6px}
+.cols{display:flex;min-height:0;flex:1}
+.cols>*+*{border-left:1px solid var(--line)}
+.editor{padding:32px 38px;flex:.9}
+.page{margin:0;flex:1;display:flex;flex-direction:column;gap:20px;padding:26px;min-height:0}
+.page .bee{width:32px}
+textarea{resize:none;flex:1;width:100%;font-size:19px;line-height:36px;padding:0;background:repeating-linear-gradient(transparent 0 35px,var(--line) 35px 36px);outline:none}
+textarea:focus-visible{outline:none;caret-color:#ba7010}
+#app .mic{border-radius:50%;width:56px;height:56px;padding:0}
+.mic svg{width:26px;height:26px}
+.page .photo{margin:0;align-self:start}
+.page .photo img{width:124px;height:78px}
+.veil{position:absolute;inset:0;display:flex;background:#22170838;align-items:center;justify-content:center}
+.veil .editor{background:var(--paper);margin-left:auto;max-width:562px;height:100%;animation:enter .22s ease-out}
+.pop{min-width:350px;margin:0}
+.pop label{margin-top:24px}
+.pop>img{max-width:980px;max-height:650px;display:block;margin-top:12px;border-radius:12px}
+@keyframes enter{from{transform:translateX(32px);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#app.combined aside{width:232px;padding-inline:14px}
+.combined .brand{font-size:20px;gap:7px;margin-inline:6px}
+.combined .brand img{width:38px}
+.combined section,.combined .editor{padding:26px 26px 0}
+.combined .editor{padding-bottom:26px;flex:.94}
+.combined .title{height:44px;flex:none;margin-bottom:20px}
+.combined h1{font-size:30px}
+.combined .search{width:205px}
+.combined .page,.combined article{padding:18px 22px 22px}
+.combined .page{padding-top:24px}
+.combined .page .gold:not(.mic){padding-inline:16px}
+.combined article.selected{border-color:#e9a629;background:var(--tint)}
+@media(max-width:440px){.proto-picker-item{padding-inline:7px;font-size:12px}}
+</style>
+<nav data-position="top" class="proto-picker" aria-label="Entwurf"><span class="proto-picker-highlight" aria-hidden="true"></span><button class="proto-picker-item" data-active aria-current="true">Journal</button><button class="proto-picker-item">Schreibtisch</button><button class="proto-picker-item">Vergleich</button><button class="proto-picker-item">Kombi</button></nav>
+<div id="view"><div id="app"></div></div>
+<footer>Beispieldaten · Fotos simuliert<button id="zoom">Originalgröße</button></footer>
+<script>
+const $=s=>document.querySelector(s), variants=['Journal','Schreibtisch','Vergleich','Kombi'], app=$('#app')
+const paths={"settings": "M10 2h4l.6 2.4 1.8.8 2.2-1.3 2.8 2.8-1.3 2.2.8 1.8L23 11v2l-2.1.3-.8 1.8 1.3 2.2-2.8 2.8-2.2-1.3-1.8.8L14 22h-4l-.6-2.4-1.8-.8-2.2 1.3-2.8-2.8 1.3-2.2-.8-1.8L1 13v-2l2.1-.3.8-1.8-1.3-2.2 2.8-2.8 2.2 1.3 1.8-.8Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0", "pin": "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z", "mic": "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3", "camera": "M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z", "edit": "M4 16 16.7 3.3a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4", "close": "M6 6l12 12M6 18L18 6", "plus": "M5 12h14M12 5v14", "check": "M4 12l5 5L20 6", "down": "M6 9l6 6 6-6", "search": "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6", "hive": "M2 8l10-6 10 6M4 7v13h16V7M4 11h16M4 15h16M10 18h4M3 20h18"}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const btn=(a,k,t,c='icon')=>'<button class="'+c+'" data-act="'+a+'" title="'+t+'" aria-label="'+t+'">'+icon(k)+(c==='gold'?t:'')+'</button>'
+const brand='<div class="brand"><img src="../../public/apiary.svg" alt="">Imker Logbuch</div>'
+const photo='../../public/bienenwiese.webp'
+const sites=['Waldrand','Hausgarten','Obstwiese'], site=n=>sites[n<=5?0:n<=8?1:2]
+const hives=Array.from({length:10},(_,i)=>i+1)
+const notes=[
+'Königin gesehen. Auf vier Waben schöne geschlossene Brut. Die beiden Mittelwände sind fast ausgebaut.',
+'Die Bienen tragen viel Pollen ein. Im oberen Raum ist noch Platz, nächste Woche wieder reinschauen.',
+'Heute war es ruhig am Stand. Königin auf der dritten Wabe gesehen, überall frische Stifte. Den zweiten Honigraum aufgesetzt.',
+'Die erste Schwarmzelle am unteren Rand gefunden und gebrochen. Am Freitag noch einmal kontrollieren.',
+'Honigraum schon gut gefüllt. Die hinteren zwei Waben sind noch leer. Keine Weiselzellen gefunden.',
+'Den Drohnenrahmen geschnitten und wieder eingehängt. Das Volk sitzt auf acht Waben.',
+'Die Kirsche blüht jetzt voll. Am Flugloch ist ordentlich was los. Futter reicht noch.',
+'Zum ersten Mal dieses Jahr alle Waben durchgesehen. Zwei alte Randwaben rausgenommen.',
+'Schwacher Flug trotz Sonne. Futterwabe von Volk 2 dazugehängt.']
+const dates=['16. Mai','9. Mai','2. Mai','25. April','18. April','11. April']
+const data={},drafts={},scrolls={},filters={}
+let id=0,left=3,right=4,modal='',editing=0,target=3,fit=true,focusReturn
+for(const n of hives)data[n]=n===10?[]:dates.map((date,i)=>({id:++id,date,time:['15:42','10:18','16:05','11:30','14:25','09:12'][(i+n+3)%6],text:notes[(n-1+i*2)%9],photo:n===3&&i===0||n===4&&i===1}))
+function choice(n,side){
+ return '<div class="choice">Volk '+n+icon('down')+'<small>'+site(n)+'</small><select aria-label="Volk '+side+'" data-side="'+side+'">'+sites.map(s=>'<optgroup label="'+s+'">'+hives.filter(x=>site(x)===s).map(x=>'<option '+(x===n?'selected ':'')+'value="'+x+'">Volk '+x+'</option>').join('')+'</optgroup>').join('')+'</select></div>'
+}
+const expanded=new Set([site(left)])
+function pickHive(n,animate){
+ if(n===left)return
+ const from=$('aside .on img')?.getBoundingClientRect()
+ if(n===right)right=left
+ left=n
+ mount()
+ const bee=$('aside .on img')
+ bee.closest('button').focus({preventScroll:true})
+ if(!animate||!from?.width||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const to=bee.getBoundingClientRect(),scale=to.width/bee.offsetWidth
+ const dx=(from.left-to.left)/scale,dy=(from.top-to.top)/scale
+ const arc=Math.min(32,12+Math.abs(dy)*.10)
+ const frames=Array.from({length:25},(_,i)=>{
+  const t=i/24,curve=Math.sin(t*Math.PI)
+  const x=dx*(1-t)-arc*curve
+  const y=dy*(1-t)-6*Math.sin(2*Math.PI*t)
+  const tilt=Math.sign(dy)*15*Math.sin(2*Math.PI*t)
+  return {transform:'translate('+x+'px,'+y+'px) rotate('+tilt+'deg)'}
+ })
+ bee.animate(frames,{delay:145,duration:400+Math.min(240,Math.abs(dy)*.81),easing:'cubic-bezier(.36,0,.24,1)',fill:'backwards'})
+}
+function rail(){
+ expanded.add(site(left))
+ const groups=sites.map((s,i)=>{
+  const rows=hives.filter(n=>site(n)===s).map(n=>{
+   const selected=n===left
+   return '<button data-act="pick:'+n+'" '+(selected?'class="on" aria-current="true"':'')+'>Volk '+n+(selected?'<img src="../../public/bee.svg" alt="">':'')+'</button>'
+  })
+  return '<details data-site="'+i+'" '+(expanded.has(s)?'open':'')+'><summary>'+s+icon('down')+'</summary><nav aria-label="'+s+'">'+rows.join('')+'</nav></details>'
+ })
+ return '<aside>'+brand+groups.join('')+'</aside>'
+}
+function entries(n){
+ const q=(filters[n]||'').trim().toLowerCase()
+ return data[n].filter(a=>(a.date+' '+a.time+' '+a.text).toLowerCase().includes(q)).map(a=>'<article class="'+(editing===a.id?'selected':'')+'"><div class="row"><h2>'+a.date+'</h2><time>'+a.time+'</time><span class="push"></span>'+btn('edit:'+n+':'+a.id,'edit','Eintrag bearbeiten')+'</div><p>'+esc(a.text)+'</p>'+(a.photo?'<button class="photo" data-act="photo"><img src="'+photo+'" alt="Bienenwiese vergrößern"></button>':'')+'</article>').join('')||'<small>'+(q?'Keine passenden Einträge.':'Noch keine Einträge.')+'</small>'
+}
+function journal(n,side){
+ return '<section class="'+(current===0||current===1&&!editing?'single':'')+'"><div class="row title">'+(current===2?choice(n,side):'<h1>'+(current===0||current===3?'Volk '+n:'Journal')+'</h1>')+'<span class="push"></span>'+('<label class="search">'+icon('search')+'<input type="search" data-find="'+n+'" aria-label="Journal durchsuchen" placeholder="Suchen" value="'+esc(filters[n]||'')+'"></label>')+(current===3?btn('settings','settings','Einstellungen'):'')+'</div><div class="feed" data-feed="'+n+'">'+entries(n)+'</div></section>'
+}
+function draft(){
+ const a=data[target].find(x=>x.id===editing)
+ return drafts[target+'-'+editing]??={text:a.text,photo:a.photo,date:a.date}
+}
+function editor(){
+ const d=draft()
+ return '<div class="editor"><div class="row title"><h1>Bearbeiten</h1><span class="push"></span>'+(modal==='editor'?'<small>Volk '+target+'</small>':'')+(modal==='editor'||editing?btn('close','close','Schließen'):'')+'</div><div class="page"><div class="row"><img class="bee" src="../../public/bee.svg" alt=""><h2>'+d.date+'</h2></div><textarea aria-label="Notiz" placeholder="Was hast du beobachtet?">'+esc(d.text)+'</textarea>'+(d.photo?'<button class="photo" data-act="attach"><img src="'+photo+'" alt="Foto entfernen">'+icon('close')+'</button>':'')+'<div class="row">'+btn('attach','camera',d.photo?'Foto entfernen':'Beispielfoto hinzufügen')+'<span class="push"></span>'+btn('save','check','Änderung speichern','gold')+'</div></div></div>'
+}
+function remember(){app.querySelectorAll('.feed').forEach(el=>scrolls[el.dataset.feed]=el.scrollTop)}
+function draw(){
+ const combined=current===3
+ app.classList.toggle('combined',combined)
+ const header='<header>'+(current===0?icon('pin')+site(left):brand)+(current===1?choice(left,'links'):'')+'<span class="push"></span>'+btn('settings','settings','Einstellungen')+'</header>'
+ app.innerHTML=(current===0||combined?rail():'')+'<main>'+(combined?'':header)+'<div class="cols">'+journal(left,'links')+((current===1||combined)&&editing?editor():current===2?journal(right,'rechts'):'')+'</div></main>'
+ app.querySelectorAll('.feed').forEach(el=>el.scrollTop=scrolls[el.dataset.feed]||0)
+ if(modal){
+ app.querySelector('main').inert=true
+ if($('aside'))$('aside').inert=true
+ app.insertAdjacentHTML('beforeend','<div class="veil sheet" role="dialog" aria-modal="true">'+(modal==='editor'?editor():'<div class="pop"><div class="row"><h2>'+(modal==='photo'?'Bienenwiese':'Einstellungen')+'</h2><span class="push"></span>'+btn('close','close','Schließen')+'</div>'+(modal==='photo'?'<img src="'+photo+'" alt="Bienenwiese">':'<label><input type="checkbox" id="dark" '+(app.classList.contains('dark')?'checked':'')+'>Dunkelmodus</label>')+'</div>')+'</div>')
+ $('.veil textarea,.veil button')?.focus()
+ }
+}
+function mount(){remember();modal='';editing=0;target=left;draw()}
+function closePanel(){if(modal==="photo"||modal==="settings"){modal="";draw()}else mount();app.querySelector('[data-act="'+focusReturn+'"]')?.focus({preventScroll:true})}
+app.oninput=e=>{
+ const el=e.target,n=el.dataset.find
+ if(n){filters[n]=el.value;const f=$('[data-feed="'+n+'"]');f.innerHTML=entries(n);f.scrollTop=0}
+ if(el.matches('textarea'))draft().text=el.value
+}
+app.onchange=e=>{
+ const el=e.target
+ if(el.id==='dark')app.classList.toggle('dark',el.checked)
+ if(el.dataset.side){
+ const n=+el.value
+ if(el.dataset.side==='links'){if(n===right)right=left;left=n}
+ else{if(n===left)left=right;right=n}
+ mount()
+ }
+}
+app.addEventListener('toggle',e=>{
+ const el=e.target
+ if(el.matches('details')&&el.isConnected){
+  const name=sites[el.dataset.site]
+  if(el.open)expanded.add(name)
+  else expanded.delete(name)
+ }
+},true)
+app.onclick=e=>{
+ if(e.target.matches('.veil'))return closePanel()
+ const a=e.target.closest('button')?.dataset.act
+ if(!a)return
+ remember()
+ const [act,n,key]=a.split(':')
+ if(act==='pick')return pickHive(+n,e.detail>0)
+ if(act==='close')return closePanel()
+ if(act==='settings'||act==='photo'){focusReturn=a;modal=act;return draw()}
+ if(act==='edit'){focusReturn=a;target=+n;editing=+key;modal=current===1||current===3?'':'editor';draw();$('textarea').focus();return}
+ if(!editing)return
+ const d=draft()
+ if(act==='attach'){d.photo=!d.photo;draw()}
+ if(act==='save'){
+ if(!d.text.trim()&&!d.photo){const field=$('textarea');field.setCustomValidity('Schreib eine Notiz oder füge ein Foto hinzu.');field.reportValidity();field.setCustomValidity('');return}
+ Object.assign(data[target].find(x=>x.id===editing),d)
+
+ delete drafts[target+'-'+editing];filters[target]='';
+ editing=0;target=left;modal='';draw()
+ }
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&(modal||editing))closePanel()
+ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&e.target.matches('textarea'))$('[data-act="save"]').click()
+ if((e.metaKey||e.ctrlKey)&&e.key==='f'&&!modal&&$('.search input')){e.preventDefault();$('.search input').focus()}
+})
+function scale(){app.style.zoom=fit?Math.min(1,$('#view').clientWidth/1280):1;$('#zoom').textContent=fit?'Originalgröße':'Einpassen'}
+$('#zoom').onclick=()=>{fit=!fit;scale()}
+window.addEventListener('resize',scale);scale()
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  try { history.replaceState(null, '', url); } catch {}
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if ($(".sheet") || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const initial=Number(new URLSearchParams(location.search).get('v'))-1;
+setActive(variants[initial] ? initial : 3);
+
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+
+
+</script></html>

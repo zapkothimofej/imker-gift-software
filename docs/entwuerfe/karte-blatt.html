@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Karte und Blatt · Imker Logbuch</title>
+<style>
+@font-face{font-family:Allo;src:url(../../app/fonts/allo-variable.woff2);font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;padding:0 0 12px;font:14px system-ui;color:var(--foreground,#392616)}
+.phone,#options{max-width:393px;margin:auto}
+#options{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;gap:4px;flex-wrap:wrap}
+#options select,#options button{border:0;border-radius:10px;padding:8px;color:inherit;background:var(--secondary,#eeeae3);font:inherit;cursor:pointer}
+.phone{--ink:#392616;--paper:#faf7ef;--surface:#fffefa;--muted:#6a6154;--line:#e5dfd1;--honey:#ffc044;--ochre:#954708;--tint:#fff0c9;--green:#3e6444;--h:852px;position:relative;overflow:hidden;height:var(--h);background:var(--paper);color:var(--ink);font:16px/1.45 Allo,system-ui;font-variation-settings:"ROND" 50;border:1px solid var(--line);border-radius:24px;isolation:isolate}
+.phone.dark{--ink:#fff3de;--paper:#191610;--surface:#28231d;--muted:#c9bcaa;--line:#504639;--tint:#493516;--ochre:#ffbf70;--green:#a7d6a5}
+.phone button,.phone textarea{font:inherit;color:inherit;font-variation-settings:inherit;background:none;border:0;padding:0}
+.phone button{cursor:pointer;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:580;transition:transform .15s ease-out}
+.phone button:active{transform:scale(.97)}
+.phone button:disabled{cursor:default;opacity:.5}
+.phone :focus-visible{outline:2px solid var(--ochre);outline-offset:-2px;border-radius:10px}
+svg{width:21px;height:21px;flex:none;vertical-align:middle}
+.screen{height:100%;display:flex;flex-direction:column}
+header,.row,.tools,.tabs,.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header{padding:21px 16px 14px 20px;align-items:flex-start}
+.phone .name{display:block;text-align:left;min-width:0;flex:1}
+.name strong,h1{font-size:28px;line-height:1.13;letter-spacing:-.04em;font-weight:690;overflow-wrap:anywhere;margin:0}
+.name strong{display:flex;align-items:center;gap:6px}.name svg{width:19px}
+small,.sub{display:block;color:var(--muted);font-size:14px;font-weight:460}
+.name small{margin-top:4px}
+.content{padding:0 18px;flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.phone .memo{display:block;text-align:left;width:100%;padding:12px 0 15px;font-weight:460;line-height:1.4}
+.memo .row{color:var(--ochre);font-size:14px;font-weight:620;margin-bottom:5px}
+.memo svg{width:17px}
+.phone textarea{display:block;resize:none;width:100%;font-size:19px;line-height:30px;flex:1;min-height:82px;outline:none}
+textarea::placeholder{color:var(--muted);opacity:.9}
+.pad{display:flex;flex-direction:column;min-height:205px}
+.pad:focus-within{box-shadow:0 0 0 2px var(--ochre)}
+.tools{margin-top:12px}
+.phone .mic{background:var(--honey);border-radius:50%;height:56px;width:56px;flex:none;color:#392616}
+.mic svg{width:26px;height:26px}
+.phone .stop{background:#ad362b;color:white}
+.stop i{width:18px;height:18px;background:white;border-radius:5px}
+.phone .save{background:var(--honey);color:#392616;min-height:52px;border-radius:16px;font-weight:650;font-size:17px;padding:0 16px}
+.phone .save:disabled{background:var(--line);color:var(--muted);opacity:1}
+.phone .save:enabled+.mic,.phone .ready .mic:not(.stop){background:var(--tint);color:var(--ink)}
+.tabs{background:var(--surface);border-top:1px solid var(--line);padding:9px 10px 18px;flex:none}
+.phone .tabs button{flex:1;flex-direction:column;gap:3px;font-size:13px;color:var(--muted);font-weight:500}
+.phone .tabs .on{color:var(--ink);font-weight:670}
+.tabs svg{width:49px;height:27px;padding:3px 13px;border-radius:16px}
+.tabs .on svg{background:var(--honey);color:#392616}
+.page .content{display:flex;flex-direction:column}
+.page .pad{flex:1;min-height:180px;position:relative}
+.page .pad:focus-within{box-shadow:inset 0 0 0 2px var(--ochre)}
+.phone .page textarea{line-height:32px;font-size:18px;background:repeating-linear-gradient(transparent 0 31px,var(--rule) 31px 32px) local;min-height:64px}
+.page{--rule:color-mix(in srgb,var(--ink) 13%,transparent)}
+.page .photos:not(:empty){margin-top:9px}
+.page .tools{flex:none}
+.page .save{margin:12px 17px}
+.date{font-size:14px;color:var(--muted);font-weight:550;font-variant-numeric:tabular-nums}
+.bee .date:after{content:"";position:absolute;right:0;top:50%;width:30px;height:30px;background:url(../../public/bee.svg) center/contain no-repeat;transform:translateY(-50%) rotate(-16deg)}
+.bee .date{padding-right:33px}
+.wave{margin:auto}
+.feld .tabs{background:var(--paper)}
+.register .content{padding:4px 15px 0}
+.register .pad{background:var(--surface);padding:17px 16px 13px;border-radius:0 0 16px 16px;box-shadow:0 1px 2px #41200713}
+.pages{display:flex;align-items:end;gap:4px}
+.phone .pages button{flex:1;border-radius:15px 15px 0 0;background:var(--line);color:var(--muted);font-size:15px}
+.phone .pages .selected{background:var(--surface);color:var(--ink);font-weight:680;min-height:49px;position:relative}
+.pages .selected:before{content:"";position:absolute;top:0;width:36px;height:3px;background:var(--honey);border-radius:6px}
+.register .date{padding-bottom:8px;display:flex;align-items:center;justify-content:space-between}
+.register .date img{width:26px;height:26px}
+.register .tools{display:grid;grid-template-columns:1fr 56px 1fr;margin-top:16px}
+.register .tools .mic{grid-column:2;box-shadow:0 0 0 7px color-mix(in srgb,var(--honey) 16%,transparent)}
+.register .tools .photo{justify-self:start}
+.register .wave{grid-column:3;justify-self:end;gap:2px}
+.register .wave i:nth-child(even){display:none}
+.register .prior{overflow:auto;line-height:32px;font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere;flex:1;background:repeating-linear-gradient(transparent 0 31px,var(--rule) 31px 32px) local}
+.register .prior+.photos{margin-bottom:6px}
+.phone .register .return{margin:12px 15px;background:var(--honey);border-radius:16px;min-height:52px;color:#392616}
+.phone.short .page .memo{font-size:15px;padding-bottom:8px}
+@media(max-width:355px){.name strong{font-size:23px}header{padding-left:14px}.content{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){.phone *{transition:none!important;animation:none!important}}
+
+.card .pad,.cards .content>article{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px}
+.card .date{position:relative;font-size:20px;font-weight:650;letter-spacing:-.03em;color:var(--ink);margin-bottom:12px}
+.phone .card textarea{background:none;line-height:1.55;font-size:18px}
+.card .pad{flex:1}
+.card .content{display:flex;flex-direction:column}
+.phone .card .memo{padding:4px 4px 14px}
+.cards .content>article{margin-top:12px}
+.cards .content>article p{font-size:18px;margin:9px 0 0}
+.cards .content>article .photos:not(:empty){margin-top:10px}
+
+main{display:grid;grid-template-columns:repeat(2,minmax(0,393px));gap:14px;max-width:800px;margin:auto}
+section{min-width:0;container-type:inline-size}
+.phone{width:100%}
+h3{font-size:15px;text-align:center;margin:3px 0 12px}
+.phone .page textarea{line-height:32px;font-size:18px;background:repeating-linear-gradient(transparent 0 31px,color-mix(in srgb,var(--ink) 8%,transparent) 31px 32px) local}
+.soft .pad{border-color:color-mix(in srgb,var(--ink) 8%,transparent);box-shadow:0 3px 9px #39261605}
+.sheetpage{background:var(--surface)}
+.sheetpage .pad{padding:16px 3px 12px;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
+.sheetpage .pad:focus-within{box-shadow:none;border-color:var(--ochre)}
+.phone .sheetpage textarea{margin-inline:-21px;width:calc(100% + 42px);padding-inline:21px;background:repeating-linear-gradient(transparent 0 31px,color-mix(in srgb,var(--ink) 11%,transparent) 31px 32px) local}
+.sheetpage .date{color:var(--ochre)}
+.sheetpage .save{margin-top:0}
+.sheetpage .tools{margin-inline:-5px}
+@container(max-width:355px){.name strong{font-size:23px}.card .date{font-size:17px}.page .photos img{width:56px}.content{padding-inline:12px}.phone .sheetpage textarea{margin-inline:-15px;width:calc(100% + 30px);padding-inline:15px}}
+@media(max-width:639px){main{grid-template-columns:1fr;max-width:393px}section:not(.active){display:none}h3{display:none}}
+@media(min-width:640px){#switch{display:none}}
+#switch{text-align:center;margin-bottom:8px}#switch button{border:0;border-radius:10px;font:inherit;padding:10px;background:var(--secondary,#eeeae3);color:inherit}#switch button[aria-pressed=true]{background:var(--primary,#392616);color:var(--primary-foreground,white)}
+</style>
+<div id="options"><select aria-label="Bildschirmhöhe" id="size"><option value="852">iPhone 14 Pro</option><option value="660">Safari · 660 px</option></select><button id="theme">Dunkel</button><button id="reset">Zurücksetzen</button></div>
+<div id="switch"><button aria-pressed="true">Weiche Karte</button> <button aria-pressed="false">Ganzes Blatt</button></div>
+<main id="stage"><section class="active"><h3>Weiche Karte</h3><div class="phone"></div></section><section><h3>Ganzes Blatt</h3><div class="phone"></div></section></main>
+<p style="text-align:center;font-size:13px">Beispieldiktat · kein Mikrofonzugriff · lokale Vorschau</p>
+<script>
+const paths={"check": "M4 12l5 5L20 6", "down": "M6 9l6 6 6-6", "next": "M4 12h16M14 6l6 6-6 6", "mic": "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3", "camera": "M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z", "edit": "M4 16 16.7 3.3a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4", "settings": "M10 2h4l.6 2.4 1.8.8 2.2-1.3 2.8 2.8-1.3 2.2.8 1.8L23 11v2l-2.1.3-.8 1.8 1.3 2.2-2.8 2.8-2.2-1.3-1.8.8L14 22h-4l-.6-2.4-1.8-.8-2.2 1.3-2.8-2.8 1.3-2.2-.8-1.8L1 13v-2l2.1-.3.8-1.8-1.3-2.2 2.8-2.8 2.2 1.3 1.8-.8Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0", "hive": "M2 8l10-6 10 6M4 7v13h16V7M4 11h16M4 15h16M10 18h4M3 20h18", "book": "M5 5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1-2-2ZM5 19q0-2 2-2h12M9 7h6M9 11h4", "close": "M6 6l12 12M6 18L18 6", "repeat": "M4 10a8.3 8.3 0 1 1 1.7 8M4 4v6h6"};
+const $=s=>document.querySelector(s),icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>';
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const hives=['Obstwiese Nord 3','Obstwiese Nord 2','Obstwiese am südlichen Waldrand 12'];
+const speech='Flugloch kontrolliert und Mäusegitter gereinigt. Die Bienen sitzen ruhig. Nach dem nächsten Schneefall noch einmal nachsehen.';
+const make=()=>hives.map((_,i)=>({text:'',photos:[],entries:i===2?[]:[{title:'13. Dezember',text:i?'Futtervorrat geprüft. Gewicht in zwei Wochen kontrollieren.':'Mäusegitter sitzt fest. Nach dem Schneefall das Flugloch prüfen.',photos:[]},{title:'7. Dezember',text:'Bodenschieber gereinigt. Die Beute steht trocken.',photos:[]}]}));
+let data=make(),idx=0,mode='write',recording=false,writing=false,timer,marked=false;
+const hive=()=>data[idx],has=()=>hive().text.trim()||hive().photos.length;
+const act=(cmd,label,text,cls='',disabled=false)=>'<button type="button" class="'+cls+'" data-act="'+cmd+'" aria-label="'+label+'" '+(disabled?'disabled':'')+'>'+text+'</button>';
+const input=()=>'<textarea aria-label="Notiz zur Durchsicht" placeholder="Was hast du heute gemacht?" '+(recording?'readonly':'')+'>'+esc(hive().text)+'</textarea>';
+const wave=()=>'<div class="wave" aria-label="Beispieldiktat läuft">'+Array.from({length:11},(_,i)=>'<i style="animation-delay:-'+i*135+'ms;height:'+(7+Math.sin(i*1.6)**2*17)+'px"></i>').join('')+'<time>0:00</time></div>';
+const mic=()=>act('mic',recording?'Diktat stoppen':'Beispieldiktat starten',recording?'<i></i>':icon('mic'),'mic'+(recording?' stop':''));
+const photo=()=>act('photo','Beispielfoto hinzufügen',icon('camera'),'photo',recording||hive().photos.length>=3);
+const save=()=>act('save','Eintrag speichern','Eintrag speichern','save',recording||!has());
+const photos=(p,edit=false)=>'<div class="photos">'+p.map((x,i)=>{const img='<img src="../../public/bienenwiese.webp" alt="Bienenstand" style="object-position:'+x+'% center">';return edit?act('remove'+i,'Foto '+(i+1)+' entfernen',img,'',recording):img}).join('')+'</div>';
+function memo(){let last=hive().entries[0];return last?act('last','Letzten Besuch öffnen','<span class="row">Letzter Besuch · '+last.title+icon('down')+'</span>'+esc(last.text.length>95?last.text.slice(0,92)+'…':last.text||'Foto ansehen'),'memo',recording):''}
+function pad(inner,cls=''){return '<div class="pad '+cls+(has()?' ready':'')+'">'+inner+'</div>'}
+const dateLabel='Donnerstag, 17. Dezember';
+function rand(){return '<div class="content">'+memo()+pad('<div class="date">'+dateLabel+'</div>'+input()+photos(hive().photos,true)+'<div class="tools">'+photo()+(recording?wave():'')+mic()+'</div>')+'</div>'+save()}
+function article(e){return '<article><h2>'+e.title+'</h2><p>'+esc(e.text)+'</p>'+photos(e.photos)+'</article>'}
+function journal(){return '<div class="content">'+(marked?'<div role="status" class="done">'+icon('check')+' In der Vorschau gespeichert</div>':'<h1>Journal</h1>')+(hive().entries.map(article).join('')||'<p>Noch kein Eintrag</p>')+act('write','Neue Durchsicht','Neue Durchsicht','again')+'</div>'}
+const choices=()=>hives.map((h,i)=>act('choose'+i,h,'<span>'+h+'<small>Stand am Waldrand</small></span>'+(idx===i?icon('check'):''),'line')).join('');
+const stage=$('#stage'),phones=[...document.querySelectorAll('.phone')];
+function render(i){
+const head='<header>'+act('hives','Volk wechseln','<strong>'+hives[idx]+icon('down')+'</strong><small>Stand am Waldrand</small>','name',recording)+act('settings','Einstellungen',icon('settings'),'',recording)+'</header>';
+const tabs='<div class="tabs">'+['Durchsicht','Journal','Völker'].map((t,j)=>act(['write','journal','hives'][j],t,icon(['edit','book','hive'][j])+t,(mode==='write'?0:1)===j?'on':'',recording)).join('')+'</div>';
+return '<div class="screen '+(mode==='journal'?'cards':i===0?'page card bee soft':'page card bee sheetpage')+'">'+head+(mode==='journal'?journal():rand())+tabs+'</div>'}
+function draw(){phones.forEach((p,i)=>p.innerHTML=render(i))}
+let owner;
+let trigger;
+function sheet(title,body){trigger=document.activeElement;owner.querySelector('.screen').inert=true;owner.insertAdjacentHTML('beforeend','<div class="overlay"><div class="sheet" role="dialog" aria-modal="true" aria-label="'+title+'"><div class="row"><h2>'+title+'</h2>'+act('close','Schließen',icon('close'))+'</div>'+body+'</div></div>');$('.sheet button').focus({preventScroll:true})}
+function closeSheet(){let overlay=$('.overlay');if(!overlay)return;overlay.parentElement.querySelector('.screen').inert=false;overlay.remove();trigger?.focus({preventScroll:true})}
+function sync(source){for(const p of phones){const field=p.querySelector('textarea');if(field&&field!==source){field.value=hive().text;field.scrollTop=recording?field.scrollHeight:source?.scrollTop||0}const s=p.querySelector('.save');if(s)s.disabled=!has()||recording;p.querySelector('.pad')?.classList.toggle('ready',!!has())}}
+function stop(){clearInterval(timer);recording=false}
+function dictate(){
+if(recording){stop();draw();return}
+writing=true;recording=true;let old=hive().text.trimEnd(),words=speech.split(' '),n=0,t=Date.now();
+function step(){hive().text=(old?old+' ':'')+words.slice(0,++n).join(' ');sync();document.querySelectorAll('time').forEach(el=>el.textContent='0:0'+Math.floor((Date.now()-t)/1000));if(n>words.length){stop();draw();document.querySelectorAll('textarea').forEach(el=>el.scrollTop=el.scrollHeight)}}
+draw();step();timer=setInterval(step,360)}
+function theme(){phones.forEach(p=>p.classList.toggle('dark'));$('#theme').textContent=phones[0].classList.contains('dark')?'Hell':'Dunkel'}
+document.querySelectorAll('#switch button').forEach((btn,i)=>btn.onclick=()=>{closeSheet();phones.forEach((p,j)=>{p.parentElement.classList.toggle('active',i===j);document.querySelectorAll('#switch button')[j].setAttribute('aria-pressed',i===j)})});
+draw();
+stage.addEventListener('input',e=>{if(e.target.matches('textarea')){hive().text=e.target.value;sync(e.target)}});
+stage.addEventListener('click',e=>{
+if(e.target.matches('.overlay'))return closeSheet();
+const cmd=e.target.closest('button')?.dataset.act;if(!cmd)return;
+owner=e.target.closest('.phone');if($('.overlay')&&!e.target.closest('.overlay'))closeSheet();
+if(cmd==='close')return closeSheet();
+if(cmd==='mic')return dictate();
+if(cmd==='hives')return sheet('Völker',choices());
+if(cmd==='settings')return sheet('Vorschau',act('color','Farbschema wechseln','Darstellung wechseln '+icon('repeat'),'line')+'<p>Text und Bilder bleiben nur in dieser Vorschau. Die Kamera fügt ein Beispielbild hinzu.</p>');
+if(cmd==='color'){theme();closeSheet();return}
+if(recording)return;
+if(cmd==='last'||cmd.startsWith('read'))return sheet('Durchsicht',article(hive().entries[cmd==='last'?0:+cmd.slice(4)]));
+if(cmd==='type'){writing=true;draw();$('textarea').focus();return}
+if(cmd.startsWith('choose')){idx=Number(cmd.slice(6));writing=false;marked=false}
+if(cmd==='photo'){hive().photos.push([0,100,50][hive().photos.length]);writing=true}
+if(cmd.startsWith('remove'))hive().photos.splice(+cmd.slice(6),1);
+if(cmd==='save'&&has()){hive().entries.unshift({title:'Heute, '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),text:hive().text.trim(),photos:hive().photos});hive().text='';hive().photos=[];writing=false;mode='journal';marked=true}
+if(cmd==='write'||cmd==='journal'){mode=cmd;marked=false;writing=false}
+draw()
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(recording){stop();draw()}else closeSheet()}if(e.key==='Tab'&&$('.overlay')){const buttons=$('.sheet').querySelectorAll('button'),first=buttons[0],last=buttons[buttons.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
+$('#size').onchange=e=>{phones.forEach(p=>{p.style.setProperty('--h',e.target.value+'px');p.classList.toggle('short',e.target.value==='660')})};
+$('#theme').onclick=theme;
+$('#reset').onclick=()=>{stop();data=make();idx=0;mode='write';writing=marked=false;draw()};
+</script></html>

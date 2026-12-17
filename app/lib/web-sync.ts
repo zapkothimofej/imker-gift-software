@@ -1,6 +1,6 @@
 import type { StoredState } from "./hive-state";
 import type { Translate } from "../hooks/use-language";
-import { journal, mergeHive, mergeNote, JournalConflict, sortNotes } from "./journal-sync";
+import { journal, hasAdditions, mergeHive, mergeNote, JournalConflict, sortNotes } from "./journal-sync";
 
 export type WebAccount = {
   userId: string;
@@ -97,4 +97,12 @@ export function copyJournal(current: StoredState | null, incoming: StoredState) 
   for (const h of source.hives) mapped.set(h.id, hives.add(h));
   for (const n of source.notes) notes.add({ ...n, hiveId: mapped.get(n.hiveId)! });
   return { hives: hives.values(), notes: sortNotes(notes.values()) };
+}
+
+export function copyIntoManager(
+  manager: { original: string | null; data: StoredState; applyCopy: (merged: StoredState, unchanged: boolean) => boolean },
+  incoming: StoredState,
+) {
+  const merged = copyJournal(manager.original === null ? null : manager.data, incoming);
+  return manager.applyCopy(merged, !!manager.original && !hasAdditions(merged, manager.data));
 }

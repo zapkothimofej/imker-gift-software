@@ -62,4 +62,15 @@ CREATE TABLE IF NOT EXISTS beta_dodo_test (
   checkout_url text,
   checkout_created_at timestamptz
 );
+ALTER TABLE beta_dodo_test ADD COLUMN IF NOT EXISTS checkout_product text;
 ALTER TABLE beta_dodo_test ENABLE ROW LEVEL SECURITY;
+
+-- Immutable attachments stay out of journal snapshots and revision history.
+CREATE TABLE IF NOT EXISTS journal_photos (
+  account_id uuid NOT NULL REFERENCES beta_accounts(id) ON DELETE CASCADE,
+  note_id text NOT NULL,
+  slot smallint NOT NULL CHECK (slot BETWEEN 0 AND 2),
+  jpeg bytea NOT NULL CHECK (octet_length(jpeg) BETWEEN 4 AND 1500000),
+  PRIMARY KEY (account_id, note_id, slot)
+);
+ALTER TABLE journal_photos ENABLE ROW LEVEL SECURITY;

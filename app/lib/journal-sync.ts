@@ -9,6 +9,10 @@ import type {
 } from "./hive-state";
 import type postgres from "postgres";
 
+export function validPhotoNoteId(id: unknown): id is string {
+  return typeof id === "string" && id.length <= 100 && /^note-[0-9]+-[a-f0-9]+$/.test(id);
+}
+
 export class JournalConflict extends Error {}
 export class InvalidJournal extends Error {}
 
@@ -169,7 +173,7 @@ export function changeNote(note: Note, action: NoteAction, id: string): Note {
 // Only compare a union against one of its inputs: it can only gain records.
 export function hasAdditions(merged: StoredState, base: StoredState) {
   const size = (s: StoredState) =>
-    s.notes.reduce((n, r) => n + (r.changes?.length ?? 0), 0) +
+    s.notes.reduce((n, r) => n + (r.changes?.length ?? 0) + (r.photoCount ?? 0), 0) +
     s.hives.reduce((n, h) => n + (h.changes?.length ?? 0), 0);
   return (
     merged.notes.length !== base.notes.length ||
@@ -201,6 +205,7 @@ export function journal(value: unknown): StoredState {
       createdAt = text(n.createdAt);
     if (
       seen.has(id) ||
+      (n.photoCount !== undefined && (!validPhotoNoteId(id) || !Number.isInteger(n.photoCount) || n.photoCount < 1 || n.photoCount > 3)) ||
       !ids.has(hiveId) ||
       !Number.isFinite(Date.parse(createdAt))
     )
@@ -212,6 +217,7 @@ export function journal(value: unknown): StoredState {
       done: text(n.done, false),
       next: text(n.next, false),
       createdAt,
+      ...(n.photoCount ? { photoCount: n.photoCount } : {}),
       ...noteChanges(n),
     };
   });
@@ -250,8 +256,11 @@ export function mergeNote(a: Note, b: Note): Note {
   if (original.id !== other.id || original.hiveId !== other.hiveId ||
       original.createdAt !== other.createdAt || original.done !== other.done || original.next !== other.next)
     throw new JournalConflict();
-  if (!right.length) return a;
-  if (!left.length) return b;
+  if (a.photoCount && b.photoCount && a.photoCount !== b.photoCount) throw new JournalConflict();
+  if (!right.length && (!b.photoCount || a.photoCount)) return a;
+  if (!left.length && (!a.photoCount || b.photoCount)) return b;
+  // Older clients omit attachment metadata when editing text.
+  if (b.photoCount) original.photoCount = b.photoCount;
   const changes = union(left, right).sort(compareChanges);
   return changes.length ? { ...original, changes } : original;
 }

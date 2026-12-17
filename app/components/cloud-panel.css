@@ -1,0 +1,81 @@
+.cloud-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 0;
+  align-items: start;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+}
+.account-section { scroll-margin-top: calc(20px + env(safe-area-inset-top)); }
+.account-section:focus:not(:focus-visible) { outline: none; }
+.cloud-panel > div {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 18px 17px 6px;
+  min-width: 0;
+}
+.cloud-panel > div > h2 { font-size: 23px; margin-bottom: 5px; }
+.cloud-panel > div > p { margin: 4px 0 10px; font-size: 16px; }
+.cloud-panel > div > p:not([role=alert]) { color: var(--muted); }
+.cloud-panel .sync-label { display: flex; align-items: center; gap: 8px; }
+.cloud-panel .sync-label[data-synced=true] { color: var(--leaf); }
+.settings-action {
+  display: flex;
+  width: 100%;
+  gap: 11px;
+  align-items: center;
+  min-height: 50px;
+  padding-block: 10px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 525;
+  cursor: pointer;
+  position: relative;
+  isolation: isolate;
+}
+.settings-action:not(.sign-out) > svg:first-child { color: light-dark(#806344, var(--muted)); }
+a.settings-action { color: inherit; text-decoration: none; }
+.settings-action[aria-expanded] > svg:last-child { margin-left: auto; }
+.settings-action[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
+.settings-action + .settings-action::after {
+  content: "";
+  position: absolute;
+  inset: 0 8px auto;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+.cloud-panel .settings-action {
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: 10px;
+}
+.settings-action.version { font-size: 15px; color: var(--muted); padding-left: 38px; font-variant-numeric: tabular-nums; }
+.settings-action.sign-out { color: var(--rust); }
+.cloud-panel a.primary {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  text-decoration: none; margin: 16px 0 10px; min-height: 48px;
+}
+.cloud-panel label { position: relative; }
+.cloud-panel label:focus-within { outline: 3px solid var(--focus); outline-offset: 3px; }
+.cloud-panel label:has(:disabled) { opacity: .6; cursor: default; }
+.settings-action::before {
+  content: "";
+  inset: 3px 0;
+  border-radius: 10px;
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .settings-action:not(:disabled,:has(:disabled)):hover::before { background: var(--paper); }
+  .settings-action.sign-out:hover::before { background: var(--error-bg); }
+}
+.cloud-panel input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+@media (min-width: 760px) {
+  .cloud-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cloud-panel > div { padding-inline: 21px; }
+}
+.journal-shell .settings-action { font-size: 17px; min-height: 50px; }

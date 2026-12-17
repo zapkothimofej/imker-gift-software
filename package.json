@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "tsc --noEmit",
-    "test": "node --test tests/smoke.test.mjs tests/beta-build.test.mjs",
+    "test": "node --test tests/smoke.test.mjs",
     "test:ui": "npm run build && node --test tests/ui.test.mjs",
     "test:all": "npm test && npm run test:logic && npm run test:ui",
     "test:beta": "sh tests/run-beta.sh",

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { authCode, authOptions, sendCode, verifyCode } from "../app/lib/web-auth.ts";
 import { changeHive, hiveLists, hiveName, isArchived, mergeJournal, hasAdditions, InvalidJournal, JournalConflict, noteCounts } from "../app/lib/journal-sync.ts";
-import { hiveCardLabel, journalDate, lastEntryTime } from "../app/lib/hive-state.ts";
+import { matchesNote, formatDate, hiveCardLabel, journalDate, lastEntryTime, searchNotes } from "../app/lib/hive-state.ts";
 import { limited, sameSite } from "../app/lib/web-requests.ts";
 
 test("journal dates use local calendar days and keep the time for older versions", () => {
@@ -182,4 +182,94 @@ test("older clients can rename after moves without losing location history", asy
   const merged = mergeJournal(state(renamed),state(archived));
   assert.equal(isArchived(merged.hives[0]),true);
   assert.deepEqual(forJournalClient({revision:2,journal:merged},true).journal.hives[0].changes.find(c=>c.kind==="move").site,site);
+});
+
+const note = {
+  done: "Futtervorrat prüfen, Кормовые запасы",
+  next: "Königin ansehen, проверить улей",
+  createdAt: new Date(2026, 11, 13, 16, 40).toISOString()
+};
+
+test("keeps empty searches and literal substrings in both fields", () => {
+  for (const query of ["   ", " VORRAT ", "prüfen, К", "ÖNIG", "УЛЕ"]) {
+    assert.ok(matchesNote(note, query, ""), query);
+  }
+});
+
+test("requires every word in the note, including parts of compounds", () => {
+  for (const query of ["Futter prüfen", "prüfen   FUTTER", "проверить корм"]) {
+    assert.ok(matchesNote(note, query, ""), query);
+  }
+  assert.equal(matchesNote(note, "Futter wiegen", ""), false);
+  assert.equal(matchesNote(note, "Futter Dezember", "13. Dezember"), false);
+});
+
+test("keeps localized labels and formatted date and time searches", () => {
+  for (const label of ["Heute, 16:40", "Сегодня, 16:40", "13. Dezember", "13 декабря"]) {
+    assert.ok(matchesNote(note, label.toUpperCase(), label), label);
+    assert.ok(matchesNote(note, label.slice(2, 6), label), label);
+  }
+  for (const query of [formatDate(note.createdAt), "16:40", "2026"]) {
+    assert.ok(matchesNote(note, query, ""), query);
+  }
+});
+
+test("matches the local calendar date even behind a relative label", () => {
+  for (const query of ["13 Dezember", "13. Dezember", "13.12", "13.12.2026", "13 ДЕКАБРЯ"]) {
+    assert.ok(matchesNote(note, query, "Heute, 16:40"), query);
+  }
+});
+
+test("does not match another day, month, year or digits spanning date fields", () => {
+  for (const query of ["3 Dezember", "3. Dezember", "3 декабря", "3.12", "13.1", "12.20", "13.12.2025", "13 Januar"]) {
+    assert.equal(matchesNote(note, query, "13. Dezember"), false, query);
+  }
+});
+
+test("indexed search matches matchesNote across text, dates, pagination and editedResult", () => {
+  const today = new Date(2026, 11, 17, 0, 0, 0);
+  const now = new Date(2026, 11, 17, 15, 30, 0).getTime();
+  const samples = [
+    ["Futtervorrat prüfen, Кормовые запасы", "Königin ansehen, проверить улей"],
+    ["Brutnest kontrolliert, 6 Waben", "Futter prüfen"],
+    ["13.12 Kontrolle am Stand, 16:40 Uhr", ""],
+    ["Varroabehandlung 2025 .. fertig", "14:10 wieder schauen"],
+    ["Осмотрел рамки, расплод плотный", "Проверить корм"],
+  ];
+  const entries = Array.from({ length: 80 }, (_, i) => ({
+    id: `n-${i}`,
+    hiveId: `h-${i % 4}`,
+    done: samples[i % samples.length][0] + ` #${i}`,
+    next: samples[i % samples.length][1],
+    createdAt: new Date(now - i * 3600000 * 37).toISOString(),
+  }));
+  const queries = [
+    "", "   ", "a", ".", "..", ":", ", ", "г.", "Königin", "zzzzz",
+    "Futter prüfen", "Futter Futter", "17.12.0000", "prüfen   FUTTER", "проверить корм", "Futter Dezember",
+    "Heute", "Heute, 15:30", "Сегодня", "Dezember", "dez", "декабря",
+    "17 Dezember", "17.12", "17.12.2026", "13 Dezember", "13. Dezember 2025",
+    "13 декабря 2025 г.", "3.12", "13.12.202", "2026", "2025", "15:30", "14:10",
+    "17.12.2026, 15:30", "e ", "heute ", "brutnest waben",
+  ];
+  for (const lang of ["de", "ru"]) {
+    for (const query of queries) {
+      for (const editedResult of ["", "n-0", "n-75"]) {
+        for (const limit of [5, 30, 100]) {
+          const text = query.trim().toLowerCase();
+          let refOutside = "";
+          const refAll = !text ? entries : entries.filter(item => {
+            if (matchesNote(item, text, journalDate(item.createdAt, lang, today))) return true;
+            if (item.id !== editedResult) return false;
+            refOutside = item.id;
+            return true;
+          });
+          const refSlice = refAll.slice(0, limit);
+          const got = searchNotes(entries, query, lang, today, limit, editedResult);
+          assert.deepEqual(got.notes.map(n => n.id), refSlice.map(n => n.id), `${lang} ${query} ${editedResult} ${limit}`);
+          assert.equal(got.hasMore, refAll.length > limit, `hasMore ${lang} ${query}`);
+          assert.equal(got.outside, refSlice.some(n => n.id === refOutside) ? refOutside : "", `outside ${lang} ${query}`);
+        }
+      }
+    }
+  }
 });

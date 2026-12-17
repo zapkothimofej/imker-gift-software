@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#faf7ef">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#191612">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf7ef">
   <title>Imker Logbuch</title>
   <style>
     *{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100svh;background:#faf7ef;color:#392616;font:17px/1.5 system-ui,sans-serif}
@@ -12,6 +14,10 @@
     a:focus-visible{outline:3px solid #845312;outline-offset:3px}a+a{margin-top:8px}
     @media(hover:hover) and (pointer:fine){main a:first-of-type:hover{background:#ffb528}a+a:hover{text-decoration:underline;text-underline-offset:.2em}}
     a:first-of-type{background:#ffc044}[hidden]{display:none}
+    @media(prefers-color-scheme:dark){
+      body{background:#191612;color:#fff3de}p{color:#c9bcaa}
+      a:first-of-type{color:#392616}a:focus-visible{outline-color:#ffc044}
+    }
     @media(display-mode:standalone){body{min-height:100lvh}}
   </style>
 </head>

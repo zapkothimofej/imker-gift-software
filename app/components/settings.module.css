@@ -1,50 +1,81 @@
-.header { flex-wrap: wrap; }
+header.header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+}
 .header button {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.header h1 {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(22px, 6.8vw, 30px);
+  overflow-wrap: anywhere;
+}
+.overview {
+  display: grid;
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.overview h2 {
+  margin: 0 0 8px 14px;
+  font-size: 21px;
+}
+.account, .card, div.cloud > div {
   background: var(--surface);
-  border: 1px solid var(--field);
-  border-radius: 15px;
-  padding-inline: 12px;
-  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
 }
-@media (hover: hover) {
-  .header button:hover { background: var(--cream); }
-}
-@media (max-width: 374px) {
-  .header button { padding-inline: 8px; }
-  .header h1 { font-size: 26px; }
-}
-.languages label {
+.account {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  min-height: 51px;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  text-align: left;
+  font-size: 18px;
+}
+.account small {
+  display: block;
+  font-size: 15px;
+  font-weight: 450;
+}
+.account small, .account svg:last-child, .choice { color: var(--muted); }
+.account svg:last-child, .choice { margin-left: auto; }
+@media (hover: hover) {
+  .header button:hover, .account:hover { background: var(--cream); }
+}
+.card { padding-inline: clamp(12px, 4vw, 18px); }
+.card label, .card > button {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
   font-size: 17px;
   font-weight: 525;
 }
-.languages label + label { border-top: 1px solid var(--line); }
+.card label {
+  flex-wrap: wrap;
+  gap: 0 6px;
+  padding-block: 6px;
+}
+.card label + label { border-top: 1px solid var(--line); }
+.card > button + button::after { inset-inline: 0; }
+.card > button > svg:first-child { color: var(--muted); }
 .choice { position: relative; }
 .choice svg {
   position: absolute;
-  right: 8px;
+  right: 0;
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;
 }
-.languages select {
+.choice select {
   appearance: none;
-  min-height: 44px;
+  padding-inline: 6px 22px;
   font: inherit;
-  color: var(--ink);
-  background: var(--paper);
-  padding: 0 30px 0 12px;
-  border-radius: 12px;
+  border-radius: 10px;
 }
-@media (max-width: 354px) {
-  .languages label { font-size: 16px; }
-  .languages select { padding-inline: 8px 26px; }
+@media (max-width: 374px) {
+  .card label { font-size: 16px; }
 }

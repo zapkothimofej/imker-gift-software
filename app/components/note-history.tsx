@@ -1,14 +1,20 @@
-import { useMemo, useRef, useState } from "react";
-import { Sheet } from "./sheet";
+import "./note-history.css";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { HiveManager } from "../hooks/use-hive-manager";
 import { previousTexts } from "../lib/journal-sync";
 import { Translation } from "./translation";
-import { formatDate, journalDate, type Note } from "../lib/hive-state";
+import { formatDate, journalDate, searchNotes, type Note } from "../lib/hive-state";
+import { SavedPhotos } from "./entry-photos";
+import { Sheet } from "./sheet";
 import { Icon } from "./app-icon";
 
 import type { Translate } from "../hooks/use-language";
 
 type Props = {
+  desktop: boolean;
+  desktopActions: ReactNode;
+  allHives: boolean;
+  scope: (all: boolean) => void;
   manager: HiveManager;
   t: Translate;
   limit: number;
@@ -26,7 +32,7 @@ type Props = {
 };
 
 export function NoteHistory({
-  manager,
+  manager, desktop, desktopActions, allHives, scope,
   t,
   draftText,
   inTrash,
@@ -42,49 +48,198 @@ export function NoteHistory({
   more,
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const [prevHiveId, setPrevHiveId] = useState(manager.hive.id);
   const [removing, setRemoving] = useState<Note>();
-  const entries = inTrash ? manager.trash : manager.hiveNotes;
+  const [searchOpen, setSearchOpen] = useState(false);
+  if (prevHiveId !== manager.hive.id) {
+    setPrevHiveId(manager.hive.id);
+    if (removing !== undefined) setRemoving(undefined);
+    if (searchOpen) setSearchOpen(false);
+  }
+  const names = useMemo(() => new Map(manager.visible.map(hive => [hive.id, manager.displayName(hive)])),
+    [manager.visible, manager.displayName]);
+  const entries = inTrash
+    ? manager.trash
+    : allHives
+      ? manager.allActiveNotes
+      : manager.hiveNotes;
   const { language } = manager.locale;
-  const text = query.trim().toLowerCase();
   const day = new Date().setHours(0, 0, 0, 0);
   const today = useMemo(() => new Date(day), [day]);
-  const { notes, outside } = useMemo(() => {
-    if (!text || inTrash) return { notes: entries, outside: "" };
-    const numeric = /^[\d.,:\s]+$/.test(text);
+  const searchResult = useMemo(() => {
+    if (inTrash) {
+      return { notes: entries.slice(0, limit), hasMore: entries.length > limit, outside: "" };
+    }
     // Keep an edited result in place until the next search, even if the edit
     // removed the matching word. This also keeps its keyboard focus target.
-    let outside = "";
-    const notes = entries.filter(note => {
-      if (note.done.toLowerCase().includes(text) || note.next.toLowerCase().includes(text) ||
-          (numeric && formatDate(note.createdAt).includes(text)) ||
-          journalDate(note.createdAt, language, today).toLowerCase().includes(text)) return true;
-      if (note.id !== editedResult) return false;
-      outside = note.id;
-      return true;
-    });
-    return { notes, outside };
-  }, [entries, text, editedResult, inTrash, language, today]);
-  const originals = useMemo(() => new Map(manager.data.notes.map(note => [note.id, note])), [manager.data.notes]);
+    return searchNotes(entries, query, language, today, limit, editedResult);
+  }, [entries, query, editedResult, inTrash, language, today, limit]);
+  const prevNotesRef = useRef<Note[]>([]);
+  const notes = useMemo(() => {
+    const prev = prevNotesRef.current;
+    const next = searchResult.notes;
+    if (prev.length === next.length && prev.every((item, index) => item === next[index])) {
+      return prev;
+    }
+    prevNotesRef.current = next;
+    return next;
+  }, [searchResult.notes]);
+  const { hasMore, outside } = searchResult;
+  const originals = manager.originals;
   const trashCount = manager.trash.length;
-  const searchable = entries.length > 5 || query !== "" || trashCount > 0;
-  function showTrash(open: boolean) {
+  const expanded = searchOpen || !!query || allHives;
+  useEffect(() => {
+    if (!desktop || inTrash) return;
+    function shortcut(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f" || event.altKey || event.shiftKey) return;
+      if (!input.current || input.current.closest("[inert]") || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      input.current.focus();
+      input.current.select();
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [desktop, inTrash]);
+  function closeSearch() {
+    scope(false);
     search("");
+    setSearchOpen(false);
+  }
+  function showTrash(open: boolean) {
+    closeSearch();
     setTrashOpen(open);
   }
   function resetSearch() {
+    setSearchOpen(true);
     search("");
     input.current?.focus();
   }
+  const actionsRef = useRef({ edit, revise: manager.revise, showTrash });
+  useLayoutEffect(() => {
+    actionsRef.current = { edit, revise: manager.revise, showTrash };
+  });
+  const accountUserId = manager.account?.userId;
+  const trashRemaining = inTrash ? entries.length : 0;
+  const articleList = useMemo(() => notes.map((note) => {
+    const history = note.changes?.length
+      ? previousTexts(originals.get(note.id) ?? note)
+      : [];
+    return (
+      <article key={note.id}>
+        {allHives && <small className="result-hive">{t("Улей", "Volk")} {names.get(note.hiveId)}</small>}
+        <header>
+          <div className="note-date">
+            <h2><time dateTime={note.createdAt} title={formatDate(note.createdAt)}>
+              {journalDate(note.createdAt, language, today)}
+            </time></h2>
+            {!inTrash && saved === note.id && outside !== note.id && (
+              <small role="status">
+                <Icon name="check" size={15} />
+                {t("Сохранено", "Gespeichert")}
+              </small>
+            )}
+          </div>
+          {!inTrash && (
+            <>
+              <button className="circle" id={"edit-" + note.id}
+                aria-label={t("Изменить", "Bearbeiten")} onClick={() => actionsRef.current.edit(note)}>
+                <Icon name="edit" size={20} />
+              </button>
+              <button className="circle" aria-label={t("Удалить", "Löschen")} onClick={() => setRemoving(note)}>
+                <Icon name="trash" size={18} />
+              </button>
+            </>
+          )}
+        </header>
+        {outside === note.id && <p className="search-updated" role="status">
+          <Icon name="check" size={18} />
+          {t("Сохранено. Запись больше не соответствует запросу.", "Gespeichert. Der Eintrag passt nicht mehr zur Suche.")}
+        </p>}
+        <Translation key={JSON.stringify([note.done, note.next])} text={[note.done, note.next]} t={t}>
+          {([done, next]) => (
+            <>
+              {note.done && (
+                <>
+                  {note.next && <h3><Icon name="check" size={16} />{t("Сделано", "Erledigt")}</h3>}
+                  <p>{note.done}</p>
+                  {done && <p className="translated" role="status" lang="de">{done}</p>}
+                </>
+              )}
+              {!!note.photoCount && <SavedPhotos id={note.id} user={accountUserId} t={t} />}
+              {note.next && (
+                <>
+                  <h3 className="next"><Icon name="next" size={16} />{t("Следующий осмотр", "Nächste Durchsicht")}</h3>
+                  <p>{note.next}</p>
+                  {next && <p className="translated" role="status" lang="de">{next}</p>}
+                </>
+              )}
+            </>
+          )}
+        </Translation>
+        {inTrash ? (
+          <button
+            className="restore"
+            onClick={() => {
+              if (
+                actionsRef.current.revise(note, { kind: "restore" }) &&
+                trashRemaining === 1
+              ) {
+                actionsRef.current.showTrash(false);
+              }
+            }}
+          >
+            {t("Восстановить", "Wiederherstellen")}
+          </button>
+        ) : (
+          history.length > 0 && (
+            <details className="versions">
+              <summary>
+                {t("Предыдущие версии", "Frühere Versionen")} ({history.length})
+                <Icon name="down" size={18} />
+              </summary>
+              {history.map((version, index) => (
+                <div key={index}>
+                  <strong>{journalDate(version.at, language, today, true)}</strong>
+                  {version.done && (
+                    <p>
+                      <span>{t("Сделано", "Erledigt")} · </span>{version.done}
+                    </p>
+                  )}
+                  {version.next && (
+                    <p>
+                      <span>{t("Следующий осмотр", "Nächste Durchsicht")} · </span>{version.next}
+                    </p>
+                  )}
+                  <button
+                    className="restore"
+                    onClick={() =>
+                      actionsRef.current.revise(note, {
+                        kind: "edit",
+                        done: version.done,
+                        next: version.next,
+                      })
+                    }
+                  >
+                    {t(
+                      "Вернуть эту версию",
+                      "Diese Version wiederherstellen",
+                    )}
+                  </button>
+                </div>
+              ))}
+            </details>
+          )
+        )}
+      </article>
+    );
+  }), [notes, allHives, names, language, today, inTrash, saved, outside, originals, accountUserId, t, trashRemaining]);
   const toggle = trashCount > 0 && (
     <button className="trash-toggle" onClick={() => showTrash(true)}>
       <Icon name="trash" size={18} />
       {t("Корзина", "Papierkorb")} ({trashCount})
     </button>
   );
-  if (!entries.length)
-    return (
-      <>
-        {toggle}
+  const empty = !entries.length && !allHives && !query ? (
         <section className="empty journal-empty">
           <i>
             <Icon name="book" size={32} />
@@ -92,7 +247,7 @@ export function NoteHistory({
           <h2>{manager.trash.length
             ? t("Все записи в корзине", "Alle Einträge im Papierkorb")
             : t("Записей пока нет", "Noch keine Einträge")}</h2>
-          <p>
+          {(!desktop || manager.trash.length > 0) && <p>
             {manager.trash.length ? t(
               "Откройте корзину, чтобы вернуть запись.",
               "Im Papierkorb kannst du sie wiederherstellen.",
@@ -100,15 +255,15 @@ export function NoteHistory({
               "Добавьте первый осмотр этого улья.",
               "Halte die erste Durchsicht dieses Volkes fest.",
             )}
-          </p>
-          <button className="primary honey" onClick={create}>
+          </p>}
+          {!desktop && <button className="primary honey" onClick={create}>
             {entryAction}
-          </button>
+          </button>}
         </section>
-      </>
-    );
+    ) : null;
   return (
     <section className="note-history" aria-label={inTrash ? t("Корзина", "Papierkorb") : t("Журнал", "Journal")}>
+      {desktop && inTrash && <header className="desktop-title"><h1>{t("Корзина", "Papierkorb")}</h1>{desktopActions}</header>}
       {inTrash ? (
         <button className="journal-back" onClick={() => showTrash(false)}>
           <Icon name="down" size={18} />
@@ -116,22 +271,38 @@ export function NoteHistory({
         </button>
       ) : (
         <>
-          {searchable && (
-            <div className="journal-tools">
+          <div className="journal-tools">
+            {desktop && <h1>{t("Улей", "Volk")} {manager.displayName(manager.hive)}</h1>}
+            {expanded || desktop ? (
               <div className="note-search">
                 <Icon name="search" size={18} />
-                <input ref={input} type="search" autoComplete="off" value={query} onChange={(e) => search(e.target.value)}
+                <input ref={input} type="search" onKeyDown={e => {
+                  if (e.key === "Escape") { closeSearch(); e.currentTarget.blur(); }
+                }} onFocus={() => setSearchOpen(true)} autoComplete="off" value={query} onChange={(e) => search(e.target.value)}
                   aria-label={t("Поиск по записям", "Einträge durchsuchen")} placeholder={t("Текст или дата", "Text oder Datum")} />
-                {query && (
-                  <button aria-label={t("Очистить поиск", "Suche leeren")} onClick={resetSearch}>
+                {expanded && (
+                  <button aria-label={query ? t("Очистить поиск", "Suche leeren") : t("Закрыть поиск", "Suche schließen")} onClick={query ? resetSearch : closeSearch}>
                     <Icon name="close" size={20} />
                   </button>
                 )}
               </div>
-              {toggle}
+            ) : (
+              <button className="open-search" aria-label={t("Поиск по записям", "Einträge durchsuchen")}
+                onClick={() => { setSearchOpen(true); requestAnimationFrame(() => input.current?.focus()); }}>
+                <Icon name="search" />
+              </button>
+            )}
+            {toggle}
+            {desktopActions}
+          </div>
+          {expanded && manager.visible.length > 1 && (
+            <div className="search-scope" role="group" aria-label={t("Область поиска", "Suchbereich")}>
+              <button aria-pressed={!allHives} onClick={() => scope(false)}>{t("Этот улей", "Dieses Volk")}</button>
+              <button aria-pressed={allHives} onClick={() => scope(true)}>{t("Все ульи", "Alle Völker")}</button>
             </div>
           )}
-          {draftText && !text && (
+          {empty}
+          {!desktop && !empty && draftText && !expanded && (
             <button className="journal-draft" onClick={create} aria-label={entryAction}>
               <strong><Icon name="edit" size={16} />{entryAction}</strong>
               <span>{draftText}</span>
@@ -140,129 +311,20 @@ export function NoteHistory({
           )}
         </>
       )}
-      {!notes.length && <div className="empty search-empty">
+      {!empty && !notes.length && <div className="empty search-empty">
         <p role="status">{t("Нет подходящих записей.", "Keine passenden Einträge.")}</p>
         <button className="secondary" onClick={resetSearch}>{t("Сбросить поиск", "Suche zurücksetzen")}</button>
       </div>}
       {manager.error && !removing && <p role="alert">{manager.error}</p>}
-      {notes.slice(0, limit).map((note) => {
-        const history = note.changes
-          ? previousTexts(originals.get(note.id)!)
-          : [];
-        return (
-          <article key={note.id}>
-            <header>
-              <div className="note-date">
-                <h2><time dateTime={note.createdAt} title={formatDate(note.createdAt)}>
-                  {journalDate(note.createdAt, language, today)}
-                </time></h2>
-                {!inTrash && saved === note.id && outside !== note.id && (
-                  <small role="status">
-                    <Icon name="check" size={15} />
-                    {t("Сохранено", "Gespeichert")}
-                  </small>
-                )}
-              </div>
-              {!inTrash && (
-                <>
-                  <button className="circle" id={"edit-" + note.id}
-                    aria-label={t("Изменить", "Bearbeiten")} onClick={() => edit(note)}>
-                    <Icon name="edit" size={20} />
-                  </button>
-                  <button className="circle" aria-label={t("Удалить", "Löschen")} onClick={() => setRemoving(note)}>
-                    <Icon name="trash" size={18} />
-                  </button>
-                </>
-              )}
-            </header>
-            {outside === note.id && <p className="search-updated" role="status">
-              <Icon name="check" size={18} />
-              {t("Сохранено. Запись больше не соответствует запросу.", "Gespeichert. Der Eintrag passt nicht mehr zur Suche.")}
-            </p>}
-            <Translation key={JSON.stringify([note.done, note.next])} text={[note.done, note.next]} t={t}>
-              {([done, next]) => (
-                <>
-                  {note.done && (
-                    <>
-                      <h3><Icon name="check" size={16} />{t("Сделано", "Erledigt")}</h3>
-                      <p>{note.done}</p>
-                      {done && <p className="translated" role="status" lang="de">{done}</p>}
-                    </>
-                  )}
-                  {note.next && (
-                    <>
-                      <h3 className="next"><Icon name="next" size={16} />{t("Следующий осмотр", "Nächste Durchsicht")}</h3>
-                      <p>{note.next}</p>
-                      {next && <p className="translated" role="status" lang="de">{next}</p>}
-                    </>
-                  )}
-                </>
-              )}
-            </Translation>
-            {inTrash ? (
-              <button
-                className="restore"
-                onClick={() => {
-                  if (
-                    manager.revise(note, { kind: "restore" }) &&
-                    entries.length === 1
-                  ) {
-                    showTrash(false);
-                  }
-                }}
-              >
-                {t("Восстановить", "Wiederherstellen")}
-              </button>
-            ) : (
-              history.length > 0 && (
-                <details className="versions">
-                  <summary>
-                    {t("Предыдущие версии", "Frühere Versionen")} ({history.length})
-                    <Icon name="down" size={18} />
-                  </summary>
-                  {history.map((version, index) => (
-                    <div key={index}>
-                      <strong>{journalDate(version.at, language, today, true)}</strong>
-                      {version.done && (
-                        <p>
-                          <span>{t("Сделано", "Erledigt")} · </span>{version.done}
-                        </p>
-                      )}
-                      {version.next && (
-                        <p>
-                          <span>{t("Следующий осмотр", "Nächste Durchsicht")} · </span>{version.next}
-                        </p>
-                      )}
-                      <button
-                        className="restore"
-                        onClick={() =>
-                          manager.revise(note, {
-                            kind: "edit",
-                            done: version.done,
-                            next: version.next,
-                          })
-                        }
-                      >
-                        {t(
-                          "Вернуть эту версию",
-                          "Diese Version wiederherstellen",
-                        )}
-                      </button>
-                    </div>
-                  ))}
-                </details>
-              )
-            )}
-          </article>
-        );
-      })}
+      {articleList}
       {removing && (
         <Sheet
           t={t}
           title={t("Удалить запись?", "Eintrag löschen?")}
           close={() => setRemoving(undefined)}
         >
-          <p><strong>{journalDate(removing.createdAt, language, today)}</strong></p>
+          <p><strong>{journalDate(removing.createdAt, language, today)}</strong><br/>
+            {t("Улей", "Volk")} {names.get(removing.hiveId)} · {(removing.done || removing.next).slice(0, 90)}</p>
           <p>
             {t(
               "Запись можно восстановить из корзины этого улья.",
@@ -284,7 +346,7 @@ export function NoteHistory({
           </button>
         </Sheet>
       )}
-      {notes.length > limit && (
+      {hasMore && (
         <button className="secondary" onClick={more}>
           {t("Показать ещё", "Mehr anzeigen")}
         </button>

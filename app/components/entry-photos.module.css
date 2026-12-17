@@ -1,0 +1,193 @@
+.photos {
+  display: contents;
+}
+:global(.entry-field):has(.photos) {
+  position: relative;
+  container-type: inline-size;
+}
+:global(.entry-field):has(.actions) > label {
+  padding-inline-end: 94px;
+}
+
+/* Keep the actions anchored to the card, independent of textarea height. */
+:global(.field-footer):has(.photos) {
+  container-type: normal;
+}
+.actions {
+  position: absolute;
+  right: 8px;
+  top: 7px;
+  display: flex;
+  gap: 2px;
+}
+.actions button,
+.remove {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  position: relative;
+  color: var(--ink);
+}
+.actions button::before,
+.remove::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  background: var(--paper);
+  border-radius: 50%;
+}
+.actions svg,
+.remove svg {
+  position: relative;
+}
+@media (hover: hover) {
+  .actions button:enabled:hover::before {
+    background: var(--cream);
+  }
+  .thumb:hover {
+    opacity: 0.85;
+  }
+}
+.actions button:active::before {
+  background: var(--cream);
+}
+.strip {
+  grid-area: 2/1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+:global(.dictating) .strip {
+  display: none;
+}
+:global(.field-footer):has(:global(.translation)) .strip {
+  grid-area: 3/1/4/-1;
+  margin-block: 8px 4px;
+}
+.strip > div {
+  position: relative;
+}
+.thumb,
+.thumb img {
+  display: block;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.thumb {
+  overflow: hidden;
+}
+.remove {
+  position: absolute;
+  /* Leave the thumbnail center tappable, including at 44px. */
+  top: -16px;
+  right: -16px;
+  clip-path: circle(17px);
+
+  color: var(--ink);
+}
+.remove::before {
+  inset: 11px;
+  background: var(--card);
+  box-shadow:
+    0 1px 5px #39261635,
+    inset 0 0 0 1px var(--line);
+}
+.remove svg {
+  width: 15px;
+  height: 15px;
+}
+.remove:focus-visible::before {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.message {
+  grid-area: 3/1/4/-1;
+  font-size: 15px;
+  color: var(--muted);
+}
+article .strip {
+  margin: 9px 0 4px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+article .thumb,
+article .thumb img {
+  width: 76px;
+  height: 60px;
+}
+@media (max-height: 730px) {
+  .actions {
+    top: 2px;
+  }
+}
+@media (max-height: 680px) {
+  .actions {
+    top: -1px;
+  }
+}
+@media (max-width: 350px), (max-height: 540px) {
+  .strip {
+    gap: 8px;
+  }
+  .thumb,
+  .thumb img {
+    width: 44px;
+    height: 44px;
+  }
+}
+.viewer[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: #111;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.viewer img {
+  max-width: 100%;
+  max-height: 90dvh;
+  object-fit: contain;
+}
+.viewer button {
+  position: absolute;
+  right: 14px;
+  top: calc(12px + env(safe-area-inset-top));
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #222b;
+  border-radius: 50%;
+}
+.video {
+  display: block;
+  width: 100%;
+  max-height: 55dvh;
+  background: black;
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+
+:global(.notebook) .actions {
+  position: static;
+  grid-area: 2 / 1;
+}
+:global(.notebook) :global(.dictating) .actions { display: none; }
+:global(.notebook) :global(.field-footer) .strip {
+  grid-area: 1 / 1 / 2 / -1;
+  margin-block: 4px 12px;
+}
+:global(.notebook) :global(.field-footer):has(:global(.translation)) .strip {
+  grid-area: 4 / 1 / 5 / -1;
+}

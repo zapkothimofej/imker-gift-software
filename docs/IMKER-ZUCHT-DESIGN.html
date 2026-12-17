@@ -1,0 +1,67 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Imker Zucht · Bedienkonzept</title>
+<style>
+@font-face{font-family:Onest;src:url(../app/fonts/onest-latin.woff2)}
+@font-face{font-family:Voll;src:url(../app/fonts/vollkorn-latin.woff2)}
+*{box-sizing:border-box}body{margin:0}main{max-width:404px;margin:auto;font:15px Onest,system-ui;color:#302921;--ink:#302921;--gold:#ffcb54;--line:#e4ded1}
+article{background:#f7f5ee;border:1px solid var(--line);border-radius:32px;padding:22px 18px 14px;min-height:718px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+button{color:inherit;cursor:pointer;background:none;font:inherit;border:0;padding:0;border-radius:14px;transition:background .16s,transform .16s}button:active{transform:scale(.97)}button:focus-visible{outline:3px solid #27675e}button:disabled{opacity:.42;cursor:default}
+header,nav,.row,.week,.between,footer,.step{display:flex;align-items:center;justify-content:space-between}
+header{margin-bottom:13px}h1,h2,p{margin:0}h1,h2{font:600 36px/1.1 Voll,Georgia;letter-spacing:-1.3px}h2{font-size:27px;letter-spacing:-.8px}small,footer{font-size:13px;color:#71695d}small{display:block;margin-top:4px}svg{vertical-align:middle;flex-shrink:0}
+.icon,.tile{width:44px;height:44px;display:grid;place-items:center;background:#fffdf9;border:1px solid var(--line);border-radius:50%}
+.week{margin-bottom:19px}.week button{width:14%;padding:8px 0;font-weight:600;font-size:17px}.week small{margin:0 0 5px;font-weight:500;font-size:12px}.active{background:var(--ink);color:white}.active small{color:#f9e8c5}
+.hero{background:linear-gradient(112deg,#ffe6a0,#ffca55);border-radius:23px;padding:19px;position:relative;overflow:hidden;isolation:isolate;border:1px solid #e8ad394a}
+.hero h2{margin:15px 0 5px;max-width:62%}.hero p{font-size:14px;max-width:64%;line-height:1.45}.bee{position:absolute;right:2%;top:0;width:38%;max-width:125px;z-index:-1}
+.label{font-size:12px;font-weight:650;letter-spacing:.3px;display:flex;align-items:center;gap:6px}
+.primary{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px 5px;background:var(--ink);color:white;font-weight:600;margin-top:18px}
+h3{font-size:16px;margin:21px 0 4px;letter-spacing:-.3px}.row{text-align:left;width:100%;gap:12px;padding:14px 0;border-radius:0;border-bottom:1px solid var(--line)}.row:last-child{border:none}.row span:nth-child(2){flex:1}.row b{font-size:15px;font-weight:600}.tile{border:0;border-radius:14px;flex-shrink:0;background:#e0e9da;color:#435d37}.purple{background:#e8e1f3;color:#665184}.amber{background:#ffe5a0;color:#7a511c}
+nav{margin:auto 0 0;background:#fffefa;padding:5px;border-radius:24px;box-shadow:0 3px 14px #4e391310,0 0 0 1px #3720000d}nav button{width:33%;border-radius:19px;display:grid;justify-items:center;gap:3px;font-size:12px;padding:8px;font-weight:600}nav .on{background:var(--gold)}section{padding-bottom:20px}footer{padding:10px 6px;color:var(--muted-foreground,#847969);font-size:12px}footer button{text-decoration:underline;padding:6px}
+aside{position:absolute;inset:0;background:#34281752;display:flex;align-items:end;z-index:2}aside>div{background:#fffdf7;border-radius:28px 28px 0 0;width:100%;padding:22px;animation:slide .2s ease-out}aside p,section>p{margin:14px 0;color:#60584b;line-height:1.55}.step{margin:20px 0;background:#f4efe4;border-radius:20px;padding:8px;font-size:22px}.step button{background:white;width:54px;height:54px;font-size:30px}.dots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.dots span{background:#eee9de;border-radius:12px;padding:12px;text-align:center}.dots .yes{background:var(--gold)}.note{padding:15px;background:#eeeae0;border-radius:15px;margin-top:16px;line-height:1.5}
+@keyframes slide{from{transform:translateY(25px);opacity:.5}}
+@media(hover:hover){button:hover:not(:disabled){filter:brightness(.94);box-shadow:inset 0 0 0 1px #64533433}}
+@media(max-width:365px){article{padding:17px 12px 12px}.hero{padding:14px}.hero h2{font-size:24px}.bee{top:4px;width:36%}.row{gap:8px}.row b{font-size:14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main><article id="app"></article><footer>Imker Zucht · Beispieldaten<button onclick="resetDemo()">Zurücksetzen</button></footer></main>
+<template id="queen">
+<svg class="bee" viewBox="0 0 180 180" fill="none" stroke="#432e19" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<defs><pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".65" fill="#57310f" stroke="none"/></pattern>
+<g id="wing"><path d="M88 76C60 70 11 94 13 117S60 132 88 76" fill="#fff3c9"/><path d="M84 78Q48 88 17 115M41 99L49 109L74 91M49 109L42 125M28 105L29 119L44 121M58 87L63 97M19 123L29 119" stroke-width="1"/><path d="M88 76Q71 130 40 127Q70 115 88 76" fill="#fff7e2"/></g>
+<g id="legs"><path d="M82 71L60 57L55 31M75 85L48 78L32 62M78 93L60 109L62 142L53 154" stroke-width="3"/><path d="M76 90L61 110L62 132" stroke-width="6"/></g></defs>
+<circle cx="93" cy="88" r="72" fill="#ffe89a" stroke="none"/>
+<g transform="rotate(32 90 90)"><use href="#legs"/><use href="#legs" transform="translate(180) scale(-1 1)"/>
+<path d="M90 164Q65 140 70 102Q90 77 110 102Q115 140 90 164Z" fill="#ed9822"/>
+<path d="M70 105Q90 114 110 105L110 113Q90 122 70 113ZM71 122Q90 131 109 122L107 130Q90 138 73 130ZM76 140Q90 146 104 140Q98 156 90 164Q81 154 76 140" fill="#422d1e"/>
+<path d="M83 47L73 29L60 24M97 47L107 29L120 24"/><ellipse cx="90" cy="53" rx="15" ry="14" fill="#422d1e"/><path d="M80 48l10 6 10-6" stroke="#ffce57"/>
+<ellipse cx="90" cy="81" rx="20" ry="23" fill="#aa5a17"/><ellipse cx="90" cy="81" rx="19" ry="22" fill="url(#grain)"/>
+<use href="#wing"/><use href="#wing" transform="translate(180) scale(-1 1)"/><circle cx="90" cy="79" r="7" fill="#fff8dd"/>
+</g></svg></template>
+<script>
+const paths=['M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M8 15h3v2H8z','m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5','M3 9h18v12H3zM2 4h20v5H2zM9 13h6','M9 5l7 7-7 7','M4 12h16m-7-7 7 7-7 7','M5 12l5 5 10-11','M6 6l12 12M6 18 18 6','M2 10l10-7 10 7M5 9v11h14V9M9 20v-6h6v6','M12 3v18M3 12h18','M3 12h18M3 12l6-6m-6 6 6 6','M12 3l3 5 6-1-2 11H5L3 7l6 1zM6 21h12']
+const icon=i=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
+const app=document.querySelector('#app'),names=['Heute','Serien','Bestand'],days=['Mo','Di','Mi','Do','Fr','Sa','So']
+let tab,day,count,draft,done
+function resetDemo(){tab=0;day=2;count=0;done={};draw()}
+function row(i,t,s,a,c=''){return '<button class="row" onclick="'+a+'"><span class="tile '+c+'">'+icon(i)+'</span><span><b>'+t+'</b><small>'+s+'</small></span>'+icon(3)+'</button>'}
+const tasks=[['Annahme prüfen','Serie 05 · 24 Näpfchen',1],['Kästchen vorbereiten','Serie 03 · 12 Apidea',7],['Anlieferung bestätigen','Serie 03 · Friedrichskoog',0]]
+function task(i){let [t,s,k]=tasks[i];return row(done[i]?5:k,t,done[i]?'Erledigt · '+s:s,'showTask('+i+')',i===1?'purple':'')}
+function draw(){
+let body='',title=names[tab],sub=['Mittwoch, 16. Juni 2027','Saison 2027','Stand am Wald'][tab]
+if(!tab){
+if(day!==2)title=days[day]+', '+(14+day)+'. Juni',sub='Woche vom 14. bis 20. Juni'
+body='<div class="week">'+days.map((n,i)=>'<button aria-pressed="'+(i===day)+'" class="'+(i===day?'active':'')+'" onclick="day='+i+';draw()"><small>'+n+'</small>'+(14+i)+'</button>').join('')+'</div>'
+if(day===2)body+='<div class="hero">'+document.querySelector('#queen').innerHTML+'<div class="label">Serie 04 · M12</div><h2>'+(count===8?'Alle geschlüpft':'Schlupf prüfen')+'</h2><p>'+(count?count+' von 8 geschlüpft': '8 Zellen · Latte B')+'</p><button class="primary" onclick="control()">'+(count?'Kontrolle bearbeiten':'Kontrolle starten')+icon(4)+'</button></div><h3>Auch heute</h3>'+task(0)+task(1)+'<h3>Morgen · 17. Juni</h3>'+task(2)
+else body+=day===3?task(2):'<p>Für diesen Tag ist keine Aufgabe eingetragen.</p><button class="primary" onclick="day=2;draw()">Zurück zu heute</button>'
+}
+if(tab===1)body='<h3>Laufende Serien</h3>'+row(10,'04 · Schlupf','M12 · Latte B · '+(8-count)+' offen','control()','amber')+task(0)+task(1)+'<h3>Planung</h3>'+row(0,'Vom Ziel aus planen','Beispiel mit Belegstellentermin','plan()','purple')
+if(tab===2)body='<h3>Königinnen</h3>'+row(10,'M12 · Carnica','Zuchtmutter · Serie 04','mother()','amber')+row(1,'Töchter aus Serie 04',count+' geschlüpft · '+(8-count)+' offen','control()')+'<h3>Begattungskästchen</h3>'+row(7,'Apidea 01 bis 12',done[1]?'Vorbereitet · Serie 03':'Vorbereitung offen · Serie 03','showTask(1)','purple')+'<div class="note">Ein bestätigter Schlupf belegt noch kein Kästchen.</div>'
+app.innerHTML='<header><div><h1>'+title+'</h1><small>'+sub+'</small></div><button class="icon" aria-label="Serie planen" onclick="plan()">'+icon(8)+'</button></header><section>'+body+'</section><nav>'+names.map((n,i)=>'<button class="'+(i===tab?'on':'')+'" onclick="tab='+i+';day=2;draw()">'+icon(i)+n+'</button>').join('')+'</nav>'
+}
+function sheet(t,content){app.insertAdjacentHTML('beforeend','<aside onclick="if(event.target===this)draw()"><div role="dialog" aria-modal="true" aria-label="'+t+'"><div class="between"><h2>'+t+'</h2><button class="icon" aria-label="Schließen" onclick="draw()">'+icon(6)+'</button></div>'+content+'</div></aside>');app.querySelectorAll('header,section,nav').forEach(e=>e.inert=true);app.querySelector('aside button').focus({preventScroll:true})}
+function control(){draft=count;sheet('Schlupf prüfen','<p>Serie 04 · Mutter M12 · Latte B</p><b>Wie viele sind insgesamt geschlüpft?</b><div class="step"><button aria-label="Weniger" onclick="change(-1)">−</button><strong aria-live="polite"></strong><button aria-label="Mehr" onclick="change(1)">+</button></div><div class="dots"></div><p id="rest"></p><button class="primary" onclick="count=draft;draw()">Kontrolle speichern</button>');change(0)}
+function change(n){draft=Math.min(8,Math.max(0,draft+n));app.querySelector('strong').textContent=draft+' von 8';app.querySelector('.dots').innerHTML=Array.from({length:8},(_,i)=>'<span class="'+(i<draft?'yes':'')+'">'+(i<draft?icon(5):'·')+'</span>').join('');app.querySelector('#rest').textContent=draft===8?'Alle geschlüpft.':(8-draft)+' offen · Keine Verluste eingetragen.';app.querySelector('.step button').disabled=!draft;app.querySelector('.step button:last-child').disabled=draft===8}
+function showTask(i){let [t,s]=tasks[i];sheet(t,'<p>'+s+'</p><p>'+['Annahme an Latte A kontrollieren.','Apidea 01 bis 12 für den Transport vorbereiten.','Termin mit der Belegstelle abgleichen.'][i]+'</p><button class="primary" onclick="done['+i+']=!done['+i+'];draw()">'+(done[i]?'Wieder öffnen':'Als erledigt markieren')+'</button>')}
+function mother(){sheet('M12 · Carnica','<p>Stand am Wald · Volk 12</p>'+row(10,'Serie 04',count+' von 8 geschlüpft','draw();control()','amber'))}
+function plan(){sheet('Serie planen','<p>Rückwärts vom Belegstellentermin · Beispiel nach Kirchhain, weiselrichtiges Volk</p><div class="step"><button aria-label="Tag früher" onclick="shift(-1)">−</button><strong></strong><button aria-label="Tag später" onclick="shift(1)">+</button></div><div id="dates"></div><p>Beispielrechnung ohne Buchung. Keine freigegebene Zuchtanweisung.</p>');draft=2;shift(0)}
+function shift(n){draft+=n;let date=k=>new Date(2027,6,draft-k).toLocaleDateString('de-DE',{day:'numeric',month:'long'});app.querySelector('strong').textContent=date(0);app.querySelector('#dates').innerHTML=['Umlarven','Umhängen','Käfigen','Schlupf erwartet'].map((t,i)=>'<div class="row">'+t+'<b>'+date([16,12,5,4][i])+'</b></div>').join('')}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')draw()});resetDemo()
+</script></html>

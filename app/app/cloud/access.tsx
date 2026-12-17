@@ -51,6 +51,15 @@ export function AccessStatus({ locale, unavailable = false, callback = false }: 
     };
   }, []);
   const problem = unavailable || delayed || offline;
+  if (!problem && !callback) {
+    return (
+      <main className={s.launch} lang={locale.language}>
+        <div className={s.loading} role="status" aria-label={t("Загрузка…", "Logbuch wird geladen …")}>
+          <img src="/bee.svg" width="48" height="48" alt="" />
+        </div>
+      </main>
+    );
+  }
   return (
     <Access locale={locale}>
       {problem ? <>
@@ -63,7 +72,7 @@ export function AccessStatus({ locale, unavailable = false, callback = false }: 
         {hasLocal && <a className={s.textButton} href="/app?local=1">{t("Открыть местный дневник", "Lokales Journal öffnen")}</a>}
       </> : <div className={s.loading} role="status">
         <img src="/bee.svg" width="48" height="48" alt="" />
-        {callback ? t("Завершаем вход…", "Anmeldung wird abgeschlossen …") : t("Проверяем вход…", "Anmeldung wird geprüft …")}
+        {t("Завершаем вход…", "Anmeldung wird abgeschlossen …")}
       </div>}
     </Access>
   );

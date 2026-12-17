@@ -5,7 +5,7 @@ export async function recognize(audio: File, language: FormDataEntryValue | null
   if (!apiKey) return new Response(null, { status: 503 });
 
   const outbound = new FormData();
-  outbound.append("model_id", "scribe_v2");
+  outbound.append("model_id", "scribe_v3");
   outbound.append("language_code", language === "de" ? "de" : "ru");
   outbound.append("tag_audio_events", "false");
   outbound.append("no_verbatim", "true");

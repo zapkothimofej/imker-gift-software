@@ -1,6 +1,6 @@
 // Only the public, data-free local shell can be replayed offline. In particular,
 // never cache a Clerk callback, the cloud page, API requests or RSC payloads.
-const CACHE_NAME = "imker-pwa-v12";
+const CACHE_NAME = "imker-pwa-v15";
 const PUBLIC = [
   "/apiary.svg", "/bee.svg", "/offline.html",
   "/manifest.webmanifest", "/manifest.ru.webmanifest",
