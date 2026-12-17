@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><g transform="translate(0 -9)">
+              <g stroke="#562e16" stroke-width="2.7">
+                <path
+                  transform="rotate(15)"
+                  d="M0 0C-14 -7 -19 -36 -3 -36C13 -36 14 -14 0 0Z"
+                  fill="#fff1c8"
+                />
+                <path
+                  transform="rotate(-43)"
+                  d="M0 0C-14 -7 -19 -36 -3 -36C13 -36 14 -14 0 0Z"
+                  fill="#fffbee"
+                />
+              </g>
+            </g>
+              <defs>
+                <linearGradient id="gold" x1="25%" x2="70%" y1="0%" y2="100%">
+                  <stop offset="0" stop-color="#ffb628" />
+                  <stop offset="62%" stop-color="#f39818" />
+                  <stop offset="1" stop-color="#df740c" />
+                </linearGradient>
+              </defs>
+
+              <g fill="#562e16" transform="translate(2 -1)">
+                <path d="M-26 -4L-39 1 -25 6Z" />
+                <rect x="-32" y="-16" width="57" height="34" rx="17" />
+                <path
+                  fill="url(#gold)"
+                  d="M-18 -13Q-26 1 -18 15Q-34 11 -28 -5Q-25 -11 -18 -13ZM-10 -13H-1Q-8 1 -1 15H-10Q-18 1 -10 -13ZM7 -13H10A14 14 0 0 1 10 15H7Q0 1 7 -13Z"
+                />
+                <circle cx="23" cy="-2" r="13" fill="#562e16" />
+                <circle cx="27" cy="-5" r="2.5" fill="#fff9de" />
+                <path
+                  d="M19 -12Q17 -22 22 -25M26 -12Q29 -20 36 -20"
+                  stroke="#562e16"
+                  stroke-width="2.6"
+                  fill="none"
+                  stroke-linecap="round"
+                />
+                <g fill="#562e16">
+                  <circle cx="22" cy="-25" r="2.4" />
+                  <circle cx="36" cy="-20" r="2.4" />
+                </g>
+              </g>
+            </svg>

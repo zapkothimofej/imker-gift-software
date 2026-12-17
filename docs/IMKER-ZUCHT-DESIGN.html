@@ -1,67 +1,334 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Imker Zucht · Bedienkonzept</title>
 <style>
-@font-face{font-family:Onest;src:url(../app/fonts/onest-latin.woff2)}
-@font-face{font-family:Voll;src:url(../app/fonts/vollkorn-latin.woff2)}
-*{box-sizing:border-box}body{margin:0}main{max-width:404px;margin:auto;font:15px Onest,system-ui;color:#302921;--ink:#302921;--gold:#ffcb54;--line:#e4ded1}
-article{background:#f7f5ee;border:1px solid var(--line);border-radius:32px;padding:22px 18px 14px;min-height:718px;display:flex;flex-direction:column;position:relative;overflow:hidden}
-button{color:inherit;cursor:pointer;background:none;font:inherit;border:0;padding:0;border-radius:14px;transition:background .16s,transform .16s}button:active{transform:scale(.97)}button:focus-visible{outline:3px solid #27675e}button:disabled{opacity:.42;cursor:default}
-header,nav,.row,.week,.between,footer,.step{display:flex;align-items:center;justify-content:space-between}
-header{margin-bottom:13px}h1,h2,p{margin:0}h1,h2{font:600 36px/1.1 Voll,Georgia;letter-spacing:-1.3px}h2{font-size:27px;letter-spacing:-.8px}small,footer{font-size:13px;color:#71695d}small{display:block;margin-top:4px}svg{vertical-align:middle;flex-shrink:0}
-.icon,.tile{width:44px;height:44px;display:grid;place-items:center;background:#fffdf9;border:1px solid var(--line);border-radius:50%}
-.week{margin-bottom:19px}.week button{width:14%;padding:8px 0;font-weight:600;font-size:17px}.week small{margin:0 0 5px;font-weight:500;font-size:12px}.active{background:var(--ink);color:white}.active small{color:#f9e8c5}
-.hero{background:linear-gradient(112deg,#ffe6a0,#ffca55);border-radius:23px;padding:19px;position:relative;overflow:hidden;isolation:isolate;border:1px solid #e8ad394a}
-.hero h2{margin:15px 0 5px;max-width:62%}.hero p{font-size:14px;max-width:64%;line-height:1.45}.bee{position:absolute;right:2%;top:0;width:38%;max-width:125px;z-index:-1}
-.label{font-size:12px;font-weight:650;letter-spacing:.3px;display:flex;align-items:center;gap:6px}
-.primary{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px 5px;background:var(--ink);color:white;font-weight:600;margin-top:18px}
-h3{font-size:16px;margin:21px 0 4px;letter-spacing:-.3px}.row{text-align:left;width:100%;gap:12px;padding:14px 0;border-radius:0;border-bottom:1px solid var(--line)}.row:last-child{border:none}.row span:nth-child(2){flex:1}.row b{font-size:15px;font-weight:600}.tile{border:0;border-radius:14px;flex-shrink:0;background:#e0e9da;color:#435d37}.purple{background:#e8e1f3;color:#665184}.amber{background:#ffe5a0;color:#7a511c}
-nav{margin:auto 0 0;background:#fffefa;padding:5px;border-radius:24px;box-shadow:0 3px 14px #4e391310,0 0 0 1px #3720000d}nav button{width:33%;border-radius:19px;display:grid;justify-items:center;gap:3px;font-size:12px;padding:8px;font-weight:600}nav .on{background:var(--gold)}section{padding-bottom:20px}footer{padding:10px 6px;color:var(--muted-foreground,#847969);font-size:12px}footer button{text-decoration:underline;padding:6px}
-aside{position:absolute;inset:0;background:#34281752;display:flex;align-items:end;z-index:2}aside>div{background:#fffdf7;border-radius:28px 28px 0 0;width:100%;padding:22px;animation:slide .2s ease-out}aside p,section>p{margin:14px 0;color:#60584b;line-height:1.55}.step{margin:20px 0;background:#f4efe4;border-radius:20px;padding:8px;font-size:22px}.step button{background:white;width:54px;height:54px;font-size:30px}.dots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.dots span{background:#eee9de;border-radius:12px;padding:12px;text-align:center}.dots .yes{background:var(--gold)}.note{padding:15px;background:#eeeae0;border-radius:15px;margin-top:16px;line-height:1.5}
+@font-face{font-family:Allo;src:url(../app/fonts/allo-variable.woff2);font-weight:100 900}
+*{box-sizing:border-box}
+body{margin:0}main{max-width:393px;margin:auto;font:16px/1.45 Allo,system-ui;color:var(--ink);font-variation-settings:"ROND" 50;letter-spacing:-.012em;--ink:#392616;--paper:#faf7ef;--surface:#fffefa;--muted:#6a6154;--line:#e5dfd1;--honey:#ffc044;--on-honey:#392616;--ochre:#a44c0b;--safe:0px}
+article{background:var(--paper);border-radius:24px;padding:18px min(5.6vw,22px) 98px;min-height:738px;position:relative;overflow:hidden}
+button{color:inherit;cursor:pointer;background:none;font:inherit;letter-spacing:inherit;border:0;padding:0;border-radius:14px;transition:transform .12s}
+button:active{transform:scale(.97)}button:focus-visible{outline:3px solid #845312}button:disabled{opacity:.42;cursor:default}
+header,.row,.week,.between,footer,.step,.label{display:flex;align-items:center;justify-content:space-between}
+header{margin-bottom:18px}h1,h2,p{margin:0}h1,h2{font-size:28px;line-height:1.15;letter-spacing:-.04em;font-weight:690}h2{font-size:24px}
+small,footer{font-size:15px;color:var(--muted);font-weight:450;letter-spacing:normal}small{display:block;margin-top:5px}svg{vertical-align:middle;flex-shrink:0}
+.icon,.tile{width:44px;height:44px;display:grid;place-items:center}
+.week{margin:0 -4px 20px}.week button{width:14%;padding:6px 0;font-weight:650;font-size:17px;border-radius:18px}.week small{margin:0 0 2px;font-size:13px}.active{background:var(--honey)}.active small{color:inherit}
+.hero{background:var(--surface);border-radius:20px;padding:16px;border:1px solid var(--line)}
+.label{font-size:20px;font-weight:650;letter-spacing:-.03em;margin-bottom:12px}
+.hero p{font-size:18px;line-height:32px;background:repeating-linear-gradient(transparent 0 31px,#39261621 31px 32px)}
+.primary{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px;min-height:54px;border-radius:17px;background:var(--honey);font-size:17px;font-weight:650;margin-top:12px}
+h3{font-size:15px;margin:21px 0 3px;color:var(--ochre);font-weight:620}.row{text-align:left;width:100%;gap:10px;padding:13px 0;border-radius:0;border-bottom:1px solid var(--line)}.row:last-child{border:none}.row span:nth-child(2){flex:1}.row b{font-size:17px;font-weight:600}.row small{margin-top:2px;font-size:14px}.tile{width:26px;flex-shrink:0;color:var(--ochre)}.row>svg{color:var(--muted);width:18px}
+.bottom-nav {
+  position: absolute;
+  inset-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  bottom: calc(18px + var(--safe));
+  margin-inline: auto;
+  max-width: 420px;
+  height: 60px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 3px 6px #39261609, 0 8px 18px #3926160d;
+  border-radius: 32px;
+  z-index: 4;
+  --slot: calc((100% - 16px) / 4.1);
+  --curve: cubic-bezier(.36,.03,.24,1);
+}
+.bottom-nav[data-travel="205"] { --travel: 205ms; }
+.bottom-nav[data-travel="245"] { --travel: 245ms; }
+.bottom-nav button, .dock-mark {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  height: 48px;
+  border-radius: 28px;
+  transition-property: transform;
+  transition-timing-function: var(--curve);
+  transition-duration: var(--travel, 0ms);
+}
+.dock-mark { width: calc(var(--slot) * 2.1); background: var(--honey); pointer-events: none; }
+.bottom-nav[data-view=notes] .dock-mark { transform: translateX(calc(100% / 2.1 + 3px)); }
+.bottom-nav[data-view=hives] .dock-mark { transform: translateX(calc(200% / 2.1 + 6px)); }
+.bottom-nav button {
+  --offset: 0%;
+  --shift: 0%;
+  --gap: 0px;
+  width: var(--slot);
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 690;
+}
+.bottom-nav button[data-tab=notes] { --offset: 100%; --gap: 3px; }
+.bottom-nav button[data-tab=hives] { --offset: 200%; --gap: 6px; }
+.bottom-nav button[aria-current] { --shift: 55%; color: var(--on-honey); }
+.bottom-nav button[aria-current] ~ button { --shift: 110%; }
+.bottom-nav button[aria-current]::before { content: ""; position: absolute; inset: 0 -55%; border-radius: inherit; }
+.bottom-nav button, .bottom-nav button:enabled:active {
+  transform: translateX(calc(var(--offset) + var(--shift) + var(--gap)));
+}
+.bottom-nav button i {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-style: normal;
+  pointer-events: none;
+  transform: translateX(calc(50% - 11px));
+  transition: transform 0s var(--curve);
+  transition-duration: var(--travel, 0ms);
+}
+.bottom-nav [aria-current] i { transform: translateX(0); }
+.bottom-nav i span { opacity: 0; transition: opacity 85ms ease-out; }
+.bottom-nav [aria-current] i span { opacity: 1; transition: opacity 125ms ease-out 65ms; }
+.bottom-nav[data-travel="0"] i span { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bottom-nav * { transition: none !important; }
+}
+
+.bottom-nav button{display:flex;align-items:center;justify-content:flex-start;overflow:visible}
+.bottom-nav button i{width:100%;white-space:nowrap}.bottom-nav button:not([aria-current]) span{visibility:hidden}
+.bottom-nav button[aria-current] i{justify-content:center}
+footer{padding:10px 6px;color:var(--muted-foreground,#847969);font-size:12px}footer button{text-decoration:underline;padding:6px}
+aside{position:absolute;inset:0;background:#34281752;display:flex;align-items:end;z-index:5}aside>div{background:var(--surface);border-radius:28px 28px 0 0;width:100%;padding:22px;animation:slide .2s ease-out}aside p,section>p{margin:14px 0;color:var(--muted);line-height:1.55}.step{margin:20px 0;background:var(--paper);border-radius:20px;padding:8px;font-size:22px}.step button{background:white;width:54px;height:54px;font-size:30px}.dots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.dots span{background:#eee9de;border-radius:12px;padding:12px;text-align:center}.dots .yes{background:var(--honey)}.note{padding:15px;background:#eeeae0;border-radius:15px;margin-top:16px;line-height:1.5}
 @keyframes slide{from{transform:translateY(25px);opacity:.5}}
 @media(hover:hover){button:hover:not(:disabled){filter:brightness(.94);box-shadow:inset 0 0 0 1px #64533433}}
-@media(max-width:365px){article{padding:17px 12px 12px}.hero{padding:14px}.hero h2{font-size:24px}.bee{top:4px;width:36%}.row{gap:8px}.row b{font-size:14px}}
+@media(max-width:365px){article{padding-inline:15px}.row b{font-size:16px}.bottom-nav button{font-size:14px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+article{height:804px;min-height:0;display:flex;flex-direction:column;padding-bottom:92px}
+section{overflow:auto;scrollbar-width:thin;min-height:0;padding:2px 3px 14px;margin:0 -3px}
+header{flex:none;gap:6px}header div{flex:1}header .back{margin-left:-10px}
+aside>div{max-height:95%;overflow:auto}
+.segments{display:flex;padding:4px;background:#ece8dd;border-radius:22px;margin-bottom:18px;gap:3px}
+.segments button{flex:1;padding:9px 3px;font-size:15px;border-radius:20px;font-weight:580}
+.segments [aria-pressed=true]{background:var(--surface);box-shadow:0 1px 4px #39261616}
+.series{display:block;width:100%;text-align:left;margin-bottom:12px}
+.series .label{margin-bottom:4px}
+.series small{margin:0;font-size:14px}
+.series .between{gap:7px;font-size:15px;font-weight:590}
+.track{display:flex;gap:4px;margin:15px 0 11px}
+.track i{height:6px;border-radius:5px;flex:1;background:#eae5da}
+.track .past{background:#a7772a}.track .now{background:var(--honey)}
+.tag{color:var(--ochre);background:#fff0c9;border-radius:20px;font-size:13px;font-weight:600;letter-spacing:0;padding:5px 10px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0}
+.grid button{padding:7px 2px;background:var(--surface);border:1px solid var(--line);border-radius:16px;font-size:19px;font-weight:650}
+.grid small{font-size:13px;margin:1px 0 0}.grid .taken{background:#fff0c9}.grid .free{color:#3e6444}
+.grid .free small{color:inherit}
+input,select{width:100%;min-width:0;font:inherit;color:inherit;padding:12px;border:1px solid #d5c6ad;border-radius:14px;background:var(--surface)}
+label{display:block;margin:12px 0;font-weight:580}label input,label select{display:block;margin-top:5px;font-weight:450}
+form .between{gap:12px}form .between label{flex:1;min-width:0;margin:0}
+.timeline{padding:6px 15px}
+.event{display:flex;align-items:center;width:100%;gap:10px;padding:12px 0;text-align:left;border-bottom:1px solid var(--line);border-radius:0}
+.event:last-child{border:0}.event b{overflow-wrap:anywhere;font-size:15px;font-weight:600;flex:1}.event small{font-size:14px;margin:0}
+.mark{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid #d5c6ad;font-size:12px;color:var(--muted)}
+.mark.checked{background:#e2edda;color:#365738;border:0}.checked svg{width:16px}.mark.due{background:var(--honey);border:0;color:var(--ink)}
+.notice{font-size:14px;color:var(--muted);margin:10px 0}.row span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+button.secondary{min-height:46px;color:var(--ochre);width:100%;font-weight:620;margin-top:8px}
+input:focus,select:focus{outline:2px solid #845312}
+@media(max-height:820px){article{height:calc(100dvh - 45px);min-height:480px}}
 </style>
 <main><article id="app"></article><footer>Imker Zucht · Beispieldaten<button onclick="resetDemo()">Zurücksetzen</button></footer></main>
-<template id="queen">
-<svg class="bee" viewBox="0 0 180 180" fill="none" stroke="#432e19" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<defs><pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".65" fill="#57310f" stroke="none"/></pattern>
-<g id="wing"><path d="M88 76C60 70 11 94 13 117S60 132 88 76" fill="#fff3c9"/><path d="M84 78Q48 88 17 115M41 99L49 109L74 91M49 109L42 125M28 105L29 119L44 121M58 87L63 97M19 123L29 119" stroke-width="1"/><path d="M88 76Q71 130 40 127Q70 115 88 76" fill="#fff7e2"/></g>
-<g id="legs"><path d="M82 71L60 57L55 31M75 85L48 78L32 62M78 93L60 109L62 142L53 154" stroke-width="3"/><path d="M76 90L61 110L62 132" stroke-width="6"/></g></defs>
-<circle cx="93" cy="88" r="72" fill="#ffe89a" stroke="none"/>
-<g transform="rotate(32 90 90)"><use href="#legs"/><use href="#legs" transform="translate(180) scale(-1 1)"/>
-<path d="M90 164Q65 140 70 102Q90 77 110 102Q115 140 90 164Z" fill="#ed9822"/>
-<path d="M70 105Q90 114 110 105L110 113Q90 122 70 113ZM71 122Q90 131 109 122L107 130Q90 138 73 130ZM76 140Q90 146 104 140Q98 156 90 164Q81 154 76 140" fill="#422d1e"/>
-<path d="M83 47L73 29L60 24M97 47L107 29L120 24"/><ellipse cx="90" cy="53" rx="15" ry="14" fill="#422d1e"/><path d="M80 48l10 6 10-6" stroke="#ffce57"/>
-<ellipse cx="90" cy="81" rx="20" ry="23" fill="#aa5a17"/><ellipse cx="90" cy="81" rx="19" ry="22" fill="url(#grain)"/>
-<use href="#wing"/><use href="#wing" transform="translate(180) scale(-1 1)"/><circle cx="90" cy="79" r="7" fill="#fff8dd"/>
-</g></svg></template>
 <script>
 const paths=['M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M8 15h3v2H8z','m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5','M3 9h18v12H3zM2 4h20v5H2zM9 13h6','M9 5l7 7-7 7','M4 12h16m-7-7 7 7-7 7','M5 12l5 5 10-11','M6 6l12 12M6 18 18 6','M2 10l10-7 10 7M5 9v11h14V9M9 20v-6h6v6','M12 3v18M3 12h18','M3 12h18M3 12l6-6m-6 6 6 6','M12 3l3 5 6-1-2 11H5L3 7l6 1zM6 21h12']
 const icon=i=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
 const app=document.querySelector('#app'),names=['Heute','Serien','Bestand'],days=['Mo','Di','Mi','Do','Fr','Sa','So']
-let tab,day,count,draft,done
-function resetDemo(){tab=0;day=2;count=0;done={};draw()}
-function row(i,t,s,a,c=''){return '<button class="row" onclick="'+a+'"><span class="tile '+c+'">'+icon(i)+'</span><span><b>'+t+'</b><small>'+s+'</small></span>'+icon(3)+'</button>'}
-const tasks=[['Annahme prüfen','Serie 05 · 24 Näpfchen',1],['Kästchen vorbereiten','Serie 03 · 12 Apidea',7],['Anlieferung bestätigen','Serie 03 · Friedrichskoog',0]]
-function task(i){let [t,s,k]=tasks[i];return row(done[i]?5:k,t,done[i]?'Erledigt · '+s:s,'showTask('+i+')',i===1?'purple':'')}
+const stages=['Umlarven','Annahme prüfen','Umhängen','Käfigen','Schlupf prüfen','Kästchen vorbereiten','Anlieferung bestätigen']
+const offsets=[0,1,4,11,12,13,16], mothers=['M12','M08'], keys=['record','notes','hives']
+const dayMs=86400000, base=Date.UTC(2027,5,16)
+const date=(n,opts={day:'numeric',month:'short'})=>new Date(base+n*dayMs).toLocaleDateString('de-DE',{...opts,timeZone:'UTC'})
+const pad=n=>String(n).padStart(2,'0')
+const bee='<img src="../public/bee.svg" width="30" height="30" alt="">'
+const get=id=>series.find(s=>s.id===id)
+const assigned=id=>boxes.filter(q=>q?.id===id).length
+const openStep=s=>stages.findIndex((_,i)=>!s.done[i])
+let series,boxes,laying,tab,day,filter,stock,trail,editValue
+function resetDemo(){
+ series=[
+ {id:4,m:'M12',start:-12,n:12,accepted:8,count:0,done:[1,1,1,1],latte:'B'},
+ {id:5,m:'M08',start:-1,n:24,accepted:0,count:0,done:[1],latte:'A'},
+ {id:3,m:'M12',start:-15,n:18,accepted:12,count:12,done:[1,1,1,1,1],latte:'C',station:'Friedrichskoog'}]
+ boxes=Array.from({length:18},(_,i)=>i<12?{id:3,num:i+1}:null)
+ laying=new Set();tab=day=filter=stock=0;trail=[];draw()
+}
+function row(i,t,s,a){return '<button class="row" onclick="'+a+'"><span class="tile">'+icon(i)+'</span><span><b>'+t+'</b><small>'+s+'</small></span>'+icon(3)+'</button>'}
+function segments(labels,value,action){return '<div class="segments">'+labels.map((v,i)=>'<button aria-pressed="'+(value===i)+'" onclick="'+action+'('+i+')">'+v+'</button>').join('')+'</div>'}
+function go(...args){trail.push(args);draw()}
+function back(){trail.pop();draw()}
+function switchTab(i){tab=i;trail=[];day=0;draw()}
+function page(title,sub,body){
+ let dock=app.querySelector('nav')
+ if(!dock){
+ app.innerHTML='<header></header><section></section><nav class="bottom-nav"><div class="dock-mark"></div>'+names.map((n,i)=>'<button aria-label="'+n+'" data-tab="'+keys[i]+'" onclick="switchTab('+i+')"><i>'+icon(i)+'<span>'+n+'</span></i></button>').join('')+'</nav>'
+ dock=app.querySelector('nav')
+ }
+ closeSheet()
+ app.querySelector('header').innerHTML=(trail.length?'<button class="icon back" aria-label="Zurück" onclick="back()">'+icon(9)+'</button>':'')+'<div><h1>'+title+'</h1><small>'+sub+'</small></div>'+(trail.length?'':'<button class="icon" aria-label="Serie planen" onclick="go(1)">'+icon(8)+'</button>')
+ const section=app.querySelector('section');section.innerHTML=body;section.scrollTop=0
+ dock.dataset.travel=dock.dataset.view?'245':'0';dock.dataset.view=keys[tab]
+ dock.querySelectorAll('button').forEach((el,i)=>i===tab?el.setAttribute('aria-current','page'):el.removeAttribute('aria-current'))
+}
 function draw(){
-let body='',title=names[tab],sub=['Mittwoch, 16. Juni 2027','Saison 2027','Stand am Wald'][tab]
-if(!tab){
-if(day!==2)title=days[day]+', '+(14+day)+'. Juni',sub='Woche vom 14. bis 20. Juni'
-body='<div class="week">'+days.map((n,i)=>'<button aria-pressed="'+(i===day)+'" class="'+(i===day?'active':'')+'" onclick="day='+i+';draw()"><small>'+n+'</small>'+(14+i)+'</button>').join('')+'</div>'
-if(day===2)body+='<div class="hero">'+document.querySelector('#queen').innerHTML+'<div class="label">Serie 04 · M12</div><h2>'+(count===8?'Alle geschlüpft':'Schlupf prüfen')+'</h2><p>'+(count?count+' von 8 geschlüpft': '8 Zellen · Latte B')+'</p><button class="primary" onclick="control()">'+(count?'Kontrolle bearbeiten':'Kontrolle starten')+icon(4)+'</button></div><h3>Auch heute</h3>'+task(0)+task(1)+'<h3>Morgen · 17. Juni</h3>'+task(2)
-else body+=day===3?task(2):'<p>Für diesen Tag ist keine Aufgabe eingetragen.</p><button class="primary" onclick="day=2;draw()">Zurück zu heute</button>'
+ if(trail.length){const [view,...args]=trail.at(-1);return [detail,plan,mother,queen,box][view](...args)}
+ if(!tab)return today()
+ if(tab===1)return list()
+ inventory()
 }
-if(tab===1)body='<h3>Laufende Serien</h3>'+row(10,'04 · Schlupf','M12 · Latte B · '+(8-count)+' offen','control()','amber')+task(0)+task(1)+'<h3>Planung</h3>'+row(0,'Vom Ziel aus planen','Beispiel mit Belegstellentermin','plan()','purple')
-if(tab===2)body='<h3>Königinnen</h3>'+row(10,'M12 · Carnica','Zuchtmutter · Serie 04','mother()','amber')+row(1,'Töchter aus Serie 04',count+' geschlüpft · '+(8-count)+' offen','control()')+'<h3>Begattungskästchen</h3>'+row(7,'Apidea 01 bis 12',done[1]?'Vorbereitet · Serie 03':'Vorbereitung offen · Serie 03','showTask(1)','purple')+'<div class="note">Ein bestätigter Schlupf belegt noch kein Kästchen.</div>'
-app.innerHTML='<header><div><h1>'+title+'</h1><small>'+sub+'</small></div><button class="icon" aria-label="Serie planen" onclick="plan()">'+icon(8)+'</button></header><section>'+body+'</section><nav>'+names.map((n,i)=>'<button class="'+(i===tab?'on':'')+'" onclick="tab='+i+';day=2;draw()">'+icon(i)+n+'</button>').join('')+'</nav>'
+function eventDay(s,i){return s.id===3&&i===5?0:s.start+offsets[i]}
+function task(s,i){return row(s.done[i]?5:[1,1,1,2,10,7,0][i],stages[i],(s.done[i]?'Erledigt · ':'')+'Serie '+pad(s.id)+' · '+(i===1?s.n+' Näpfchen':i===5?s.count+' Kästchen':i===6?s.station||'Belegstelle':s.m),'work('+s.id+','+i+')')}
+function today(){
+ const events=d=>series.flatMap(s=>offsets.flatMap((_,i)=>eventDay(s,i)===d?[[s,i]]:[]))
+ let body='<div class="between"><button class="icon" aria-label="Vorige Woche" onclick="day-=7;draw()">'+icon(9)+'</button><button onclick="day=0;draw()">'+(day?'Zurück zu heute':'Diese Woche')+'</button><button class="icon" aria-label="Nächste Woche" onclick="day+=7;draw()">'+icon(4)+'</button></div>'
+ const monday=day-((day+2)%7+7)%7
+ body+='<div class="week">'+days.map((n,i)=>{const d=monday+i;return '<button aria-pressed="'+(d===day)+'" class="'+(d===day?'active':'')+'" onclick="day='+d+';draw()"><small>'+n+'</small>'+date(d,{day:'numeric'})+'</button>'}).join('')+'</div>'
+ const current=events(day)
+ if(day===0){
+ const s=get(4)
+ body+='<div class="hero"><div class="label">Serie 04 · M12'+bee+'</div><p>'+(s.count===8?'Alle geschlüpft':s.checked||s.count?s.count+' von 8 geschlüpft':'Schlupf prüfen')+'<br>Latte B · '+(s.done[4]?'Kontrolle beendet':s.checked?8-s.count+' offen':'8 Zellen')+'</p></div><button class="primary" onclick="work(4,4)">'+(s.checked?'Kontrolle bearbeiten':'Kontrolle starten')+icon(4)+'</button><h3>Auch heute</h3>'
+ }
+ body+=current.filter(([s,i])=>s.id!==4||i!==4).map(a=>task(...a)).join('')
+ if(!current.length)body+='<p>Für diesen Tag ist keine Aufgabe eingetragen.</p>'
+ const next=events(day+1)
+ if(next.length)body+='<h3>Morgen · '+date(day+1)+'</h3>'+next.map(a=>task(...a)).join('')
+ page(day?date(day,{weekday:'long'}):'Heute',date(day,{weekday:'long',day:'numeric',month:'long',year:'numeric'}),body)
 }
-function sheet(t,content){app.insertAdjacentHTML('beforeend','<aside onclick="if(event.target===this)draw()"><div role="dialog" aria-modal="true" aria-label="'+t+'"><div class="between"><h2>'+t+'</h2><button class="icon" aria-label="Schließen" onclick="draw()">'+icon(6)+'</button></div>'+content+'</div></aside>');app.querySelectorAll('header,section,nav').forEach(e=>e.inert=true);app.querySelector('aside button').focus({preventScroll:true})}
-function control(){draft=count;sheet('Schlupf prüfen','<p>Serie 04 · Mutter M12 · Latte B</p><b>Wie viele sind insgesamt geschlüpft?</b><div class="step"><button aria-label="Weniger" onclick="change(-1)">−</button><strong aria-live="polite"></strong><button aria-label="Mehr" onclick="change(1)">+</button></div><div class="dots"></div><p id="rest"></p><button class="primary" onclick="count=draft;draw()">Kontrolle speichern</button>');change(0)}
-function change(n){draft=Math.min(8,Math.max(0,draft+n));app.querySelector('strong').textContent=draft+' von 8';app.querySelector('.dots').innerHTML=Array.from({length:8},(_,i)=>'<span class="'+(i<draft?'yes':'')+'">'+(i<draft?icon(5):'·')+'</span>').join('');app.querySelector('#rest').textContent=draft===8?'Alle geschlüpft.':(8-draft)+' offen · Keine Verluste eingetragen.';app.querySelector('.step button').disabled=!draft;app.querySelector('.step button:last-child').disabled=draft===8}
-function showTask(i){let [t,s]=tasks[i];sheet(t,'<p>'+s+'</p><p>'+['Annahme an Latte A kontrollieren.','Apidea 01 bis 12 für den Transport vorbereiten.','Termin mit der Belegstelle abgleichen.'][i]+'</p><button class="primary" onclick="done['+i+']=!done['+i+'];draw()">'+(done[i]?'Wieder öffnen':'Als erledigt markieren')+'</button>')}
-function mother(){sheet('M12 · Carnica','<p>Stand am Wald · Volk 12</p>'+row(10,'Serie 04',count+' von 8 geschlüpft','draw();control()','amber'))}
-function plan(){sheet('Serie planen','<p>Rückwärts vom Belegstellentermin · Beispiel nach Kirchhain, weiselrichtiges Volk</p><div class="step"><button aria-label="Tag früher" onclick="shift(-1)">−</button><strong></strong><button aria-label="Tag später" onclick="shift(1)">+</button></div><div id="dates"></div><p>Beispielrechnung ohne Buchung. Keine freigegebene Zuchtanweisung.</p>');draft=2;shift(0)}
-function shift(n){draft+=n;let date=k=>new Date(2027,6,draft-k).toLocaleDateString('de-DE',{day:'numeric',month:'long'});app.querySelector('strong').textContent=date(0);app.querySelector('#dates').innerHTML=['Umlarven','Umhängen','Käfigen','Schlupf erwartet'].map((t,i)=>'<div class="row">'+t+'<b>'+date([16,12,5,4][i])+'</b></div>').join('')}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')draw()});resetDemo()
+function setFilter(i){filter=i;draw()}
+function list(){
+ const group=series.filter(s=>(openStep(s)===-1?2:s.start>0?1:0)===filter)
+ let body=segments(['Laufend','Geplant','Fertig'],filter,'setFilter')
+ for(const s of group){
+ const i=openStep(s), info=i===4&&!s.checked&&!s.count&&!s.done[4]?s.accepted+' Zellen · ungeprüft':i===1&&!s.reviewed&&!s.accepted?s.n+' Näpfchen · ungeprüft':i<0?'Abgeschlossen':i===4?s.count+' von '+s.accepted+' geschlüpft':i===1?s.accepted+' von '+s.n+' angenommen':i>=5?s.count+' geschlüpft':s.n+' Näpfchen'
+ body+='<button class="hero series" onclick="go(0,'+s.id+')"><span class="label">Serie '+pad(s.id)+'<span class="tag">'+(i<0?'Fertig':date(eventDay(s,i)))+'</span></span><small>'+s.m+' · '+info+'</small><span class="track">'+stages.map((_,j)=>'<i class="'+(s.done[j]?'past':j===i?'now':'')+'"></i>').join('')+'</span><span class="between">'+(stages[i]||'Ergebnis ansehen')+icon(3)+'</span></button>'
+ }
+ if(!group.length)body+='<p>'+['Keine laufenden Serien.','Hier erscheinen Serien mit einem späteren Startdatum.','Noch keine Serie abgeschlossen.'][filter]+'</p>'
+ page('Serien','Saison 2027 · '+group.length+(group.length===1?' Serie':' Serien'),body+'<button class="primary" onclick="go(1)">'+icon(8)+'Serie planen</button>')
+}
+function timeline(s,preview=false){
+ return '<div class="hero timeline">'+stages.map((t,i)=>{
+ const el=preview?'div':'button',check=s.done[i]
+ return '<'+el+' class="event" '+(preview?'':'onclick="work('+s.id+','+i+')"')+'><span class="mark '+(check?'checked':i===openStep(s)&&!preview?'due':'')+'">'+(check?icon(5):i+1)+'</span><b>'+t+'</b><small>'+date(eventDay(s,i))+'</small></'+el+'>'
+ }).join('')+'</div>'
+}
+function detail(id){
+ let s=get(id),i=openStep(s)
+ const acceptance=s.reviewed||s.accepted||s.done[1]?s.accepted+' angenommen':'ungeprüft'
+ const hatch=s.checked||s.count||s.done[4]?s.count+' geschlüpft · '+assigned(id)+' zugeordnet':'Schlupf noch ungeprüft'
+ let body='<div class="hero"><div class="label">'+s.m+' · '+(s.latte?'Latte '+s.latte:'Carnica')+bee+'</div><p>'+s.n+' Näpfchen · '+acceptance+'<br>'+hatch+'</p></div>'
+ if(i>=0)body+='<button class="primary" onclick="work('+id+','+i+')">'+stages[i]+icon(4)+'</button>'
+ body+='<h3>Zeitplan</h3>'+timeline(s)+row(10,'Zuchtmutter '+s.m,'Carnica · Stand am Wald','go(2,'+mothers.indexOf(s.m)+')')
+ if(s.count)body+='<h3>Töchter</h3>'+daughters(s)
+ page('Serie '+pad(id),date(s.start)+' bis '+date(s.start+16),body)
+}
+function plan(){
+ page('Serie planen','Weiselrichtiges Volk · Beispiel','<form onsubmit="createSeries(event)"><label>Ausgangspunkt<select name="mode" onchange="previewPlan()"><option value="16">Belegstellentermin</option><option value="0">Umlarven</option></select></label><label>Datum<input name="when" required type="date" min="2027-01-17" max="2027-12-15" value="2027-07-07" onchange="previewPlan()"></label><div class="between"><label>Zuchtmutter<select name="mom"><option>M12</option><option>M08</option></select></label><label>Näpfchen<input name="total" type="number" min="1" max="99" required value="24"></label></div><h3>Vorschau</h3><div id="preview"></div><button class="primary">Serie anlegen</button><div class="notice">Beispiel nach Kirchhain mit zusätzlichen Kontrollterminen. Keine Buchung oder fachlich freigegebene Anleitung.</div></form>')
+ previewPlan()
+}
+function readPlan(){
+ const f=app.querySelector('form').elements
+ return {id:Math.max(...series.map(s=>s.id))+1,start:(f.when.valueAsNumber-base)/dayMs-Number(f.mode.value),n:+f.total.value,m:f.mom.value,accepted:0,count:0,done:[]}
+}
+function previewPlan(){const s=readPlan();app.querySelector('#preview').innerHTML=Number.isFinite(s.start)?timeline(s,true):'Datum wählen'}
+function createSeries(e){e.preventDefault();const s=readPlan();series.unshift(s);filter=s.start>0?1:0;tab=1;trail=[[0,s.id]];draw()}
+function setStock(i){stock=i;draw()}
+function locationOf(id,num){return boxes.findIndex(q=>q?.id===id&&q.num===num)}
+function daughters(s){
+ return Array.from({length:s.count},(_,j)=>{
+ const loc=locationOf(s.id,j+1)
+ return row(10,'K'+pad(s.id)+'–'+pad(j+1),'Mutter '+s.m+' · '+(loc<0?'Ohne Kästchen':'Apidea '+pad(loc+1)),'go(3,'+s.id+','+(j+1)+')')
+ }).join('')
+}
+function inventory(){
+ const free=boxes.filter(b=>!b).length
+ let body=segments(['Königinnen','Kästchen'],stock,'setStock')
+ if(!stock){
+ body+='<input type="search" aria-label="Königin suchen" placeholder="Nummer oder Mutter suchen" oninput="search(this.value)">'
+ body+='<div class="group"><h3>Zuchtmütter</h3>'+mothers.map((m,i)=>row(10,m+' · Carnica','Volk '+m.slice(1)+' · '+series.filter(s=>s.m===m).length+' Serien','go(2,'+i+')')).join('')+'</div>'
+ body+=series.filter(s=>s.count).map(s=>'<div class="group"><h3>Serie '+pad(s.id)+' · '+s.count+' Töchter</h3>'+daughters(s)+'</div>').join('')+'<p id="empty" hidden>Keine passende Königin gefunden.</p>'
+ }else{
+ body+='<div class="hero"><div class="label">'+free+' von '+boxes.length+' frei'+bee+'</div><p>'+(boxes.length-free)+' belegt · Apidea</p></div><h3>Stand am Wald</h3><div class="grid">'+boxes.map((q,i)=>'<button class="'+(q?'taken':'free')+'" onclick="go(4,'+i+')">'+pad(i+1)+'<small>'+(q?'K'+pad(q.id)+'–'+pad(q.num):'Frei')+'</small></button>').join('')+'</div>'
+ }
+ page('Bestand','Stand am Wald',body)
+}
+function search(v){
+ const clean=t=>t.toLowerCase().replace(/[^a-z0-9äöü]/g,'')
+ let any=false
+ for(const g of app.querySelectorAll('.group')){
+ let found=false
+ for(const b of g.querySelectorAll('button')){
+ const show=clean(b.textContent+g.querySelector('h3').textContent).includes(clean(v))
+ b.style.display=show?'':'none';if(show)found=any=true
+ }
+ g.hidden=!found
+ }
+ app.querySelector('#empty').hidden=any
+}
+function mother(i){
+ const m=mothers[i],group=series.filter(s=>s.m===m)
+ page(m+' · Carnica','Zuchtmutter','<div class="hero"><div class="label">Stand am Wald'+bee+'</div><p>Volk '+m.slice(1)+' · Jahrgang 2025<br>'+group.reduce((n,s)=>n+s.count,0)+' Töchter erfasst</p></div><h3>Nachzucht</h3>'+group.map(s=>row(1,'Serie '+pad(s.id),date(s.start)+' · '+s.count+' geschlüpft','go(0,'+s.id+')')).join(''))
+}
+function queen(id,num){
+ const s=get(id),loc=locationOf(id,num),confirmed=laying.has(id+'-'+num)
+ page('K'+pad(id)+'–'+pad(num),'Jungkönigin · Carnica','<div class="hero"><div class="label">Schlupf bestätigt'+bee+'</div><p>'+(loc<0?'Kein Kästchen zugeordnet':'Apidea '+pad(loc+1))+'<br>'+(confirmed?'Eilage bestätigt':'Eilage noch ungeprüft')+'</p></div>'+row(confirmed?5:0,confirmed?'Eilage bestätigt':'Eilage erfassen',confirmed?'Eintrag korrigieren':'Beobachtung bestätigen','recordLaying('+id+','+num+')')+'<h3>Herkunft</h3>'+row(10,s.m+' · Carnica','Zuchtmutter','go(2,'+mothers.indexOf(s.m)+')')+row(1,'Serie '+pad(id),'Umlarven · '+date(s.start),'go(0,'+id+')')+'<h3>Begattungskästchen</h3>'+(loc<0?'':row(7,'Apidea '+pad(loc+1),'Stand am Wald','go(4,'+loc+')'))+'<button class="primary" onclick="pick('+id+','+num+')">'+(loc<0?'Kästchen zuordnen':'Kästchen wechseln')+'</button>')
+}
+function recordLaying(id,num){
+ const key=id+'-'+num
+ sheet('Eilage · K'+pad(id)+'–'+pad(num),'<p>'+(laying.has(key)?'Die Bestätigung zurücknehmen?':'Hast du die Eilage bei dieser Königin beobachtet?')+'</p><button class="primary" onclick="toggleLaying('+id+','+num+')">'+(laying.has(key)?'Bestätigung zurücknehmen':'Eilage bestätigen')+'</button>')
+}
+function toggleLaying(id,num){
+ const key=id+'-'+num
+ if(laying.has(key))laying.delete(key);else laying.add(key)
+ draw()
+}
+function box(i){
+ const q=boxes[i],available=series.flatMap(s=>Array.from({length:s.count},(_,k)=>({id:s.id,num:k+1}))).filter(x=>locationOf(x.id,x.num)<0)
+ let body='<div class="hero"><div class="label">'+(q?'Belegt':'Frei')+bee+'</div><p>Stand am Wald · Apidea '+pad(i+1)+'</p></div>'
+ if(q)body+=row(10,'K'+pad(q.id)+'–'+pad(q.num),'Serie '+pad(q.id)+' · Mutter '+get(q.id).m,'go(3,'+q.id+','+q.num+')')+'<button class="secondary" onclick="releaseBox('+i+')">Zuordnung lösen</button>'
+ else body+='<h3>Königin zuordnen</h3>'+(available.map(x=>row(10,'K'+pad(x.id)+'–'+pad(x.num),'Serie '+pad(x.id),'assign('+i+','+x.id+','+x.num+')')).join('')||'<p>Alle erfassten Töchter sind bereits zugeordnet.</p>')
+ page('Apidea '+pad(i+1),'Begattungskästchen',body)
+}
+function releaseBox(i){sheet('Zuordnung lösen','<p>Die Königin bleibt im Bestand. Apidea '+pad(i+1)+' wird wieder frei.</p><button class="primary" onclick="boxes['+i+']=null;draw()">Bestätigen</button>')}
+function pick(id,num){
+ const options=boxes.map((b,i)=>b?'':row(7,'Apidea '+pad(i+1),'Frei','assign('+i+','+id+','+num+')')).join('')
+ sheet('Freies Kästchen',options||'<p>Alle Kästchen sind belegt.</p>')
+}
+function assign(i,id,num){if(boxes[i])return;const old=locationOf(id,num);if(old>=0)boxes[old]=null;boxes[i]={id,num};draw()}
+function closeSheet(){
+ app.querySelector('aside')?.remove()
+ app.querySelectorAll('header,section,nav').forEach(e=>e.inert=false)
+}
+function sheet(t,content){
+ closeSheet()
+ app.insertAdjacentHTML('beforeend','<aside onclick="if(event.target===this)closeSheet()"><div role="dialog" aria-modal="true" aria-label="'+t+'"><div class="between"><h2>'+t+'</h2><button class="icon" aria-label="Schließen" onclick="closeSheet()">'+icon(6)+'</button></div>'+content+'</div></aside>')
+ app.querySelectorAll('header,section,nav').forEach(e=>e.inert=true)
+ app.querySelector('aside button').focus({preventScroll:true})
+}
+function work(id,i){
+ const s=get(id),ctx='<p>Serie '+pad(id)+' · '+s.m+' · '+date(eventDay(s,i))+'</p>'
+ if(i===1||i===4){
+ const max=i===1?s.n:s.accepted
+ if(!max)return sheet(stages[i],ctx+'<p>Bitte zuerst die Annahme erfassen.</p>')
+ editValue=i===1?s.accepted:s.count
+ sheet(stages[i],ctx+'<b>Wie viele sind insgesamt '+(i===1?'angenommen':'geschlüpft')+'?</b><div class="step"><button aria-label="Weniger" onclick="adjust('+id+','+i+',-1)">−</button><strong aria-live="polite"></strong><button aria-label="Mehr" onclick="adjust('+id+','+i+',1)">+</button></div><div class="dots"></div><p id="rest"></p><button class="primary" onclick="saveCount('+id+','+i+',false)">Kontrolle speichern</button><button class="secondary" onclick="saveCount('+id+','+i+',true)">Kontrolle abschließen</button>')
+ adjust(id,i,0);return
+ }
+ const info=['Umlarven von '+s.n+' Näpfchen bestätigen.','','Zellen ins Pflegevolk umhängen.','Käfigen der angenommenen Zellen bestätigen.','',s.count+' geschlüpft · '+assigned(id)+' Kästchen zugeordnet.',(s.station||'Belegstelle')+' · Termin vor Ort abgleichen. Diese Demo sendet keine Buchung.']
+ sheet(stages[i],ctx+'<p>'+info[i]+'</p>'+(i===5?row(7,'Kästchen ansehen','Bestand öffnen','stock=1;switchTab(2)'):'')+'<button class="primary" onclick="get('+id+').done['+i+']=!get('+id+').done['+i+'];draw()">'+(s.done[i]?'Wieder öffnen':'Als erledigt markieren')+'</button>')
+}
+function adjust(id,i,delta){
+ const s=get(id),max=i===1?s.n:s.accepted,min=i===1?s.count:Math.max(0,...boxes.filter(q=>q?.id===id).map(q=>q.num),...[...laying].filter(k=>k.startsWith(id+'-')).map(k=>Number(k.split('-')[1])))
+ editValue=Math.max(min,Math.min(max,editValue+delta))
+ app.querySelector('strong').textContent=editValue+' von '+max
+ app.querySelector('.dots').innerHTML=max<=12?Array.from({length:max},(_,j)=>'<span class="'+(j<editValue?'yes':'')+'">'+(j<editValue?icon(5):'·')+'</span>').join(''):''
+ app.querySelector('#rest').textContent=(max-editValue)+' offen.'+(min?' Mindestens '+min+' wegen vorhandener Einträge.':'')
+ app.querySelector('.step button').disabled=editValue===min
+ app.querySelector('.step button:last-child').disabled=editValue===max
+ app.querySelector('aside .secondary').hidden=editValue===max
+}
+function saveCount(id,i,complete){
+ const s=get(id),max=i===1?s.n:s.accepted
+ if(complete&&editValue<max)return sheet('Kontrolle abschließen','<p>'+editValue+' von '+max+' bestätigt. Die übrigen '+(max-editValue)+' bleiben ohne bestätigtes Ergebnis.</p><button class="primary" onclick="commitCount('+id+','+i+',true)">Abschließen</button>')
+ commitCount(id,i,editValue===max)
+}
+function commitCount(id,i,complete){
+ const s=get(id)
+ if(i===1){s.reviewed=true;s.accepted=editValue;if(s.count<s.accepted)s.done[4]=false}
+ else {s.checked=true;s.count=editValue}
+ s.done[i]=complete;draw()
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(app.querySelector('aside'))closeSheet();else if(trail.length)back()}})
+resetDemo()
 </script></html>

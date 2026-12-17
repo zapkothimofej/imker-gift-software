@@ -24,7 +24,7 @@ Die kritischste Annahme ist, dass Züchter während der Arbeit bereit sind, weni
 - Eigener Einstieg, eigenes Icon, eigene Installation, eigene Hilfe und unabhängige Veröffentlichungen. Ein Nutzer kann ausschließlich Imker Zucht verwenden.
 - Im Logbuch bleiben Navigation, Startseite und die normale Durchsicht unverändert. Ohne Verknüpfung erscheinen dort keine Zuchtfelder, Werbung oder leeren Menüs.
 - Bestehendes Konto optional wiederverwenden. Niemand muss erst ein Logbuch anlegen oder ein fiktives Volk erstellen. Anmeldung und Datenfreigabe sind getrennte Entscheidungen.
-- Gleiche vertraute Schrift, Bedienelemente, Spracheinstellungen und Rückmeldungen. Eindeutiges Symbol und eigener Akzent für Zucht. Deutsch als Standard, Russisch separat wählbar. Fachbegriffe von zweisprachigen Imkern prüfen lassen.
+- Gleiche vertraute Schrift, Bedienelemente, Spracheinstellungen und Rückmeldungen. Die Zucht übernimmt die Allo-Schrift, Papierfarben, Originalbiene und Honig-Navigation des Logbuchs. Die Inhalte und der App-Name unterscheiden die Produkte. Deutsch als Standard, Russisch separat wählbar. Fachbegriffe von zweisprachigen Imkern prüfen lassen.
 - Jeder neue Hauptbereich muss eine wiederkehrende Arbeit am Stand unterstützen. Seltene Funktionen gehören an das betreffende Objekt oder in die Einstellungen.
 
 ### Was zwischen den Apps fließt
