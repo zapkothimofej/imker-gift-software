@@ -1,5 +1,6 @@
 "use client";
 
+import { classifyDictation } from "../lib/classify-dictation";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { JournalSidebar } from "./journal-sidebar";
@@ -285,7 +286,10 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   }
 
   function appendTranscript(field: keyof Draft, text: string) {
-    change(field, (current) => [current, text].filter(Boolean).join(" "));
+    const parts = classifyDictation(text, field);
+    for (const target of ["done", "next"] as const) {
+      if (parts[target]) change(target, current => [current, parts[target]].filter(Boolean).join(" "));
+    }
   }
 
   async function transcribeAudio(audio: Blob) {

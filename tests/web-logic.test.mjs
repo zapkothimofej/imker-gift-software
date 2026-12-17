@@ -273,3 +273,20 @@ test("indexed search matches matchesNote across text, dates, pagination and edit
     }
   }
 });
+
+test("dictation separates completed work and plans without rewriting quantities", async () => {
+  const { classifyDictation } = await import("../app/lib/classify-dictation.ts");
+  for (const [text, selected, done, next] of [
+    ["Heute 2,5 l gefüttert und morgen Waben prüfen.", "done", "Heute 2,5 l gefüttert", "morgen Waben prüfen."],
+    ["Nächstes Mal füttern. Heute die Königin gesehen.", "next", "Heute die Königin gesehen.", "Nächstes Mal füttern."],
+    ["Сегодня осмотрел рамки, в следующий раз дать сироп.", "done", "Сегодня осмотрел рамки", "в следующий раз дать сироп."],
+    ["Проверила рамки и дала сироп.", "next", "Проверила рамки и дала сироп.", ""],
+    ["Heute Morgen gefüttert.", "next", "Heute Morgen gefüttert.", ""],
+    ["Futter prüfen", "done", "", "Futter prüfen"],
+    ["Heute nicht gefüttert. Morgen nachfüttern.", "done", "Heute nicht gefüttert.", "Morgen nachfüttern."],
+    ["Königin gesehen nächstes Mal Futter mitbringen", "done", "Königin gesehen", "nächstes Mal Futter mitbringen"],
+    ["Brut und Futter", "next", "", "Brut und Futter"],
+    ["Brut und Futter", "done", "Brut und Futter", ""],
+    ["", "done", "", ""],
+  ]) assert.deepEqual(classifyDictation(text, selected), { done, next }, text);
+});

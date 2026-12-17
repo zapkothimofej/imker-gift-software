@@ -652,7 +652,7 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       await page.route("**/api/transcribe", (route) => {
         batch++;
         assert.match(route.request().postDataBuffer().toString(), new RegExp('name="language"\\s+' + (batch === 1 ? "ru" : "de")));
-        return route.fulfill({ json: { text: "Запасной текст" } });
+        return route.fulfill({ json: { text: batch === 1 ? "Запасной текст" : "Запасной текст. Morgen Futter prüfen." } });
       });
       await page.routeWebSocket("wss://api.elevenlabs.io/**", (socket) => {
         const url = new URL(socket.url());
@@ -671,7 +671,7 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
           const hint = german ? "Durchsicht am Bienenstand." : "Осмотр улья на пасеке.";
           assert.equal(message.previous_text, frames === 0 ? hint : undefined);
           if (message.commit) {
-            socket.send(JSON.stringify({ message_type: "committed_transcript", text: "Проверил рамки." }));
+            socket.send(JSON.stringify({ message_type: "committed_transcript", text: "Проверил рамки. Завтра дать сироп." }));
           } else if (++frames < 3) {
             socket.send(
               JSON.stringify({
@@ -703,6 +703,7 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       assert.ok(await page.getByText("Сохранить запись").isDisabled());
       await stop.click();
       await waitForValue(field, /^Завтра Проверил рамки\.$/);
+      await waitForValue(page.locator("#next"), /^Завтра дать сироп\.$/);
       assert.equal(batch, 0);
       await dictate.click();
       await page.getByText("Текст появится после остановки").waitFor();
@@ -725,8 +726,13 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       await page.getByRole("button", { name: "Записать выполненную работу голосом" }).click();
       await page.getByText("Текст появится после остановки").waitFor();
       await stop.click();
-      await waitForValue(field, /Запасной текст Запасной текст$/);
+      await waitForValue(field, /Запасной текст Запасной текст\.$/);
+      await waitForValue(page.locator("#next"), /^Завтра дать сироп\. Morgen Futter prüfen\.$/);
       assert.equal(batch, 2);
+      await assertNoHorizontalOverflow(page);
+      await page.screenshot({path: ARTIFACT_DIR + "/dictation-split.png"});
+      await page.getByText("Сохранить запись", { exact: true }).click();
+      await page.locator("article").filter({ hasText: "Проверил рамки." }).filter({ hasText: "Завтра дать сироп. Morgen Futter prüfen." }).waitFor();
     } finally {
       await browser.close();
     }

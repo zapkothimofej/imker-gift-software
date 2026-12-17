@@ -15,7 +15,7 @@
     "test:beta": "sh tests/run-beta.sh",
     "icons": "node scripts/build-icons.mjs",
     "covers": "node scripts/build-share-covers.mjs",
-    "test:logic": "node --experimental-strip-types --test tests/web-logic.test.mjs",
+    "test:logic": "node --experimental-strip-types --test tests/web-logic.test.mjs tests/dictation.test.mjs",
     "test:account": "node --env-file-if-exists=.env.local --test tests/account.test.mjs"
   },
   "engines": {

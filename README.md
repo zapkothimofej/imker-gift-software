@@ -11,6 +11,8 @@
 - Ein neues Webkonto beginnt mit einem Volk. Bestehende Journale behalten ihre Völker, Zeitstempel und Notizen. Neue Völker und das Archiv findest du unter **Völker**.
 - Die installierte Web-App startet ebenfalls beim Konto. Das bisherige [lokale Journal](https://imker.thimofej.de/app?local=1) bleibt in seinem ursprünglichen Browser und unter seiner ursprünglichen Domain erhalten. Details zur [Übernahme vom bisherigen iPhone](docs/GIFT-HANDOVER.md).
 
+Nach dem Diktieren ordnet die Webapp den Text lokal den beiden Feldern zu. Bei „Heute gefüttert und morgen die Waben prüfen“ landet „Heute gefüttert“ im ersten und „morgen die Waben prüfen“ im zweiten Feld. Ohne eindeutigen Hinweis bleibt der Text im gewählten Feld oder beim vorherigen Satzteil. Beide Felder lassen sich vor dem Speichern korrigieren.
+
 ## Daten und Offline-Betrieb
 
 Das Kontojournal vor der Fahrt mit Netz öffnen. Einträge werden zuerst im Browser gespeichert und bei erneuter Verbindung abgeglichen. Der erste Kontozugriff nach einem Neustart braucht Internet. Der Service Worker speichert nur die öffentliche lokale App und ihre statischen Dateien. Sitzungen, das Kontojournal und API-Antworten gehören nie in den Offline-Cache.
