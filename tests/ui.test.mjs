@@ -2517,12 +2517,13 @@ test("earlier plans show their target day and remain searchable without changing
       await assertNoHorizontalOverflow(page);
       await mkdir(ARTIFACT_DIR, { recursive: true });
       await page.screenshot({path: ARTIFACT_DIR + "/plan-today.png"});
+      assert.match(await page.locator(".notebook-date").innerText(), /Samstag, 19. Dezember/);
       await page.getByRole("button", { name: "Journal", exact: true }).click();
       await page.getByRole("button", { name: "Einträge durchsuchen" }).click();
       for (const q of ["3 kg", "19.12.2026", "heute"]) {
         await page.getByRole("searchbox").fill(q);
         assert.equal(await page.locator("article").count(), 1);
-        assert.equal(await page.locator(".note-plan small").innerText(), "19.12.2026");
+        assert.equal(await page.locator(".note-plan .plan-dates").innerText(), "19.12.2026");
       }
       await page.screenshot({path: ARTIFACT_DIR + "/search-today.png"});
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("imker-pwa-state-v1")).notes), JSON.parse(stored).notes);

@@ -176,7 +176,7 @@ export function NoteHistory({
                 <section className="note-plan">
                   <h3 className="next"><Icon name="next" size={16} />{t("Следующий осмотр", "Nächste Durchsicht")}</h3>
                   <p>{note.next}</p>
-                  {planDates && <small>{planDates}</small>}
+                  {planDates && <div className="plan-dates">{planDates}</div>}
                   {next && <p className="translated" role="status" lang="de">{next}</p>}
                 </section>
               )}

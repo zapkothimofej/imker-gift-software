@@ -116,6 +116,7 @@ article > .translation > button, .versions summary { color: var(--muted); font-w
 header + .note-plan { margin-top: 4px; }
 .note-plan h3.next { margin: 0 0 4px; font-size: 15px; }
 .note-plan p { line-height: 1.4; }
+.note-plan .plan-dates { margin-top: 4px; color: var(--ochre); font-size: 15px; font-variant-numeric: tabular-nums; }
 .undo-assignment {
   display: flex;
   align-items: center;

@@ -111,6 +111,25 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const recordStream = useRef<MediaStream | undefined>(undefined);
   const request = useRef<AbortController | undefined>(undefined);
 
+  // Refresh open journals at local midnight and after a suspended tab wakes.
+  const [, setCalendarDay] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    let timer: number;
+    function refreshDay() {
+      const now = new Date();
+      setCalendarDay(now.toDateString());
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refreshDay, midnight.getTime() - now.getTime() + 50);
+    }
+    refreshDay();
+    document.addEventListener("visibilitychange", refreshDay);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshDay);
+    };
+  }, []);
+
   const [hydrated, setHydrated] = useState(false);
   useLayoutEffect(() => {
     window.__imkerEndEarlyInput?.();
@@ -670,7 +689,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     return (
       <div key={field} className="entry-group">
         <div className={active ? "entry-field dictating" : "entry-field"}>
-          {(singleField || review) && field === "done" && <div className="notebook-date" suppressHydrationWarning>
+          {(singleField || review) && field === "done" && <div className="notebook-date" key={hydrated ? "local" : "initial"} suppressHydrationWarning>
             {today.toLocaleDateString(manager.locale.language === "ru" ? "ru-RU" : "de-DE", { weekday: "long", day: "numeric", month: "long" })}
             {entryOptions}
           </div>}
