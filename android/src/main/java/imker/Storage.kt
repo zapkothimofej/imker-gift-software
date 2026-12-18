@@ -5,10 +5,14 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.room.*
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+
+internal val Draft.remainingPhotoSlots get() = (3 - photos.size).coerceAtLeast(0)
 
 // Keep rows well below Android's CursorWindow limit, even for long journals.
 @Entity(primaryKeys = ["owner", "part"])
@@ -22,18 +26,20 @@ abstract class Books {
     @Query("SELECT * FROM Piece WHERE owner=:owner ORDER BY part")
     abstract suspend fun pieces(owner: String): List<Piece>
 
-    @Query("DELETE FROM Piece WHERE owner=:owner") abstract suspend fun clear(owner: String)
+    @Query("DELETE FROM Piece WHERE owner=:owner AND part >= :from")
+    abstract suspend fun trim(owner: String, from: Int)
 
-    @Insert abstract suspend fun insert(parts: List<Piece>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun insert(parts: List<Piece>)
 
     @Transaction
     open suspend fun save(owner: String, raw: ByteArray) {
-        clear(owner)
-        insert(
+        val parts =
             raw.indices.step(256000).mapIndexed { i, start ->
                 Piece(owner, i, raw.copyOfRange(start, minOf(start + 256000, raw.size)))
             }
-        )
+        insert(parts)
+        trim(owner, parts.size)
     }
 }
 
@@ -42,6 +48,7 @@ abstract class Library : RoomDatabase() {
     abstract fun books(): Books
 }
 
+@Immutable
 data class Book(
     val journal: Journal = Journal.initial,
     val selected: String = "hive-1",
@@ -79,18 +86,21 @@ data class Book(
     }
 }
 
-class Storage(val context: Context, val owner: String, val dao: Books) {
-    private val dir =
-        File(
-            context.filesDir,
-            "pictures/" +
-                MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") {
-                    "%02x".format(it)
-                },
-        )
+private val uuidRegex = Regex("[a-f0-9-]{36}")
+
+class Storage(val context: Context, val owner: String, daoProvider: () -> Books) {
+    val dao: Books by lazy(LazyThreadSafetyMode.SYNCHRONIZED, daoProvider)
+
+    private val ownerHash =
+        MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") {
+            "%02x".format(it)
+        }
+
+    private val dir = File(context.filesDir, "pictures/$ownerHash")
+    private val fastFile = File(context.filesDir, "books/$ownerHash.json")
 
     fun image(id: String): File {
-        require(id.matches(Regex("[a-f0-9-]{36}")))
+        require(uuidRegex.matches(id))
         return File(dir, "$id.jpg")
     }
 
@@ -114,12 +124,16 @@ class Storage(val context: Context, val owner: String, val dao: Books) {
                         (info.size.height / scale).toInt().coerceAtLeast(1),
                     )
             }
-        for (q in listOf(80, 65, 50)) {
-            val out = ByteArrayOutputStream()
-            if (bitmap.compress(Bitmap.CompressFormat.JPEG, q, out) && out.size() <= 1500000)
-                return write(out.toByteArray())
+        try {
+            for (q in listOf(80, 65, 50)) {
+                val out = ByteArrayOutputStream(128 * 1024)
+                if (bitmap.compress(Bitmap.CompressFormat.JPEG, q, out) && out.size() <= 1500000)
+                    return write(out.toByteArray())
+            }
+            error("JPEG")
+        } finally {
+            bitmap.recycle()
         }
-        error("JPEG")
     }
 
     // Only delete superseded attachments after the new journal has been committed.
@@ -136,22 +150,68 @@ class Storage(val context: Context, val owner: String, val dao: Books) {
         }
     }
 
+    private fun writeFastMirror(bytes: ByteArray) {
+        try {
+            fastFile.parentFile?.mkdirs()
+            val tmp = File(fastFile.parentFile, "$ownerHash.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(fastFile)) {
+                fastFile.writeBytes(bytes)
+                tmp.delete()
+            }
+        } catch (_: Exception) {}
+    }
+
+    suspend fun saveBook(value: Book) {
+        val out = ByteArrayOutputStream(16 * 1024)
+        FastBookCodec.write(value, out)
+        val raw = out.toByteArray()
+        dao.save(owner, raw)
+        writeFastMirror(raw)
+    }
+
     suspend fun load(): Book {
+        if (fastFile.isFile) {
+            val cached =
+                runCatching {
+                    fastFile.inputStream().buffered().use { FastBookCodec.read(it) }.let { b ->
+                        b.copy(journal = b.journal.validate())
+                    }
+                }.getOrNull()
+            if (cached != null) return cached
+            fastFile.delete()
+        }
         val rows = dao.pieces(owner)
         if (rows.isNotEmpty()) {
-            val bytes = ByteArrayOutputStream()
-            rows.forEachIndexed { i, p ->
-                require(i == p.part)
-                bytes.write(p.bytes)
-            }
-            val b = json.fromJson(bytes.toString("UTF-8"), Book::class.java)
-            return b.copy(journal = b.journal.validate())
+            val total = rows.sumOf { it.bytes.size }
+            val raw =
+                if (rows.size == 1) {
+                    require(rows[0].part == 0)
+                    rows[0].bytes
+                } else {
+                    val bytes = ByteArrayOutputStream(total)
+                    rows.forEachIndexed { i, p ->
+                        require(i == p.part)
+                        bytes.write(p.bytes)
+                    }
+                    bytes.toByteArray()
+                }
+            val b = FastBookCodec.read(ByteArrayInputStream(raw))
+            val validated = b.copy(journal = b.journal.validate())
+            writeFastMirror(raw)
+            return validated
         }
         if (owner.isEmpty())
             legacy()?.let {
                 return Book(it, it.active.first().id, dirty = true)
             }
-        return if (owner.isEmpty()) Book(Journal.localInitial) else Book(ready = false)
+        val initial = if (owner.isEmpty()) Book(Journal.localInitial) else Book(ready = false)
+        if (owner.isEmpty()) {
+            val out = ByteArrayOutputStream(4 * 1024)
+            FastBookCodec.write(initial, out)
+            writeFastMirror(out.toByteArray())
+        }
+        return initial
     }
 
     // Expo SQLite KV stores remain intact. Never guess which account owns a seat.

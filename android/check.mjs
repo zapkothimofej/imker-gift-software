@@ -52,7 +52,7 @@ if (swift) {
   rmSync("build/combined.json", {force:true});
 }
 try {
-  execFileSync("./gradlew",["testDebugUnitTest","--rerun-tasks"],{stdio:"inherit"});
+  execFileSync("./gradlew",["testDebugUnitTest","--rerun"],{stdio:"inherit"});
 } finally {
   if (swift) rmSync(concurrent, {force:true});
 }

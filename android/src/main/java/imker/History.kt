@@ -22,14 +22,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.*
 
+private val ruLocale = Locale.forLanguageTag("ru")
+private val fullDateDe = DateTimeFormatter.ofPattern("d. MMMM yyyy · HH:mm", Locale.GERMAN)
+private val fullDateRu = DateTimeFormatter.ofPattern("d. MMMM yyyy · HH:mm", ruLocale)
+private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+private val shortYearDe = DateTimeFormatter.ofPattern("d. MMMM", Locale.GERMANY)
+private val shortFullDe = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMANY)
+private val shortYearRu = DateTimeFormatter.ofPattern("d MMMM", ruLocale)
+private val shortFullRu = DateTimeFormatter.ofPattern("d MMMM yyyy\u202f'г.'", ruLocale)
+
 fun Logbook.date(value: String): String = runCatching {
     val time = journalInstant(value).atZone(ZoneId.systemDefault())
-    val format =
-        DateTimeFormatter.ofPattern(
-            "d. MMMM yyyy · HH:mm",
-            if (ru) Locale.forLanguageTag("ru") else Locale.GERMAN,
-        )
-    time.format(format)
+    time.format(if (ru) fullDateRu else fullDateDe)
 }
     .getOrDefault(value)
 
@@ -68,7 +72,10 @@ fun Logbook.History(b: Book, tools: @Composable () -> Unit, create: () -> Unit) 
             activity.findInJournal = { request.requestFocus() }
             onDispose { activity.findInJournal = null }
         }
-    val trashCount = b.journal.notes.count { it.hiveId == b.hive.id && it.deleted }
+    val trashCount =
+        remember(b.journal.notes, b.hive.id) {
+            b.journal.notes.count { it.hiveId == b.hive.id && it.deleted }
+        }
     val hasTrash = trashCount > 0
     LaunchedEffect(trashCount) { if (!hasTrash) trash = false }
 
@@ -257,115 +264,136 @@ fun Logbook.History(b: Book, tools: @Composable () -> Unit, create: () -> Unit) 
                 rotation = distance / threshold * 180,
             )
         }
-    val content: @Composable () -> Unit = {
-        LazyColumn(
-            Modifier.fillMaxSize()
-                .then(if (owner.isEmpty()) Modifier else Modifier.nestedScroll(pull)),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 32.dp),
-        ) {
-            if (!wide && hasDraft && !trash && !expanded && list.isNotEmpty())
-                item {
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .panel(18, colors.cream, colors.cream)
-                            .tap(action = create)
-                            .padding(16.dp)
-                    ) {
-                        Text(action, style = caption, color = colors.ochre)
-                        Text(
-                            draft.done.ifBlank {
-                                draft.next.ifBlank { t("Foto der Durchsicht", "Фото осмотра") }
-                            },
-                            maxLines = 1,
-                        )
-                    }
-                }
-            if (list.isEmpty())
-                item {
-                    Column(
-                        Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            Modifier.size(72.dp).background(colors.cream, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Glyph(R.drawable.ic_book, size = 32, color = colors.accent)
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        Text(
-                            if (expanded) t("Keine passenden Einträge", "Ничего не найдено")
-                            else if (hasTrash)
-                                t("Alle Einträge im Papierkorb", "Все записи в корзине")
-                            else t("Noch keine Einträge", "Пока нет записей"),
-                            style = type(24, 640, -1f),
-                        )
-                        if (expanded)
-                            TextButton({
-                                search = ""
-                                request.requestFocus()
-                            }) {
-                                Text(t("Suche zurücksetzen", "Сбросить поиск"))
-                            }
-                        if (!wide && !trash && !expanded) {
-                            Text(
-                                if (hasTrash)
-                                    t(
-                                        "Im Papierkorb kannst du sie wiederherstellen.",
-                                        "Откройте корзину, чтобы вернуть запись.",
-                                    )
-                                else
-                                    t(
-                                        "Halte die erste Durchsicht dieses Volkes fest.",
-                                        "Добавьте первый осмотр этого улья.",
-                                    ),
-                                Modifier.widthIn(max = 250.dp).padding(top = 8.dp, bottom = 24.dp),
-                                type(16)
-                                    .copy(
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        lineHeight = 23.sp,
-                                    ),
-                                colors.muted,
-                            )
-                            if (!wide) Action(action, Modifier.width(220.dp), click = create)
-                        }
-                    }
-                }
-            items(list, key = { it.id }) { n ->
-                if (n.id == outside && !query.matches(n))
+    LazyColumn(
+        Modifier.fillMaxSize()
+            .then(if (owner.isEmpty()) Modifier else Modifier.nestedScroll(pull)),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 32.dp),
+    ) {
+        if (!wide && hasDraft && !trash && !expanded && list.isNotEmpty())
+            item {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .panel(18, colors.cream, colors.cream)
+                        .tap(action = create)
+                        .padding(16.dp)
+                ) {
+                    Text(action, style = caption, color = colors.ochre)
                     Text(
-                        t(
-                            "Gespeichert. Der Eintrag passt nicht mehr zur Suche.",
-                            "Сохранено. Запись больше не соответствует запросу.",
-                        ),
-                        style = caption,
-                        color = colors.leaf,
+                        draft.done.ifBlank {
+                            draft.next.ifBlank { t("Foto der Durchsicht", "Фото осмотра") }
+                        },
+                        maxLines = 1,
                     )
-                Entry(b, n, if (all) hives[n.hiveId]?.title else null) {
-                    if (search.isNotBlank()) outside = it
                 }
             }
-            if (results.size > limit)
-                item {
-                    Secondary(t("Mehr anzeigen", "Показать ещё"), Modifier.fillMaxWidth()) {
-                        limit += 30
+        if (list.isEmpty())
+            item {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.size(72.dp).background(colors.cream, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Glyph(R.drawable.ic_book, size = 32, color = colors.accent)
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        if (expanded) t("Keine passenden Einträge", "Ничего не найдено")
+                        else if (hasTrash)
+                            t("Alle Einträge im Papierkorb", "Все записи в корзине")
+                        else t("Noch keine Einträge", "Пока нет записей"),
+                        style = type(24, 640, -1f),
+                    )
+                    if (expanded)
+                        TextButton({
+                            search = ""
+                            request.requestFocus()
+                        }) {
+                            Text(t("Suche zurücksetzen", "Сбросить поиск"))
+                        }
+                    if (!wide && !trash && !expanded) {
+                        Text(
+                            if (hasTrash)
+                                t(
+                                    "Im Papierkorb kannst du sie wiederherstellen.",
+                                    "Откройте корзину, чтобы вернуть запись.",
+                                )
+                            else
+                                t(
+                                    "Halte die erste Durchsicht dieses Volkes fest.",
+                                    "Добавьте первый осмотр этого улья.",
+                                ),
+                            Modifier.widthIn(max = 250.dp).padding(top = 8.dp, bottom = 24.dp),
+                            type(16)
+                                .copy(
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    lineHeight = 23.sp,
+                                ),
+                            colors.muted,
+                        )
+                        if (!wide) Action(action, Modifier.width(220.dp), click = create)
                     }
                 }
+            }
+        items(list, key = { it.id }) { n ->
+            if (n.id == outside && !query.matches(n))
+                Text(
+                    t(
+                        "Gespeichert. Der Eintrag passt nicht mehr zur Suche.",
+                        "Сохранено. Запись больше не соответствует запросу.",
+                    ),
+                    style = caption,
+                    color = colors.leaf,
+                )
+            Entry(
+                n = n,
+                hive = if (all) hives[n.hiveId]?.title else null,
+                photos = b.albums[n.id].orEmpty(),
+                photosMissing = n.photoCount != null && n.id !in b.albums,
+            ) {
+                if (search.isNotBlank()) outside = it
+            }
         }
+        if (results.size > limit)
+            item {
+                Secondary(t("Mehr anzeigen", "Показать ещё"), Modifier.fillMaxWidth()) {
+                    limit += 30
+                }
+            }
     }
-    content()
 }
 
 @Composable
-private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -> Unit) {
+private fun Logbook.SavedBadge(noteId: String, deleted: Boolean) {
+    if (savedId == noteId && !deleted && !pending && !storageProblem)
+        Text(
+            t("✓ Gespeichert", "✓ Сохранено"),
+            Modifier.padding(top = 3.dp).enterJournal(),
+            style = type(16, 600),
+            color = colors.leaf,
+        )
+}
+
+@Composable
+private fun Logbook.Entry(
+    n: Note,
+    hive: String?,
+    photos: List<String>,
+    photosMissing: Boolean,
+    afterEdit: (String) -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     var edit by rememberSaveable { mutableStateOf(false) }
     var done by rememberSaveable { mutableStateOf("") }
     var next by rememberSaveable { mutableStateOf("") }
     var original by remember { mutableStateOf(n) }
     var history by remember { mutableStateOf(false) }
-    val edits = n.changes.filter { it.kind == "edit" }
+    val edits = remember(n.changes) { n.changes.filter { it.kind == "edit" } }
+    val headingDate = remember(n.createdAt, ru) { shortDate(n.createdAt) }
+    val headingStyle = remember { type(20, 650, -.45f).copy(lineHeight = 25.6.sp) }
     Panel {
         if (hive != null) Text(t("Volk ", "Улей ") + hive, style = caption, color = colors.ochre)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -374,17 +402,8 @@ private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    shortDate(n.createdAt),
-                    style = type(20, 650, -.45f).copy(lineHeight = 25.6.sp),
-                )
-                if (savedId == n.id && !n.deleted && !pending && !storageProblem)
-                    Text(
-                        t("✓ Gespeichert", "✓ Сохранено"),
-                        Modifier.padding(top = 3.dp).enterJournal(),
-                        style = type(16, 600),
-                        color = colors.leaf,
-                    )
+                Text(headingDate, style = headingStyle)
+                SavedBadge(n.id, n.deleted)
             }
             if (!n.deleted) {
                 IconButton({
@@ -423,17 +442,18 @@ private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -
                 Text(n.work, style = type(18))
                 Translated(translations.firstOrNull())
             }
-            if (n.photoCount != null && n.id !in b.albums)
+            if (photosMissing)
                 Text(t("Fotos nicht lokal verfügbar", "Фото недоступны на устройстве"))
-            Photos(b.albums[n.id].orEmpty())
+            Photos(photos)
             if (n.plan.isNotBlank()) Plan(n.plan, translations.getOrNull(1))
         }
         undo
             ?.takeIf { it.first == n.id && !n.deleted && n.changes.isEmpty() }
             ?.let { (_, original) ->
                 TextButton({
-                    put(b.commit(b.journal.update(n.change("edit", original, ""))))
-                    savedId = n.id
+                    val current = book ?: return@TextButton
+                    put(current.commit(current.journal.update(n.change("edit", original, ""))))
+                    markSaved(n.id)
                     undo = null
                 }) {
                     Text(
@@ -444,7 +464,10 @@ private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -
                 }
             }
         if (n.deleted)
-            TextButton({ put(b.commit(b.journal.update(n.change("restore")))) }) {
+            TextButton({
+                val current = book ?: return@TextButton
+                put(current.commit(current.journal.update(n.change("restore"))))
+            }) {
                 Text(t("Wiederherstellen", "Восстановить"), style = caption, color = colors.leaf)
             }
         if (!n.deleted && edits.isNotEmpty()) {
@@ -474,7 +497,7 @@ private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -
                 for ((at, a, z) in versions.reversed()) {
                     Column(
                         Modifier.fillMaxWidth()
-                            .background(colors.paper, RoundedCornerShape(14.dp))
+                            .background(colors.paper, roundedShape(14))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -488,8 +511,9 @@ private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -
                             )
                         if ((a + z).isNotBlank())
                             TextButton({
-                                put(b.commit(b.journal.update(n.change("edit", a, z))))
-                                savedId = n.id
+                                val current = book ?: return@TextButton
+                                put(current.commit(current.journal.update(n.change("edit", a, z))))
+                                markSaved(n.id)
                                 afterEdit(n.id)
                                 history = false
                             }) {
@@ -504,67 +528,79 @@ private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -
             }
         }
     }
-    if (menu)
-        Sheet({ menu = false }) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                SheetTitle(t("Eintrag löschen?", "Удалить запись?")) { menu = false }
-                Text(shortDate(n.createdAt), style = type(18, 650))
-                Text(
-                    t("Volk ", "Улей ") +
-                        b.journal.hives.first { it.id == n.hiveId }.title +
-                        " · " +
-                        n.work.ifBlank { n.plan }.take(90)
-                )
-                Text(
-                    t(
-                        "Du kannst den Eintrag im Papierkorb dieses Volkes wiederherstellen.",
-                        "Запись можно восстановить из корзины этого улья.",
-                    ),
-                    color = colors.muted,
-                )
-                Box(
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = 54.dp)
-                        .background(
-                            androidx.compose.ui.graphics.Color(0xFFAD362B),
-                            RoundedCornerShape(17.dp),
-                        )
-                        .primaryTap {
-                            menu = false
-                            put(b.commit(b.journal.update(n.change("delete"))))
-                        },
-                    contentAlignment = Alignment.Center,
+    if (menu) {
+        val current = book
+        if (current != null)
+            Sheet({ menu = false }) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    SheetTitle(t("Eintrag löschen?", "Удалить запись?")) { menu = false }
+                    Text(headingDate, style = type(18, 650))
                     Text(
-                        t("In den Papierkorb", "В корзину"),
-                        style = type(16, 650),
-                        color = androidx.compose.ui.graphics.Color.White,
+                        t("Volk ", "Улей ") +
+                            current.journal.hives.first { it.id == n.hiveId }.title +
+                            " · " +
+                            n.work.ifBlank { n.plan }.take(90)
+                    )
+                    Text(
+                        t(
+                            "Du kannst den Eintrag im Papierkorb dieses Volkes wiederherstellen.",
+                            "Запись можно восстановить из корзины этого улья.",
+                        ),
+                        color = colors.muted,
+                    )
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = 54.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Color(0xFFAD362B),
+                                roundedShape(17),
+                            )
+                            .primaryTap {
+                                menu = false
+                                val latest = book ?: return@primaryTap
+                                put(latest.commit(latest.journal.update(n.change("delete"))))
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            t("In den Papierkorb", "В корзину"),
+                            style = type(16, 650),
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
+                    }
+                    Secondary(
+                        t("Abbrechen", "Отмена"),
+                        Modifier.fillMaxWidth(),
+                        sheetDismiss { menu = false },
                     )
                 }
-                Secondary(
-                    t("Abbrechen", "Отмена"),
-                    Modifier.fillMaxWidth(),
-                    sheetDismiss { menu = false },
-                )
             }
-        }
+    }
     if (edit) {
-        val state = LocalEditing.current
-        DisposableEffect(state) {
-            state.value = true
-            onDispose { state.value = false }
-        }
-        EditEntry(b, original, done, next, { done = it }, { next = it }, { edit = false }) {
-            if (original != n)
-                error = t("Eintrag wurde inzwischen geändert.", "Запись уже изменена.")
-            else {
-                put(b.commit(b.journal.update(n.change("edit", done.trim(), next.trim()))))
-                savedId = n.id
-                afterEdit(n.id)
-                edit = false
+        val current = book
+        if (current != null) {
+            val state = LocalEditing.current
+            DisposableEffect(state) {
+                state.value = true
+                onDispose { state.value = false }
+            }
+            EditEntry(current, original, done, next, { done = it }, { next = it }, { edit = false }) {
+                val latest = book ?: return@EditEntry
+                if (original != n)
+                    error = t("Eintrag wurde inzwischen geändert.", "Запись уже изменена.")
+                else {
+                    put(
+                        latest.commit(
+                            latest.journal.update(n.change("edit", done.trim(), next.trim()))
+                        )
+                    )
+                    markSaved(n.id)
+                    afterEdit(n.id)
+                    edit = false
+                }
             }
         }
     }
@@ -574,7 +610,7 @@ private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -
 fun Logbook.Plan(text: String, translation: String? = null) {
     Column(
         Modifier.fillMaxWidth()
-            .background(honey.copy(.16f), RoundedCornerShape(14.dp))
+            .background(honey.copy(.16f), roundedShape(14))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -593,15 +629,17 @@ fun Logbook.Plan(text: String, translation: String? = null) {
 fun Logbook.shortDate(value: String): String = runCatching {
     val stamp = journalInstant(value).atZone(ZoneId.systemDefault())
     val today = LocalDate.now()
-    val fmt = if (stamp.year == today.year) "d. MMMM" else "d. MMMM yyyy"
     if (stamp.toLocalDate() == today)
-        t("Heute, ", "Сегодня, ") + stamp.format(DateTimeFormatter.ofPattern("HH:mm"))
-    else
-        stamp.format(
-            DateTimeFormatter.ofPattern(
-                if (ru) fmt.replace(".", "").replace("yyyy", "yyyy\u202f'г.'") else fmt,
-                if (ru) Locale.forLanguageTag("ru") else Locale.GERMANY,
-            )
-        )
+        t("Heute, ", "Сегодня, ") + stamp.format(clockFormat)
+    else {
+        val sameYear = stamp.year == today.year
+        val fmt =
+            if (ru) {
+                if (sameYear) shortYearRu else shortFullRu
+            } else {
+                if (sameYear) shortYearDe else shortFullDe
+            }
+        stamp.format(fmt)
+    }
 }
     .getOrDefault(value)

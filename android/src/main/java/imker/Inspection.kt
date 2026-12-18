@@ -44,6 +44,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.*
 
+private val todayFormatDe = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY)
+private val todayFormatRu =
+    DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru"))
+
 @Composable
 fun Logbook.Photos(ids: List<String>, remove: ((String) -> Unit)? = null) {
     var zoom by remember { mutableStateOf<String?>(null) }
@@ -52,6 +56,7 @@ fun Logbook.Photos(ids: List<String>, remove: ((String) -> Unit)? = null) {
             ids.forEach { id ->
                 Box {
                     var missing by remember(id) { mutableStateOf(false) }
+                    val file = remember(storage, id) { storage?.image(id) }
                     if (missing)
                         Text(
                             t("Foto nicht verfügbar", "Фото недоступно"),
@@ -61,13 +66,13 @@ fun Logbook.Photos(ids: List<String>, remove: ((String) -> Unit)? = null) {
                         )
                     else
                         AsyncImage(
-                            storage?.image(id),
+                            file,
                             t("Foto öffnen", "Открыть фото"),
                             Modifier.size(
                                     if (remove == null) 76.dp else 64.dp,
                                     if (remove == null) 60.dp else 64.dp,
                                 )
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(roundedShape(12))
                                 .clickable {
                                     zoom = id
                                 },
@@ -244,16 +249,29 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
     var options by remember(b.hive.id) { mutableStateOf(false) }
     var discard by remember(b.hive.id) { mutableStateOf(false) }
     var plan by rememberSaveable(b.hive.id) { mutableStateOf(false) }
-    val last = b.journal.notes.firstOrNull { it.hiveId == b.hive.id && !it.deleted }
+    val last =
+        remember(b.journal.notes, b.hive.id) {
+            b.journal.notes.firstOrNull { it.hiveId == b.hive.id && !it.deleted }
+        }
     val showPlan = plan || d.next.isNotEmpty()
+    val todayDate = LocalDate.now()
     val today =
-        LocalDate.now()
-            .format(
-                DateTimeFormatter.ofPattern(
-                    if (ru) "EEEE, d MMMM" else "EEEE, d. MMMM",
-                    if (ru) Locale.forLanguageTag("ru") else Locale.GERMANY,
-                )
-            )
+        remember(todayDate, ru) { todayDate.format(if (ru) todayFormatRu else todayFormatDe) }
+    val lastDate = remember(last?.createdAt, ru, todayDate) { last?.let { shortDate(it.createdAt) } }
+    val reminderText =
+        remember(last, ru, todayDate) {
+            last?.let {
+                if (it.plan.isBlank()) it.work
+                else
+                    Split.visitReminder(
+                        it.plan,
+                        journalInstant(it.createdAt).atZone(ZoneId.systemDefault()).toLocalDate(),
+                        todayDate,
+                        t("Heute", "Сегодня"),
+                        t("Morgen", "Завтра"),
+                    )
+            }
+        }
     var focused by remember { mutableStateOf(false) }
     var expanded by remember(b.hive.id) { mutableStateOf(false) }
     fun record(next: Boolean) {
@@ -291,11 +309,16 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
             if (d.original != null) result.journal.notes.first().id to d.original
             else if (d != revised && d.done.isNotBlank()) result.journal.notes.first().id to d.done
             else null
-        savedId = result.journal.notes.first().id
+        markSaved(result.journal.notes.first().id)
         put(result)
         saved()
     }
-    val lines = colors.ink.copy(alpha = .13f)
+    val ink = colors.ink
+    val ochre = colors.ochre
+    val lines = remember(ink) { ink.copy(alpha = .13f) }
+    val notebookBaseStyle = remember { type(18, spacing = 0f).copy(lineHeight = 32.sp) }
+    val notebookTextStyle = remember(ink) { notebookBaseStyle.copy(color = ink) }
+    val notebookCursor = remember(ochre) { SolidColor(ochre) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val needed =
@@ -304,8 +327,7 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
                 66 +
                 (if (showPlan) 102 else 0) +
                 (if (d.photos.isEmpty()) 0 else 92) +
-                (if (Regex("[а-яё]", RegexOption.IGNORE_CASE).containsMatchIn(d.done + d.next)) 100
-                else 0)
+                (if (hasCyrillic(d.done) || hasCyrillic(d.next)) 100 else 0)
         val height = maxOf(maxHeight, needed.dp)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = height)
@@ -323,15 +345,12 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
                             if (last.plan.isBlank()) t("Letzter Besuch", "Последний осмотр")
                             else t("Beim letzten Mal geplant", "План с прошлого осмотра")
                         Text(
-                            title + " · " + shortDate(last.createdAt),
+                            title + " · " + lastDate.orEmpty(),
                             style = caption,
                             color = colors.ochre,
                         )
                         Text(
-                            if (last.plan.isBlank()) last.work else Split.visitReminder(
-                                last.plan, journalInstant(last.createdAt).atZone(ZoneId.systemDefault()).toLocalDate(),
-                                LocalDate.now(), t("Heute", "Сегодня"), t("Morgen", "Завтра"),
-                            ),
+                            reminderText.orEmpty(),
                             maxLines = if (expanded) Int.MAX_VALUE else 1,
                         )
                         if (expanded && last.plan.isNotBlank() && last.work.isNotBlank())
@@ -348,7 +367,7 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
             } else if (b.journal.notes.isEmpty()) {
                 Row(
                     Modifier.fillMaxWidth()
-                        .background(colors.cream, RoundedCornerShape(16.dp))
+                        .background(colors.cream, roundedShape(16))
                         .tap(!locked) { demo = true }
                         .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -383,11 +402,9 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
             Column(
                 Modifier.fillMaxWidth()
                     .weight(1f)
-                    .panel(stroke = if (focused || voice != null) colors.accent else colors.line)
-                    .then(
-                        if (focused || voice != null)
-                            Modifier.border(2.dp, colors.accent, RoundedCornerShape(20.dp))
-                        else Modifier
+                    .panel(
+                        stroke = if (focused || voice != null) colors.accent else colors.line,
+                        strokeWidth = if (focused || voice != null) 2.dp else 1.dp,
                     )
                     .pointerInput(shift) {
                         if (shift != null)
@@ -407,7 +424,7 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(today, Modifier.weight(1f), type(20, 650, -.6f))
                     Box(Modifier.size(44.dp).tap(!locked) { options = true }, contentAlignment = Alignment.Center) {
-                        Image(painterResource(R.drawable.bee),
+                        Image(IconBitmaps.cached(R.drawable.bee) ?: painterResource(R.drawable.bee),
                             t("Eintragsoptionen", "Параметры записи"), Modifier.size(30.dp))
                     }
                 }
@@ -447,15 +464,14 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
                             .semantics { contentDescription = hint }
                             .verticalScroll(scroll),
                         readOnly = locked,
-                        cursorBrush = SolidColor(colors.ochre),
-                        textStyle =
-                            type(18, spacing = 0f).copy(lineHeight = 32.sp, color = colors.ink),
+                        cursorBrush = notebookCursor,
+                        textStyle = notebookTextStyle,
                         decorationBox = { input ->
                             Box {
                                 if (d.done.isEmpty() && preview.isEmpty())
                                     Text(
                                         hint,
-                                        style = type(18, spacing = 0f).copy(lineHeight = 32.sp),
+                                        style = notebookBaseStyle,
                                         color = colors.muted,
                                     )
                                 input()
@@ -475,7 +491,7 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
                                 Modifier.fillMaxWidth()
                                     .wrapContentHeight(align = Alignment.Top, unbounded = true)
                                     .graphicsLayer { translationY = -movement.scroll.toFloat() },
-                                style = type(18, spacing = 0f).copy(lineHeight = 32.sp),
+                                style = notebookBaseStyle,
                             )
                         }
                 }
@@ -781,10 +797,10 @@ fun Logbook.SpeechNotice(close: () -> Unit, accept: () -> Unit) {
     Confirm(
         t("Diktieren", "Диктовка"),
         t(
-            "Für die Spracherkennung wird die Aufnahme an ElevenLabs gesendet. Du kannst bis zu drei Minuten sprechen.",
-            "Для распознавания речи запись отправляется в ElevenLabs. Можно говорить до трёх минут.",
+            "ElevenLabs wandelt deine Aufnahme in Text um. Falls die direkte Verbindung scheitert, senden wir die Aufnahme über unseren Server bei Vercel erneut an ElevenLabs. Du kannst bis zu drei Minuten sprechen oder ohne Mikrofon tippen.",
+            "ElevenLabs преобразует запись в текст. Если прямое соединение не сработает, мы повторно отправим запись в ElevenLabs через наш сервер на Vercel. Можно говорить до трёх минут или вводить текст без микрофона.",
         ),
-        t("Weiter", "Далее"),
+        t("Zustimmen und diktieren", "Согласиться и диктовать"),
         close,
     ) {
         acceptSpeech()

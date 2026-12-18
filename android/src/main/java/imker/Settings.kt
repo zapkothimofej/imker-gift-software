@@ -7,6 +7,7 @@ import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
@@ -58,6 +59,7 @@ fun Logbook.Settings(b: Book) {
     var backup by remember { mutableStateOf<Book?>(null) }
     var export by remember { mutableStateOf(false) }
     var versions by remember { mutableStateOf<List<Pair<Int, String>>?>(null) }
+    var deleteOwner by remember { mutableStateOf<String?>(null) }
     var askLeave by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var download by remember { mutableStateOf<Journal?>(null) }
@@ -136,6 +138,7 @@ fun Logbook.Settings(b: Book) {
             } else {
                 Heading(t("Mein Konto", "Мой аккаунт"))
                 Text(Clerk.user?.primaryEmailAddress?.emailAddress.orEmpty())
+                key(owner) { PremiumTest(owner) }
                 Text(
                     when {
                         syncing -> t("Abgleich läuft …", "Синхронизация …")
@@ -196,6 +199,9 @@ fun Logbook.Settings(b: Book) {
                         Text(t("Abmelden", "Выйти"))
                     }
                 }
+                TextButton({ deleteOwner = owner }, enabled = !pending && !working && !syncing) {
+                    Text(t("Konto löschen", "Удалить аккаунт"))
+                }
             }
             if (working)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -243,7 +249,7 @@ fun Logbook.Settings(b: Book) {
                 DividerInset()
                 SettingRow(
                     R.drawable.ic_person,
-                    t("Deine Daten im Logbuch", "Ваши данные в журнале"),
+                    t("Datenschutzerklärung", "Политика конфиденциальности"),
                 ) {
                     runCatching {
                         context.startActivity(
@@ -255,7 +261,34 @@ fun Logbook.Settings(b: Book) {
                     }
                         .onFailure { error = t("Kein Browser verfügbar", "Браузер недоступен") }
                 }
+                if (speechAccepted) {
+                    DividerInset()
+                    SettingRow(R.drawable.ic_person, t("Diktierzustimmung widerrufen", "Отозвать согласие на диктовку")) {
+                        acceptSpeech(false)
+                        message = t("Vor dem nächsten Diktat fragen wir erneut.", "Перед следующей диктовкой мы снова запросим согласие.")
+                    }
+                }
             }
+    }
+    deleteOwner?.takeIf { it == owner && it.isNotBlank() }?.let { account ->
+        Sheet({ deleteOwner = null }) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SheetTitle(t("Konto endgültig löschen?", "Удалить аккаунт навсегда?")) { deleteOwner = null }
+                Text(t(
+                    "Dein Konto, Journal, Fotos, Sicherungen und Zuchtdaten auf dem Server werden unwiderruflich gelöscht. Lokale Kopien und Exporte bleiben auf deinen Geräten. Sichere wichtige Daten vorher.",
+                    "Аккаунт, дневник, фото, резервные копии и данные селекции на сервере будут удалены навсегда. Локальные копии и экспорт останутся на устройствах. Сохраните важные данные заранее.",
+                ))
+                Action(t("Abbrechen", "Отмена"), Modifier.fillMaxWidth()) { deleteOwner = null }
+                Secondary(t("Endgültig löschen", "Удалить навсегда"), Modifier.fillMaxWidth()) {
+                    deleteOwner = null
+                    runTask {
+                        withContext(Dispatchers.IO) { Network.deleteAccount(account) }
+                        if (Clerk.user?.id == account && Clerk.auth.signOut() !is ClerkResult.Success)
+                            message = t("Konto gelöscht. Bitte melde dich ab.", "Аккаунт удалён. Выйдите из приложения.")
+                    }
+                }
+            }
+        }
     }
     if (askLeave)
         Sheet({ askLeave = false }) {
@@ -382,6 +415,7 @@ private fun DividerInset() {
 @Composable
 fun Logbook.Preferences(account: () -> Unit) {
     var demo by remember { mutableStateOf(false) }
+    var support by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -427,8 +461,47 @@ fun Logbook.Preferences(account: () -> Unit) {
                 SettingRow(R.drawable.ic_play, t("Durchsicht ausprobieren", "Пример осмотра")) {
                     demo = true
                 }
+                DividerInset()
+                SettingRow(R.drawable.ic_mail, t("Hilfe und Feedback", "Помощь и отзывы")) {
+                    support = true
+                }
             }
         }
     }
     if (demo) Demo({ demo = false })
+    if (support) SupportSheet { support = false }
+}
+
+@Composable
+internal fun Logbook.SupportSheet(close: () -> Unit) {
+    val context = LocalContext.current
+    val email = "imkerlogbuch@gmail.com"
+    val version = "Imker Logbuch · Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+    var noMail by remember { mutableStateOf(false) }
+    Sheet(close) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SheetTitle(t("Hilfe und Feedback", "Помощь и отзывы"), close)
+            Text(t(
+                "Fehlen Einträge auf einem anderen Gerät? Prüfe unter „Konto“ die E-Mail-Adresse und tippe auf „Jetzt abgleichen“. Entwürfe bleiben auf diesem Gerät.",
+                "Не видите записи на другом устройстве? Проверьте адрес почты в разделе «Аккаунт» и нажмите «Синхронизировать». Черновики остаются на этом устройстве.",
+            ))
+            Text(t(
+                "Schreib uns, was du versucht hast und was passiert ist. Bitte schick keine Anmeldecodes, Sicherungen oder Standorte.",
+                "Напишите, что вы хотели сделать и что произошло. Не отправляйте коды входа, резервные копии или координаты пасеки.",
+            ))
+            SelectionContainer { Text(email, style = type(18, 600)) }
+            Text(version, style = small, color = colors.muted)
+            if (noMail) AlertText(t(
+                "Keine E-Mail-App gefunden. Halte die Adresse gedrückt, um sie zu kopieren.",
+                "Почтовое приложение не найдено. Нажмите и удерживайте адрес, чтобы скопировать его.",
+            ))
+            Action(t("E-Mail schreiben", "Написать письмо"), Modifier.fillMaxWidth()) {
+                val uri = "mailto:$email?subject=${android.net.Uri.encode(version)}".toUri()
+                noMail = runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, uri)) }.isFailure
+            }
+        }
+    }
 }

@@ -10,29 +10,76 @@ android {
         applicationId = 'de.zapkothimofej.imkerjournal'
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = '0.2.5'
+        versionCode = 10
+        versionName = '0.2.6'
+        manifestPlaceholders = [appLabel: providers.gradleProperty('releaseLabel').getOrElse('@string/app_name')]
     }
-    buildFeatures { compose = true }
-    def beta = new File(System.getProperty('user.home'), '.android/medova-beta')
-    if (new File(beta,'password').exists()) {
+    buildFeatures {
+        compose = true
+        buildConfig = true
+        resValues = false
+        shaders = false
+        aidl = false
+        renderScript = false
+    }
+    androidResources {
+        noCompress += 'ttf'
+        localeFilters += ['de', 'ru', 'en']
+    }
+    packaging {
+        resources {
+            excludes += [
+                'META-INF/AL2.0',
+                'META-INF/LGPL2.1',
+                'META-INF/LICENSE*',
+                'META-INF/**/LICENSE.txt',
+                'META-INF/*.version',
+                'META-INF/*.kotlin_module',
+                'META-INF/androidx/**',
+                'kotlin/*.kotlin_builtins',
+                'kotlin/**/*.kotlin_builtins',
+                'DebugProbesKt.bin',
+            ]
+        }
+    }
+    def beta = new File(providers.systemProperty('user.home').get(), '.android/medova-beta')
+    def betaPassFile = new File(beta, 'password')
+    def betaPass = providers.fileContents(layout.projectDirectory.file(betaPassFile.absolutePath)).asText.orNull?.trim()
+    if (betaPass != null && !betaPass.isEmpty()) {
         signingConfigs {
             betaKey {
-                storeFile = new File(beta,'medova.p12')
-                storePassword = new File(beta,'password').text.trim()
+                storeFile = new File(beta, 'medova.p12')
+                storePassword = betaPass
                 keyAlias = 'medova'
-                keyPassword = storePassword
+                keyPassword = betaPass
             }
         }
         buildTypes.release.signingConfig = signingConfigs.betaKey
     }
-    buildTypes.debug.applicationIdSuffix = providers.gradleProperty('debugSuffix').getOrElse('.debug')
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (providers.gradleProperty('releaseSuffix').isPresent()) {
+                applicationIdSuffix = providers.gradleProperty('releaseSuffix').get()
+            }
+        }
+        debug {
+            applicationIdSuffix = providers.gradleProperty('debugSuffix').getOrElse('.debug')
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+composeCompiler {
+    includeSourceInformation = false
+    includeTraceMarkers = false
+}
 dependencies {
+    debugImplementation 'com.revenuecat.purchases:purchases:11.10.1'
     implementation 'androidx.camera:camera-camera2:1.5.3'
     implementation 'androidx.camera:camera-lifecycle:1.5.3'
     implementation 'androidx.camera:camera-view:1.5.3'

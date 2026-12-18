@@ -79,18 +79,37 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
     var status by remember { mutableStateOf("") }
     var choosing by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
-    val sites = b.journal.active.mapNotNull { it.site }.distinctBy { it.name }
+    val sites = b.journal.active.mapNotNull { it.site }.distinct()
     var signal by remember { mutableStateOf<CancellationSignal?>(null) }
+    var accuracy by remember { mutableStateOf<Int?>(null) }
+    fun cancelGps() {
+        signal?.cancel()
+        signal = null
+        status = ""
+    }
     DisposableEffect(Unit) { onDispose { signal?.cancel() } }
+    LaunchedEffect(signal) {
+        val pending = signal ?: return@LaunchedEffect
+        delay(15000)
+        if (signal === pending) {
+            cancelGps()
+            status = t("Kein Empfang. Nutze die Karte.", "Нет сигнала. Выберите точку на карте.")
+        }
+    }
     LaunchedEffect(query) {
         suggestions = emptyList()
         if (query.trim().length < 3) return@LaunchedEffect
-        delay(400)
+        status = t("Suche läuft …", "Идёт поиск …")
         try {
             suggestions = withContext(Dispatchers.IO) { searchPlaces(query.trim(), ru) }
+            status = if (suggestions.isEmpty())
+                t("Keine Treffer. Du kannst die Adresse so speichern.", "Ничего не найдено. Адрес можно сохранить как есть.")
+            else ""
+            if (suggestions.isEmpty()) query = ""
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            query = ""
             status =
                 t(
                     "Suche nicht verfügbar. Freie Eingabe möglich.",
@@ -99,6 +118,9 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
         }
     }
     fun choose(site: Site) {
+        cancelGps()
+        accuracy = null
+        map = false
         name = site.name
         address = site.address
         point = site.point
@@ -106,20 +128,30 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
         choosing = false
         status = ""
     }
-    fun save(site: Site?) {
+    val group = b.journal.active.filter { h.site != null && it.site == h.site }
+    val draft = Site(name.trim(), address.trim(), point)
+    var confirmGroup by remember(draft, group) { mutableStateOf(false) }
+    fun save(site: Site?, all: Boolean = false) {
         if (h !in b.journal.hives) {
             status = t("Volk wurde bereits geändert", "Семья уже изменена")
             return
         }
-        if (site != h.site) put(b.commit(b.journal.update(h.change("move", site = site))))
+        if (site != h.site) {
+            val rows = b.journal.hives.map { row ->
+                if (row == h || (all && row in group)) row.change("move", site = site) else row
+            }
+            put(b.commit(b.journal.copy(hives = rows)))
+        }
         close()
     }
     val gps =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             grants ->
+            val pending = signal ?: return@rememberLauncherForActivityResult
             val fine = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
             if (!fine && grants[Manifest.permission.ACCESS_COARSE_LOCATION] != true) {
-                status = t("Standortzugriff abgelehnt.", "Нет доступа к местоположению.")
+                signal = null
+                status = t("Kein Zugriff. Nutze die Karte.", "Нет доступа. Выберите точку на карте.")
             } else {
                 val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
                 val failed =
@@ -132,23 +164,41 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
                         if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER))
                             LocationManager.GPS_PROVIDER
                         else LocationManager.NETWORK_PROVIDER
-                    signal?.cancel()
-                    signal = CancellationSignal()
+
                     status = t("Standort wird ermittelt …", "Определяем местоположение …")
                     LocationManagerCompat.getCurrentLocation(
                         manager,
                         provider,
-                        signal,
+                        pending,
                         context.mainExecutor,
                     ) { location ->
-                        status = if (location == null) failed else ""
-                        if (location != null) point = Point(location.latitude, location.longitude)
+                        if (pending !== signal || pending.isCanceled) return@getCurrentLocation
+                        signal = null
+                        status = when {
+                            location == null || !location.hasAccuracy() -> failed
+                            location.accuracy > 50 -> t(
+                                "GPS ± ${location.accuracy.toInt()} m. Bitte erneut messen oder Karte nutzen.",
+                                "GPS ± ${location.accuracy.toInt()} м. Повторите замер или выберите точку на карте.",
+                            )
+                            else -> {
+                                accuracy = kotlin.math.ceil(location.accuracy).toInt()
+                                point = Point(location.latitude, location.longitude)
+                                ""
+                            }
+                        }
                     }
                 } catch (e: Exception) {
+                    signal = null
                     status = failed
                 }
             }
         }
+    if (confirmGroup) Confirm(
+        t("Standort für alle ändern?", "Изменить место для всех?"),
+        draft.name + " · " + group.joinToString { it.title },
+        t("Speichern", "Сохранить"),
+        { confirmGroup = false },
+    ) { save(draft, true) }
     Sheet(close) {
         Column(
             Modifier.fillMaxWidth()
@@ -157,16 +207,18 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SheetTitle(t("Standort · Volk ", "Место · Улей ") + h.title, close)
-            if (sites.isNotEmpty())
-                TextButton({ choosing = !choosing }) {
-                    Text(t("Standort auswählen", "Выбрать место") + "  ⌄")
+            if (sites.isNotEmpty()) {
+                Text(t("Vorhandenen Stand übernehmen", "Выбрать место"), style = small)
+                if (sites.size > 3) Secondary(t("Standort auswählen", "Выбрать место") + "  ⌄", Modifier.fillMaxWidth()) { choosing = !choosing }
+                if (sites.size <= 3 || choosing) sites.forEach { site ->
+                    TextButton({ choose(site) }) { Text(site.selectionLabel(sites)) }
                 }
-            if (choosing) sites.forEach { site -> TextButton({ choose(site) }) { Text(site.name) } }
+            }
             Field(
                 name,
                 { name = it.take(100) },
                 Modifier.fillMaxWidth(),
-                label = { Text(t("Name", "Название"), style = type(18, 600)) },
+                label = { Text(t("Name des Stands", "Название места"), style = type(18, 600)) },
                 singleLine = true,
                 placeholder = t("z. B. Garten", "Например, сад"),
             )
@@ -174,9 +226,8 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
                 address,
                 {
                     address = it.take(500)
-                    query = address
-                    point = null
-                    status = ""
+                    query = ""
+                    cancelGps()
                 },
                 Modifier.fillMaxWidth(),
                 label = {
@@ -184,14 +235,11 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
                 },
                 singleLine = true,
             )
-            Text(
-                t(
-                    "Adresssuche über Photon ab 3 Zeichen",
-                    "Поиск адреса через Photon от 3 символов",
-                ),
-                style = small,
-                color = colors.muted,
-            )
+            if (address.trim().length >= 3 && query.isEmpty() && point == null) {
+                TextButton({ query = address.trim() }) {
+                    Text(t("Adresse über Photon suchen", "Найти адрес через Photon"))
+                }
+            }
             suggestions.forEach { place ->
                 TextButton({
                     query = ""
@@ -202,7 +250,14 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Secondary(t("GPS nutzen", "Использовать GPS"), Modifier.weight(1f)) {
+                Secondary(if (signal != null) t("Abbrechen", "Отмена") else t("Hier bin ich", "Я здесь"), Modifier.weight(1f)) {
+                    query = ""
+                    status = ""
+                    if (signal != null) {
+                        cancelGps()
+                        return@Secondary
+                    }
+                    signal = CancellationSignal()
                     gps.launch(
                         arrayOf(
                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -215,6 +270,8 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
                     else t("Karte öffnen", "Открыть карту"),
                     Modifier.weight(1f),
                 ) {
+                    cancelGps()
+                    query = ""
                     map = !map
                 }
             }
@@ -227,16 +284,29 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
                     ),
                     style = small,
                 )
-                SiteMap(point) { point = it }
+                SiteMap(point) {
+                    cancelGps()
+                    accuracy = null
+                    query = ""
+                    status = ""
+                    point = it
+                }
                 Text("© OpenStreetMap", style = small, color = colors.muted)
             }
             point?.let { p ->
-                TextButton({ point = null }) {
-                    Text("%.5f, %.5f  ×".format(p.lat, p.lng), style = small)
+                Text((accuracy?.let { "GPS ± $it m · " } ?: "") + t("Routenziel", "Цель маршрута"), style = small)
+                Text("%.5f, %.5f".format(p.lat, p.lng), style = small, color = colors.muted)
+                TextButton({ cancelGps(); point = null; accuracy = null }) {
+                    Text(t("Punkt entfernen", "Убрать точку"), color = colors.rust)
                 }
             }
-            Action(t("Speichern", "Сохранить"), Modifier.fillMaxWidth(), name.isNotBlank()) {
-                save(Site(name.trim(), address.trim(), point))
+            Action(t("Speichern", "Сохранить"), Modifier.fillMaxWidth(), name.isNotBlank() && signal == null) {
+                save(draft)
+            }
+            if (group.size > 1 && draft != h.site && name.isNotBlank() && signal == null) {
+                Secondary(t("Für alle ${group.size} Völker speichern", "Для всех ульев (${group.size})"), Modifier.fillMaxWidth()) {
+                    confirmGroup = true
+                }
             }
             if (h.site != null)
                 TextButton({ save(null) }) {
@@ -308,3 +378,7 @@ private fun SiteMap(point: Point?, select: (Point) -> Unit) {
         },
     )
 }
+
+internal fun Site.selectionLabel(options: List<Site>): String =
+    if (options.count { it.name == name } == 1) name
+    else listOfNotNull(name, address.takeIf { it.isNotBlank() }, point?.let { "%.5f, %.5f".format(it.lat, it.lng) }).joinToString(" · ")

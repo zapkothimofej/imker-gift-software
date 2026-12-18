@@ -11,13 +11,61 @@ import com.clerk.api.Clerk
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 class Imker : Application() {
     val db by lazy { Room.databaseBuilder(this, Library::class.java, "journal.db").build() }
+    val accountId = MutableStateFlow("")
+    private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var prefetchedLoad: Deferred<Triple<String, Storage, Book>>? = null
+    @Volatile private var clerkStarted = false
+
+    internal fun ensureClerkInitialized() {
+        if (clerkStarted) return
+        clerkStarted = true
+        Clerk.initialize(this, "pk_live_Y2xlcmsuaW1rZXIudGhpbW9mZWouZGUk")
+        startupScope.launch {
+            Clerk.userFlow.collect { accountId.value = it?.id.orEmpty() }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun takeReadyPrefetch(owner: String): Pair<Storage, Book>? {
+        val deferred = prefetchedLoad ?: return null
+        if (!deferred.isCompleted) return null
+        val (prefetchedOwner, store, book) =
+            runCatching { deferred.getCompleted() }.getOrNull() ?: return null
+        if (prefetchedOwner != owner) return null
+        prefetchedLoad = null
+        return store to book
+    }
+
+    internal suspend fun takePrefetched(owner: String): Pair<Storage, Book>? {
+        val deferred = prefetchedLoad ?: return null
+        val (prefetchedOwner, store, book) =
+            runCatching { deferred.await() }.getOrNull() ?: return null
+        if (prefetchedOwner != owner) return null
+        prefetchedLoad = null
+        return store to book
+    }
 
     override fun onCreate() {
         super.onCreate()
-        Clerk.initialize(this, "pk_live_Y2xlcmsuaW1rZXIudGhpbW9mZWouZGUk")
+        AlloFonts.warmUp(this)
+        IconBitmaps.warmUp(this)
+        prefetchedLoad =
+            startupScope.async {
+                val initialOwner =
+                    getSharedPreferences("settings", 0).getString("lastAccount", "").orEmpty()
+                val store = Storage(this@Imker, initialOwner) { db.books() }
+                Triple(initialOwner, store, store.load())
+            }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+            { ensureClerkInitialized() },
+            250L,
+        )
     }
 }
 
@@ -26,11 +74,13 @@ class Logbook(app: Application) : AndroidViewModel(app) {
     var ru by mutableStateOf(prefs.getBoolean("ru", false))
     var voiceRu by mutableStateOf(prefs.getBoolean("voice", false))
 
-    val speechAccepted
-        get() = prefs.getBoolean("speechAccepted", false)
+    private val speechConsentKey = "speechAcceptedV2"
+    var speechAccepted by mutableStateOf(prefs.getBoolean(speechConsentKey, false))
+        private set
 
-    fun acceptSpeech() {
-        prefs.edit { putBoolean("speechAccepted", true) }
+    fun acceptSpeech(accepted: Boolean = true) {
+        prefs.edit { putBoolean(speechConsentKey, accepted) }
+        speechAccepted = accepted
     }
 
     fun settings() {
@@ -59,45 +109,92 @@ class Logbook(app: Application) : AndroidViewModel(app) {
     var savedId by mutableStateOf<String?>(null)
     var undo by mutableStateOf<Pair<String, String>?>(null)
     var pending by mutableStateOf(false)
+    var guestOffer by mutableStateOf<Book?>(null)
+    private var guestChecked = false
     private var syncJob: Job? = null
+    private var openJob: Job? = null
+    private var openedAccount: String? = null
+    private var draftFlushJob: Job? = null
+    private var pendingDraft: Pair<Storage, Book>? = null
+    private var savedClearJob: Job? = null
     private val writes = Channel<Pair<Storage, Book>>(Channel.UNLIMITED)
 
+    fun markSaved(id: String) {
+        savedId = id
+        scheduleSavedClear()
+    }
+
+    private fun scheduleSavedClear() {
+        savedClearJob?.cancel()
+        if (savedId == null || pending || storageProblem) return
+        val target = savedId
+        savedClearJob =
+            viewModelScope.launch {
+                delay(4000)
+                if (savedId == target && !pending && !storageProblem) savedId = null
+            }
+    }
+
+    fun flushDraft() {
+        draftFlushJob?.cancel()
+        draftFlushJob = null
+        val item = pendingDraft ?: return
+        pendingDraft = null
+        writes.trySend(item)
+    }
+
+    override fun onCleared() {
+        flushDraft()
+        super.onCleared()
+    }
+
     init {
+        open("")
         viewModelScope.launch {
-            for ((store, value) in writes) {
-                // A later snapshot contains all prior edits to this same book.
-                if (storage === store && book !== value) continue
-                try {
-                    withContext(Dispatchers.IO) {
-                        store.dao.save(store.owner, json.toJson(value).toByteArray())
-                    }
-                    if (storage === store && book === value) {
-                        storageProblem = false
-                        pending = false
-                        store.afterCommit(value)
-                    }
-                } catch (e: Exception) {
-                    if (storage === store) {
-                        storageProblem = true
-                        error =
-                            t(
-                                "Speichern fehlgeschlagen. Speicherplatz prüfen.",
-                                "Не удалось сохранить. Проверьте память.",
-                            )
+            for (first in writes) {
+                var latest = first
+                // Drain queued snapshots so we never serialize superseded states.
+                while (true) {
+                    val next = writes.tryReceive().getOrNull() ?: break
+                    if (next.first === latest.first) latest = next
+                    else {
+                        commitSnapshot(latest.first, latest.second)
+                        latest = next
                     }
                 }
+                commitSnapshot(latest.first, latest.second)
             }
         }
     }
 
-    var guestOffer by mutableStateOf<Book?>(null)
-    private var guestChecked = false
+    private suspend fun commitSnapshot(store: Storage, value: Book) {
+        // A later snapshot contains all prior edits to this same book.
+        if (storage === store && book !== value) return
+        try {
+            withContext(Dispatchers.IO) { store.saveBook(value) }
+            if (storage === store && book === value) {
+                storageProblem = false
+                pending = false
+                store.afterCommit(value)
+                scheduleSavedClear()
+            }
+        } catch (e: Exception) {
+            if (storage === store) {
+                storageProblem = true
+                error =
+                    t(
+                        "Speichern fehlgeschlagen. Speicherplatz prüfen.",
+                        "Не удалось сохранить. Проверьте память.",
+                    )
+            }
+        }
+    }
 
     private suspend fun checkGuest(s: Storage) {
         if (guestChecked) return
         guestChecked = true
         try {
-            val guest = Storage(getApplication(), "", s.dao)
+            val guest = Storage(getApplication(), "") { s.dao }
             val source = withContext(Dispatchers.IO) { guest.load() }
             if (source.journal == Journal.localInitial && !source.dirty) return
             val trusted =
@@ -145,7 +242,7 @@ class Logbook(app: Application) : AndroidViewModel(app) {
         val available = source.albums - current.albums.keys
         val incoming =
             withContext(Dispatchers.IO) {
-                val guest = Storage(getApplication(), "", s.dao)
+                val guest = Storage(getApplication(), "") { s.dao }
                 source.copy(
                     albums =
                         available.mapValues { (_, ids) ->
@@ -159,11 +256,16 @@ class Logbook(app: Application) : AndroidViewModel(app) {
         if (merged != latest) put(merged)
     }
 
-    fun open(id: String) {
+    fun open(id: String, force: Boolean = false) {
+        if (!force && openedAccount == id && !failed) return
+        openedAccount = id
+        flushDraft()
+        openJob?.cancel()
         guestOffer = null
         guestChecked = false
         undo = null
         savedId = null
+        savedClearJob?.cancel()
         syncJob?.cancel()
         syncing = false
         issue = ""
@@ -171,25 +273,64 @@ class Logbook(app: Application) : AndroidViewModel(app) {
         failed = false
         pending = false
         book = null
-        val s = Storage(getApplication(), id, getApplication<Imker>().db.books())
-        storage = s
-        viewModelScope.launch {
-            try {
-                val b = withContext(Dispatchers.IO) { s.load() }
-                if (storage === s) {
-                    book = if (prefs.getBoolean("denied:$id", false)) b.copy(ready = false) else b
-                    if (id.isNotEmpty()) sync()
-                }
-            } catch (e: Exception) {
-                if (storage === s) failed = true
-            }
+        storage = null
+        val app = getApplication<Imker>()
+        app.takeReadyPrefetch(id)?.let { (s, b) ->
+            storage = s
+            book = if (id.isNotEmpty() && prefs.getBoolean("denied:$id", false)) b.copy(ready = false) else b
+            if (id.isNotEmpty()) sync()
+            return
         }
+        openJob =
+            viewModelScope.launch {
+                var loadedStore: Storage? = null
+                try {
+                    val (s, b) =
+                        withContext(Dispatchers.IO) {
+                            val pre = app.takePrefetched(id)
+                            if (pre != null) {
+                                loadedStore = pre.first
+                                pre
+                            } else {
+                                if (id.isNotEmpty() || app.accountId.value.isNotEmpty()) {
+                                    prefs.edit { putString("lastAccount", id) }
+                                }
+                                val store = Storage(app, id) { app.db.books() }
+                                loadedStore = store
+                                store to store.load()
+                            }
+                        }
+                    ensureActive()
+                    storage = s
+                    book = if (id.isNotEmpty() && prefs.getBoolean("denied:$id", false)) b.copy(ready = false) else b
+                    if (id.isNotEmpty()) sync()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    storage =
+                        loadedStore
+                            ?: withContext(Dispatchers.IO) { Storage(app, id) { app.db.books() } }
+                    failed = true
+                }
+            }
     }
 
     fun put(next: Book) {
         val s = storage ?: return
-        val b = if (owner.isEmpty()) book?.let { next.keepPrevious(it) } ?: next else next
-        book?.let { old ->
+        val old = book
+        val b = if (owner.isEmpty()) old?.let { next.keepPrevious(it) } ?: next else next
+        val draftOnly =
+            old != null &&
+                old.journal === b.journal &&
+                old.selected == b.selected &&
+                old.albums === b.albums &&
+                old.previousAlbums === b.previousAlbums &&
+                old.uploads === b.uploads &&
+                old.revision == b.revision &&
+                old.dirty == b.dirty &&
+                old.ready == b.ready &&
+                old.draft.photos === b.draft.photos
+        if (!draftOnly && old != null) {
             if (
                 old.albums !== b.albums || old.previousAlbums !== b.previousAlbums ||
                     old.drafts.size != b.drafts.size ||
@@ -199,8 +340,21 @@ class Logbook(app: Application) : AndroidViewModel(app) {
         }
         book = b
         pending = true
-        writes.trySend(s to b).getOrThrow()
-        if (b.dirty && owner.isNotEmpty() && !syncing && issue.isEmpty()) sync()
+        if (draftOnly) {
+            pendingDraft = s to b
+            draftFlushJob?.cancel()
+            draftFlushJob =
+                viewModelScope.launch {
+                    delay(350)
+                    flushDraft()
+                }
+        } else {
+            draftFlushJob?.cancel()
+            draftFlushJob = null
+            pendingDraft = null
+            writes.trySend(s to b).getOrThrow()
+            if (b.dirty && owner.isNotEmpty() && !syncing && issue.isEmpty()) sync()
+        }
     }
 
     fun sync() {
@@ -226,35 +380,57 @@ class Logbook(app: Application) : AndroidViewModel(app) {
                     issue = ""
                     checkGuest(s)
                     if (book?.dirty == true) continue
-                    var missing = false
-                    for (n in
+                    val photoTasks =
                         updated.journal.notes
-                            .filter { it.photoCount != null }
-                            .sortedByDescending { it.id in updated.uploads }) {
-                        val upload = n.id in updated.uploads
-                        if (!upload && n.id in updated.albums) continue
-                        try {
-                            val ids =
-                                withContext(Dispatchers.IO) {
-                                    Network.album(
-                                        s,
-                                        n,
-                                        if (upload) updated.albums.getValue(n.id) else null,
-                                    )
-                                }
-                            book?.let {
+                            .filter { n ->
+                                n.photoCount != null &&
+                                    (n.id in updated.uploads || n.id !in updated.albums)
+                            }
+                            .sortedByDescending { it.id in updated.uploads }
+                    if (photoTasks.isNotEmpty()) {
+                        var missing = false
+                        val gate = Semaphore(4)
+                        val completed =
+                            coroutineScope {
+                                photoTasks
+                                    .map { n ->
+                                        val upload = n.id in updated.uploads
+                                        async(Dispatchers.IO) {
+                                            gate.withPermit {
+                                                try {
+                                                    n.id to
+                                                        Network.album(
+                                                            s,
+                                                            n,
+                                                            if (upload) updated.albums.getValue(n.id)
+                                                            else null,
+                                                        )
+                                                } catch (e: Network.Status) {
+                                                    if (e.code == 404) {
+                                                        missing = true
+                                                        null
+                                                    } else throw e
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .awaitAll()
+                                    .filterNotNull()
+                            }
+                        if (completed.isNotEmpty()) {
+                            book?.let { currentBook ->
+                                val addedAlbums = completed.toMap()
                                 put(
-                                    it.copy(
-                                        albums = it.albums + (n.id to ids),
-                                        uploads = it.uploads - n.id,
+                                    currentBook.copy(
+                                        albums = currentBook.albums + addedAlbums,
+                                        uploads = currentBook.uploads - addedAlbums.keys,
                                     )
                                 )
                             }
-                        } catch (e: Network.Status) {
-                            if (e.code == 404) missing = true else throw e
                         }
+                        if (missing)
+                            issue = t("Einige Fotos fehlen noch", "Не все фото загружены")
                     }
-                    if (missing) issue = t("Einige Fotos fehlen noch", "Не все фото загружены")
                 } while (book?.dirty == true)
             } catch (e: CancellationException) {
                 throw e
@@ -304,30 +480,47 @@ class Logbook(app: Application) : AndroidViewModel(app) {
     var adding by mutableStateOf(false)
 
     fun addPhotos(uris: List<Uri>, capture: File? = null) {
-        val s = storage ?: return
-        val hive = book?.hive?.id ?: return
-        if (adding || uris.isEmpty()) return
+        val s = storage
+        val initial = book
+        if (s == null || initial == null || adding || uris.isEmpty()) {
+            capture?.delete()
+            return
+        }
+        val hive = initial.hive.id
+        val selected = uris.take(initial.draft.remainingPhotoSlots)
+        if (selected.size < uris.size) error = t("Maximal drei Fotos", "До трёх фото")
         adding = true
         viewModelScope.launch {
+            val unused = java.util.Collections.synchronizedList(mutableListOf<String>())
             try {
-                val ids = withContext(Dispatchers.IO) { uris.take(3).map(s::photo) }
-                if (storage === s)
-                    book?.let { b ->
-                        val d = b.drafts[hive] ?: Draft()
-                        if (ids.size + d.photos.size > 3)
-                            error = t("Maximal drei Fotos", "До трёх фото")
-                        put(
-                            b.copy(
-                                drafts =
-                                    b.drafts + (hive to d.copy(photos = (d.photos + ids).take(3)))
-                            )
-                        )
+                val ordered =
+                    coroutineScope {
+                        selected
+                            .map { uri ->
+                                async(Dispatchers.IO) {
+                                    s.photo(uri).also { unused.add(it) }
+                                }
+                            }
+                            .awaitAll()
                     }
+                val b = book ?: return@launch
+                if (storage !== s || b.journal.hives.none { it.id == hive }) return@launch
+                val d = b.drafts[hive] ?: Draft()
+                val ids = ordered.take(d.remainingPhotoSlots)
+                if (ids.isNotEmpty()) {
+                    put(b.copy(drafts = b.drafts + (hive to d.copy(photos = d.photos + ids))))
+                    unused.removeAll(ids.toSet())
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = t("Foto konnte nicht geladen werden.", "Не удалось загрузить фото.")
             } finally {
-                capture?.delete()
                 adding = false
+                withContext(NonCancellable + Dispatchers.IO) {
+                    capture?.delete()
+                    unused.toList().forEach { s.image(it).delete() }
+                }
             }
         }
     }
@@ -335,7 +528,7 @@ class Logbook(app: Application) : AndroidViewModel(app) {
     suspend fun localCopy(): Book =
         withContext(Dispatchers.IO) {
             val target = requireNotNull(storage)
-            val local = Storage(getApplication(), "", target.dao)
+            val local = Storage(getApplication(), "") { target.dao }
             val source = local.load()
             source.copy(
                 albums =

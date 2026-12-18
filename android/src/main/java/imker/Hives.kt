@@ -26,17 +26,31 @@ import androidx.core.net.toUri
 fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
     val j = b.journal
     var editor by remember { mutableStateOf<Hive?>(null) }
-    val archived = j.hives.filter { it.archived && it.id != b.hive.id }
+    val activeHives = remember(j.hives) { j.active }
+    val archived =
+        remember(j.hives, b.hive.id) { j.hives.filter { it.archived && it.id != b.hive.id } }
+    val lastByHive =
+        remember(j.notes) {
+            buildMap<String, Note> {
+                for (n in j.notes) {
+                    if (!n.deleted && n.hiveId !in this) put(n.hiveId, n)
+                }
+            }
+        }
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Hive?>(null) }
     var siteEditor by remember { mutableStateOf<Hive?>(null) }
     var removing by remember { mutableStateOf<Hive?>(null) }
     var sorting by remember { mutableStateOf(false) }
     var siteFilter by remember { mutableStateOf("") }
-    val sites = j.active.mapNotNull { it.site?.name }.distinct()
+    val sites = remember(activeHives) { activeHives.mapNotNull { it.site?.name }.distinct() }
     val grid = rememberLazyGridState()
     val activeSite = siteFilter.takeIf { it in sites && !sorting }.orEmpty()
-    val rows = j.active.filter { activeSite.isEmpty() || it.site?.name == activeSite }
+    val rows =
+        remember(activeHives, activeSite) {
+            if (activeSite.isEmpty()) activeHives
+            else activeHives.filter { it.site?.name == activeSite }
+        }
     var target by remember { mutableStateOf<String?>(null) }
     fun reorder(from: String, to: String) {
         val hives = j.hives.toMutableList()
@@ -132,7 +146,12 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
             items(rows, key = { it.id }) { h ->
                 var focused by remember { mutableStateOf(false) }
                 val chosen = if (sorting) target == h.id || focused else h.id == b.hive.id
-                val last = j.notes.firstOrNull { it.hiveId == h.id && !it.deleted }
+                val last = lastByHive[h.id]
+                val lastLabel =
+                    remember(last?.createdAt, ru) {
+                        last?.let { shortDate(it.createdAt).substringBefore(",") }
+                            ?: t("Noch kein Eintrag", "Пока нет записей")
+                    }
                 Column(
                     Modifier.panel(
                             16,
@@ -225,8 +244,7 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
                         Text(it.name, style = caption, color = colors.leaf, maxLines = 1)
                     }
                     Text(
-                        last?.let { shortDate(it.createdAt).substringBefore(",") }
-                            ?: t("Noch kein Eintrag", "Пока нет записей"),
+                        lastLabel,
                         style = small,
                         color = colors.muted,
                     )
@@ -235,7 +253,7 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
             if (!sorting) item(span = { GridItemSpan(maxLineSpan) }) { Archive(b, archived) }
         }
     (if (single) b.hive else selected)?.let { h ->
-        val last = j.notes.firstOrNull { it.hiveId == h.id && !it.deleted }
+        val last = lastByHive[h.id]
         val location = h.site
         val details: @Composable () -> Unit = {
             Column(
@@ -382,6 +400,9 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
     }
     editor?.let { h ->
         val new = h.name.isEmpty()
+        val known = j.active.mapNotNull { it.site }.distinct()
+        var selectedStand by remember(h.id) { mutableStateOf<Site?>(null) }
+        var pickingStand by remember(h.id) { mutableStateOf(false) }
         var name by remember { mutableStateOf(h.title) }
         var checked by remember { mutableStateOf(false) }
         val request = remember { FocusRequester() }
@@ -416,6 +437,18 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
                     isError = checked && (duplicate || name.isBlank()),
                     placeholder = t("Zum Beispiel 3 oder Obstwiese", "Например, 3 или Сад"),
                 )
+                if (new && known.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Secondary(selectedStand?.selectionLabel(known) ?: t("Standort (optional)", "Место (необязательно)"), Modifier.fillMaxWidth()) {
+                        pickingStand = !pickingStand
+                    }
+                    if (pickingStand) {
+                        TextButton({ selectedStand = null; pickingStand = false }) { Text(t("Ohne Standort", "Без места")) }
+                        known.forEach { site ->
+                            TextButton({ selectedStand = site; pickingStand = false }) { Text(site.selectionLabel(known)) }
+                        }
+                    }
+                }
                 LaunchedEffect(Unit) { request.requestFocus() }
                 if (checked)
                     Text(
@@ -437,7 +470,9 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
                         return@Action
                     }
                     val row =
-                        if (new) h.copy(name = name.trim())
+                        if (new) h.copy(name = name.trim()).let { created ->
+                            selectedStand?.let { created.change("move", site = it) } ?: created
+                        }
                         else if (name.trim() != h.title) h.change("rename", name.trim()) else h
                     put(
                         b.commit(if (new) j.copy(hives = j.hives + row) else j.update(row))

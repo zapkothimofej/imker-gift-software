@@ -8,7 +8,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 
-private val cyrillic = Regex("[а-яё]", RegexOption.IGNORE_CASE)
+internal fun hasCyrillic(value: String): Boolean {
+    for (i in 0 until value.length) {
+        val c = value[i]
+        if (c in 'а'..'я' || c in 'А'..'Я' || c == 'ё' || c == 'Ё') return true
+    }
+    return false
+}
 
 @Composable
 fun Logbook.Translation(
@@ -16,7 +22,7 @@ fun Logbook.Translation(
     locked: Boolean = false,
     content: @Composable (List<String>) -> Unit = {},
 ) {
-    if (fields.none(cyrillic::containsMatchIn)) {
+    if (fields.none(::hasCyrillic)) {
         content(emptyList())
         return
     }
@@ -55,7 +61,7 @@ fun Logbook.Translation(
                     SheetTitle(t("Ins Deutsche übersetzen?", "Перевести на немецкий?")) {
                         confirm = false
                     }
-                    if (fields.any { it.length > 8000 && cyrillic.containsMatchIn(it) })
+                    if (fields.any { it.length > 8000 && hasCyrillic(it) })
                         Text(t("Maximal 8.000 Zeichen pro Feld.", "Максимум 8000 символов."))
                     else {
                         Text(
@@ -74,7 +80,7 @@ fun Logbook.Translation(
                                         withContext(Dispatchers.IO) {
                                             fields.map { field ->
                                                 ensureActive()
-                                                if (!cyrillic.containsMatchIn(field)) ""
+                                                if (!hasCyrillic(field)) ""
                                                 else
                                                     Network.post(
                                                             "translate",

@@ -6,6 +6,15 @@ import org.junit.Test
 
 class UiStatesTest {
     @Test
+    fun photoImportOnlyCopiesPicturesThatFit() {
+        val selected = listOf("a", "b", "c")
+        val draft = Draft(photos = listOf("old1", "old2"))
+        assertEquals(listOf("a"), selected.take(draft.remainingPhotoSlots))
+        assertEquals(3, Draft().remainingPhotoSlots)
+        assertEquals(0, Draft(photos = selected).remainingPhotoSlots)
+    }
+
+    @Test
     fun loginFollowsAllowedFirstFactors() {
         val options =
             loginMethods(

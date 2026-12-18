@@ -6,10 +6,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+private val waveBarColor = Color(0xFFAD362B)
+private val waveHeightSpec = tween<Float>(100, easing = Motion.out)
+private val waveAlphaSpec = tween<Float>(100, easing = Motion.cssOut)
 
 @Composable
 fun Logbook.VoiceStatus(voice: Voice, modifier: Modifier) {
@@ -20,31 +27,33 @@ fun Logbook.VoiceStatus(voice: Voice, modifier: Modifier) {
     ) {
         if (voice.phase == Voice.Phase.Recording) {
             if (!LocalReduced.current) {
-                var bars by remember(voice) { mutableStateOf(List(9) { 0f }) }
+                val heights = remember(voice) { Array(9) { Animatable(0f) } }
+                val alphas = remember(voice) { Array(9) { Animatable(0f) } }
                 LaunchedEffect(voice) {
                     val history = FloatArray(5)
                     while (true) {
                         kotlinx.coroutines.delay(60)
-                        bars = waveFrame(history, voice.level)
+                        val frame = waveFrame(history, voice.level)
+                        for (i in frame.indices) {
+                            val target = frame[i]
+                            launch { heights[i].animateTo(target, waveHeightSpec) }
+                            launch { alphas[i].animateTo(target, waveAlphaSpec) }
+                        }
                     }
                 }
-                Row(
-                    Modifier.width(56.dp).height(28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    bars.forEach { sample ->
-                        val progress by animateFloatAsState(sample, tween(100, easing = Motion.out))
-                        val opacity by
-                            animateFloatAsState(sample, tween(100, easing = Motion.cssOut))
-                        Spacer(
-                            Modifier.width(3.dp)
-                                .height(28.dp)
-                                .graphicsLayer {
-                                    scaleY = .1f + .9f * progress
-                                    alpha = .45f + .55f * opacity
-                                }
-                                .background(Color(0xFFAD362B), CircleShape)
+                Canvas(Modifier.width(56.dp).height(28.dp)) {
+                    val barW = 3.dp.toPx()
+                    val step = (size.width - barW) / 8f
+                    val radius = CornerRadius(barW / 2f, barW / 2f)
+                    for (i in 0..8) {
+                        val h = size.height * (.1f + .9f * heights[i].value)
+                        val top = (size.height - h) / 2f
+                        val a = .45f + .55f * alphas[i].value
+                        drawRoundRect(
+                            waveBarColor.copy(alpha = a),
+                            topLeft = Offset(i * step, top),
+                            size = Size(barW, h),
+                            cornerRadius = radius,
                         )
                     }
                 }
@@ -64,7 +73,7 @@ fun Logbook.VoiceStatus(voice: Voice, modifier: Modifier) {
         } else {
             if (!LocalReduced.current) {
                 val animation = rememberInfiniteTransition()
-                val angle by
+                val angle =
                     animation.animateFloat(
                         0f,
                         360f,
@@ -75,7 +84,7 @@ fun Logbook.VoiceStatus(voice: Voice, modifier: Modifier) {
                 Canvas(Modifier.size(20.dp)) {
                     val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
                     drawCircle(edge, style = stroke)
-                    drawArc(accent, angle, 90f, false, style = stroke)
+                    drawArc(accent, angle.value, 90f, false, style = stroke)
                 }
             }
             Text(

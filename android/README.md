@@ -33,7 +33,7 @@ Auf einem echten Android-Gerät mit Testkonto Anmeldung, bestehende Beta-Daten, 
 
 Neue lokale Journale beginnen wie die Webapp mit acht nummerierten Völkern. Bestehende Journale bleiben unverändert. Konto und Sicherungen liegen unter Einstellungen → Konto. Die Hilfe zeigt das Beispiel für die Durchsicht. Der Installationshinweis für den Browser entfällt auf Android.
 
-Ein neuer Standort kann über GPS oder die Karte gewählt werden. Bei der Adresseingabe erhält Photon ab drei Zeichen eine Suchanfrage. Das Öffnen der Karte lädt Kartenausschnitte von OpenStreetMap. GPS wird erst auf Wunsch angefordert.
+Ein neuer Standort kann über GPS oder die Karte gewählt werden. Ab drei Zeichen lässt sich die Adresse gezielt über Photon suchen. Die Eingabe allein löst keine Adresssuche aus. Das Öffnen der Karte lädt Kartenausschnitte von OpenStreetMap. GPS wird erst auf Wunsch angefordert.
 
 Für einen leeren Teststand ohne Löschen bestehender App-Daten kann ein separater Debug-Build mit `./gradlew assembleDebug -PdebugSuffix=.parity` erstellt werden.
 
@@ -44,3 +44,9 @@ Die App verwendet dieselbe variable Allo-Schrift wie die geladene Webansicht. Di
 Für den visuellen Vergleich eignen sich 411 × 838 Punkte ohne Systemleisten. Bei der Webapp erst nach dem Laden von Allo vergleichen. Die Hilfe zeigt ein interaktives Beispieldiktat ohne Mikrofon und speichert keine echten Einträge. Für die Anmeldeansicht bestimmt die öffentliche Clerk-Konfiguration, welche Anmeldemethoden erscheinen.
 
 Bei der Prüfung auch die Aufteilung eines gesprochenen Entwurfs nach Neustart, Übersetzungsbestätigung, erfolglose Suche, leeren Papierkorb nach Wiederherstellung, frühere Versionen und Abbruch der Spracherkennung einbeziehen.
+
+## Google Play
+
+Im Android-Ordner mit JDK 21 und gesetztem ANDROID_HOME zuerst `node check.mjs`, dann `./gradlew bundleRelease assembleRelease lintRelease` ausführen. Für die Prüfung aus dem Repository-Stamm `BUNDLETOOL_JAR` auf die [offizielle bundletool-all-JAR](https://github.com/google/bundletool/releases/tag/1.18.3) setzen oder sie als `android/build/play-tools/bundletool.jar` bereitstellen. Die Prüfung erwartet das aktuelle lokale Beta-Zertifikat. Bei einem genehmigten Schlüsselwechsel den Vergleich aktualisieren.
+
+`node scripts/play-check.mjs` prüft das signierte Bundle, Manifest, Version, unerwünschte Berechtigungen, 16-KB-Verpackung sowie Store-Bilder und Textlängen. Mit `--live` werden zusätzlich öffentliche Support-, Impressums- und Löschseiten abgerufen. Der separate [Ablauf für die Play Console](../docs/GOOGLE-PLAY.md) hält Voraussetzungen und offene Gerätetests fest.

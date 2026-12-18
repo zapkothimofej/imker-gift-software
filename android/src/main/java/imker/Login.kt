@@ -118,11 +118,13 @@ private fun Logbook.reason(code: String) =
             )
     }
 
+@Volatile private var cachedLoginMethods: LoginMethods? = null
+
 @Composable
 fun Logbook.Login(close: () -> Unit) {
     val context = LocalContext.current
     val initialized by Clerk.isInitialized.collectAsState()
-    var methods by remember { mutableStateOf<LoginMethods?>(null) }
+    var methods by remember { mutableStateOf(cachedLoginMethods) }
     var unavailable by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var emailOpen by remember { mutableStateOf(false) }
@@ -175,7 +177,7 @@ fun Logbook.Login(close: () -> Unit) {
             return@LaunchedEffect
         }
         try {
-            methods =
+            val loaded =
                 withContext(Dispatchers.IO) {
                     val call =
                         Network.client.newCall(
@@ -189,10 +191,12 @@ fun Logbook.Login(close: () -> Unit) {
                         loginMethods(json.fromJson(reply.body.string(), JsonObject::class.java))
                     }
                 }
+            cachedLoginMethods = loaded
+            methods = loaded
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            unavailable = true
+            if (methods == null) unavailable = true
         }
     }
     LaunchedEffect(deadline) {

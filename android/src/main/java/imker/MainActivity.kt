@@ -62,6 +62,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { App(vm) }
+        android.os.Looper.myQueue().addIdleHandler {
+            (application as? Imker)?.ensureClerkInitialized()
+            false
+        }
+    }
+
+    override fun onStop() {
+        vm.flushDraft()
+        super.onStop()
     }
 }
 
@@ -73,11 +82,11 @@ fun App(vm: Logbook): Unit =
             LocalReduced provides reducedMotion(),
             LocalPaper provides remember(dark) { Paper(dark) },
         ) {
-            val user by Clerk.userFlow.collectAsState()
-            val account = user?.id.orEmpty()
+            val context = LocalContext.current
+            val app = context.applicationContext as Imker
+            val account by app.accountId.collectAsState()
             LaunchedEffect(account) { open(account) }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
-            val context = LocalContext.current
             LaunchedEffect(account, lifecycle, context) {
                 if (account.isEmpty()) return@LaunchedEffect
                 val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -121,7 +130,10 @@ fun App(vm: Logbook): Unit =
                         delayed = true
                     }
                     if (delayed || failed || issue.isNotEmpty()) JournalStatus(account)
-                } else key(account) { Home(b) }
+                } else key(account) {
+                    ReportDrawn()
+                    Home(b)
+                }
                 guestOffer
                     ?.takeIf { account == owner && owner.isNotBlank() }
                     ?.let { candidate ->
@@ -137,7 +149,7 @@ fun App(vm: Logbook): Unit =
                                     t(
                                         "Lokales Journal kopieren nach ",
                                         "Скопировать локальный журнал в ",
-                                    ) + user?.primaryEmailAddress?.emailAddress.orEmpty() + "?"
+                                    ) + Clerk.user?.primaryEmailAddress?.emailAddress.orEmpty() + "?"
                                 )
                                 Text(
                                     t("Völker", "Ульи") +
@@ -186,6 +198,40 @@ fun App(vm: Logbook): Unit =
     }
 
 @Composable
+private fun Logbook.SyncStatusButton(
+    dirty: Boolean,
+    hasUploads: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    if (owner.isEmpty()) return
+    IconButton(onClick, enabled = enabled) {
+        if (syncing) Waiting()
+        else
+            Glyph(
+                if (issue.isEmpty() && !dirty && !hasUploads) R.drawable.ic_cloud
+                else R.drawable.ic_offline,
+                if (issue.isEmpty())
+                    t("Mein Konto · Synchronisiert", "Аккаунт · Синхронизировано")
+                else issue,
+                size = 20,
+                color = if (issue.isEmpty()) colors.muted else colors.rust,
+            )
+    }
+}
+
+@Composable
+private fun Logbook.StorageProblemBanner(b: Book) {
+    if (storageProblem)
+        TextButton({ put(b) }) {
+            Text(
+                t("Nicht gespeichert · Erneut versuchen", "Не сохранено · Повторить"),
+                color = colors.rust,
+            )
+        }
+}
+
+@Composable
 private fun Logbook.Home(b: Book) {
     val wide =
         with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -198,22 +244,18 @@ private fun Logbook.Home(b: Book) {
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var choose by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(savedId, pending, storageProblem) {
-        if (savedId != null && !pending && !storageProblem) {
-            delay(4000)
-            savedId = null
-        }
-    }
     val preferences = settings || !b.ready
     val ime = WindowInsets.isImeVisible
     val tab = if (preferences) 3 else page
     val titles =
-        listOf(
-            t("Durchsicht", "Осмотр"),
-            t("Journal", "Журнал"),
-            t("Völker", "Пасека"),
-            t("Einstellungen", "Настройки"),
-        )
+        remember(ru) {
+            listOf(
+                t("Durchsicht", "Осмотр"),
+                t("Journal", "Журнал"),
+                t("Völker", "Пасека"),
+                t("Einstellungen", "Настройки"),
+            )
+        }
     BackHandler(tab != (if (wide) 1 else 0) && b.ready && !busy) {
         if (accountPage) accountPage = false
         else if (settings) settings = false else page = if (wide) 1 else 0
@@ -242,31 +284,10 @@ private fun Logbook.Home(b: Book) {
                 ) {
                     Column(Modifier.weight(1f).padding(horizontal = 22.dp).fillMaxWidth()) {
                         val tools: @Composable () -> Unit = {
-                            if (owner.isNotEmpty())
-                                IconButton(
-                                    {
-                                        accountPage = true
-                                        settings = true
-                                    },
-                                    enabled = !busy,
-                                ) {
-                                    if (syncing) Waiting()
-                                    else
-                                        Glyph(
-                                            if (issue.isEmpty() && !b.dirty && b.uploads.isEmpty())
-                                                R.drawable.ic_cloud
-                                            else R.drawable.ic_offline,
-                                            if (issue.isEmpty())
-                                                t(
-                                                    "Mein Konto · Synchronisiert",
-                                                    "Аккаунт · Синхронизировано",
-                                                )
-                                            else issue,
-                                            size = 20,
-                                            color =
-                                                if (issue.isEmpty()) colors.muted else colors.rust,
-                                        )
-                                }
+                            SyncStatusButton(b.dirty, b.uploads.isNotEmpty(), !busy) {
+                                accountPage = true
+                                settings = true
+                            }
                             IconButton({ settings = true }, enabled = !busy) {
                                 Glyph(
                                     R.drawable.ic_settings,
@@ -352,16 +373,7 @@ private fun Logbook.Home(b: Book) {
                                 }
                             )
                         )
-                        if (storageProblem)
-                            TextButton({ put(b) }) {
-                                Text(
-                                    t(
-                                        "Nicht gespeichert · Erneut versuchen",
-                                        "Не сохранено · Повторить",
-                                    ),
-                                    color = colors.rust,
-                                )
-                            }
+                        StorageProblemBanner(b)
                         when (tab) {
                             0 -> Inspection(b, { busy = it }) { page = 1 }
                             1 -> History(b, tools) { page = 0 }
@@ -408,18 +420,27 @@ private fun Logbook.Home(b: Book) {
         }
 }
 
+private val dockIcons = intArrayOf(R.drawable.ic_edit, R.drawable.ic_book, R.drawable.ic_hive)
+
 @Composable
 private fun Dock(page: Int, titles: List<String>, enabled: Boolean, select: (Int) -> Unit) {
-    val icons = listOf(R.drawable.ic_edit, R.drawable.ic_book, R.drawable.ic_hive)
-    BoxWithConstraints(
+    Box(
         Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp)
             .widthIn(max = 420.dp)
             .fillMaxWidth()
             .height(60.dp)
-            .shadow(6.dp, CircleShape, ambientColor = brown.copy(.16f), spotColor = brown.copy(.1f))
-            .panel(32)
-            .padding(6.dp)
     ) {
+        Spacer(
+            Modifier.matchParentSize()
+                .shadow(
+                    6.dp,
+                    CircleShape,
+                    ambientColor = brown.copy(.16f),
+                    spotColor = brown.copy(.1f),
+                )
+                .panel(32)
+        )
+        BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {
         val slot = (maxWidth - 6.dp) / 4.1f
         val inputMode = LocalInputModeManager.current
         val reduced = LocalReduced.current
@@ -436,42 +457,43 @@ private fun Dock(page: Int, titles: List<String>, enabled: Boolean, select: (Int
                 last = page
             }
         }
-        val mark by animateFloatAsState(page.toFloat(), tween(travel, easing = Motion.dock))
+        val slideSpec = remember(travel) { tween<Float>(travel, easing = Motion.dock) }
+        val mark = animateFloatAsState(page.toFloat(), slideSpec)
         Box(
             Modifier.width(slot * 2.1f)
                 .fillMaxHeight()
                 .graphicsLayer {
-                    translationX = (slot + 3.dp).toPx() * mark
+                    translationX = (slot + 3.dp).toPx() * mark.value
                 }
                 .background(honey, CircleShape)
         )
-        icons.forEachIndexed { i, id ->
+        for (i in dockIcons.indices) {
+            val id = dockIcons[i]
             val chosen = i == page
-            val shift by
+            val shift =
                 animateFloatAsState(
                     if (i < page) 0f else if (chosen) .55f else 1.1f,
-                    tween(travel, easing = Motion.dock),
+                    slideSpec,
                 )
-            val align by
-                animateFloatAsState(if (chosen) 0f else 1f, tween(travel, easing = Motion.dock))
-            val opacity by
-                animateFloatAsState(
-                    if (chosen) 1f else 0f,
+            val align = animateFloatAsState(if (chosen) 0f else 1f, slideSpec)
+            val opacitySpec =
+                remember(travel, chosen) {
                     if (travel == 0) snap()
                     else
-                        tween(
+                        tween<Float>(
                             if (chosen) 125 else 85,
                             delayMillis = if (chosen) 65 else 0,
                             easing = Motion.cssOut,
-                        ),
-                )
-            var rowWidth by remember { mutableIntStateOf(0) }
+                        )
+                }
+            val opacity = animateFloatAsState(if (chosen) 1f else 0f, opacitySpec)
+            val rowWidth = remember { mutableIntStateOf(0) }
             val extra = if (chosen) .55f else 0f
             Box(
                 Modifier.width(if (chosen) slot * 2.1f else slot)
                     .fillMaxHeight()
                     .graphicsLayer {
-                        translationX = (slot + 3.dp).toPx() * i + slot.toPx() * (shift - extra)
+                        translationX = (slot + 3.dp).toPx() * i + slot.toPx() * (shift.value - extra)
                         alpha = if (enabled) 1f else .5f
                     }
                     .semantics {
@@ -483,9 +505,9 @@ private fun Dock(page: Int, titles: List<String>, enabled: Boolean, select: (Int
             ) {
                 Row(
                     Modifier.wrapContentWidth(unbounded = true)
-                        .onSizeChanged { rowWidth = it.width }
+                        .onSizeChanged { rowWidth.intValue = it.width }
                         .graphicsLayer {
-                            translationX = align * (rowWidth / 2f - 11.dp.toPx())
+                            translationX = align.value * (rowWidth.intValue / 2f - 11.dp.toPx())
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -494,7 +516,7 @@ private fun Dock(page: Int, titles: List<String>, enabled: Boolean, select: (Int
                     Text(
                         titles[i],
                         Modifier.padding(start = 6.dp)
-                            .graphicsLayer { alpha = opacity }
+                            .graphicsLayer { alpha = opacity.value }
                             .clearAndSetSemantics {},
                         type(15, 690, 0f),
                         color,
@@ -503,12 +525,15 @@ private fun Dock(page: Int, titles: List<String>, enabled: Boolean, select: (Int
                 }
             }
         }
+        }
     }
 }
 
 @Composable
 private fun Logbook.JournalStatus(account: String) {
     val scope = rememberCoroutineScope()
+    var support by remember { mutableStateOf(false) }
+    if (support) SupportSheet { support = false }
     val loading = !failed && (issue.isEmpty() || syncing)
     Column(
         Modifier.widthIn(max = 450.dp)
@@ -558,7 +583,7 @@ private fun Logbook.JournalStatus(account: String) {
             }
             if (account.isNotEmpty()) Text(Clerk.user?.primaryEmailAddress?.emailAddress.orEmpty())
             Action(t("Erneut versuchen", "Повторить"), Modifier.fillMaxWidth()) {
-                if (failed) open(account) else sync()
+                if (failed) open(account, force = true) else sync()
             }
             if (account.isNotEmpty())
                 TextButton({
@@ -569,6 +594,7 @@ private fun Logbook.JournalStatus(account: String) {
                 }) {
                     Text(t("Abmelden", "Выйти"))
                 }
+            TextButton({ support = true }) { Text(t("Hilfe und Feedback", "Помощь и отзывы")) }
         }
     }
 }

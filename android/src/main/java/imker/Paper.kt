@@ -2,6 +2,13 @@
 
 package imker.android
 
+import android.content.Context
+import android.content.res.Resources
+import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import android.graphics.fonts.Font as PlatformFont
+import android.graphics.fonts.FontFamily as PlatformFontFamily
+import android.graphics.fonts.FontStyle as PlatformFontStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -12,8 +19,18 @@ import androidx.compose.foundation.text.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -22,10 +39,20 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 val honey = Color(0xFFFFC044)
 val brown = Color(0xFF392616)
 
+@Immutable
 class Paper(dark: Boolean) {
     val accent = if (dark) Color(0xFFFFBF70) else Color(0xFF945B05)
     val ink = if (dark) Color(0xFFFFF3DE) else brown
@@ -43,41 +70,195 @@ class Paper(dark: Boolean) {
 val LocalPaper = staticCompositionLocalOf { Paper(false) }
 val colors
     @Composable get() = LocalPaper.current
+
 // The browser uses font-optical-sizing: auto. Allo's default opsz of 14
 // produces visibly wider headings. Match the CSS size, independent of screen density.
-private val faces = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, FontFamily>()
+// Decompress allo.ttf once into a direct ByteBuffer on a background thread and reuse
+// zero-copy views for every (opsz, wght) variation instead of re-reading the 2.4 MB resource
+// on the main thread for every distinct size/weight pair.
+internal object AlloFonts {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val faces = ConcurrentHashMap<Int, FontFamily>(48)
+    private val styles = ConcurrentHashMap<Long, TextStyle>(64)
+    private val latch = CountDownLatch(1)
+    @Volatile private var started = false
+    @Volatile private var buffer: ByteBuffer? = null
+    @Volatile private var baseFont: PlatformFont? = null
 
-private fun allo(size: Int, weight: Int): FontFamily =
-    faces.computeIfAbsent(size.coerceIn(9, 32) to weight) { (optical, w) ->
-        FontFamily(
-            Font(
-                R.font.allo,
-                weight = FontWeight(w),
-                variationSettings =
-                    FontVariation.Settings(
-                        FontVariation.weight(w),
-                        FontVariation.Setting("opsz", optical.toFloat()),
-                        FontVariation.Setting("ROND", 50f),
-                    ),
-            )
+    private val startupFaces =
+        arrayOf(
+            28 to 690,
+            15 to 690,
+            18 to 400,
+            20 to 650,
+            17 to 650,
+            17 to 400,
+            15 to 400,
+            15 to 600,
         )
+
+    private val deferredFaces =
+        arrayOf(
+            16 to 600,
+            16 to 650,
+            20 to 550,
+            21 to 650,
+            24 to 640,
+            26 to 650,
+            32 to 640,
+        )
+
+    fun warmUp(context: Context) {
+        if (started) return
+        synchronized(this) {
+            if (started) return
+            started = true
+        }
+        val resources = context.applicationContext.resources
+        scope.launch {
+            try {
+                @android.annotation.SuppressLint("ResourceType")
+                val mapped =
+                    runCatching {
+                        resources.openRawResourceFd(R.font.allo)?.use { afd ->
+                            FileInputStream(afd.fileDescriptor).channel.use { channel ->
+                                channel.map(
+                                    FileChannel.MapMode.READ_ONLY,
+                                    afd.startOffset,
+                                    afd.length,
+                                )
+                            }
+                        }
+                    }.getOrNull()
+                val readyBuf =
+                    if (mapped != null) mapped.asReadOnlyBuffer()
+                    else {
+                        @android.annotation.SuppressLint("ResourceType")
+                        val bytes = resources.openRawResource(R.font.allo).use { it.readBytes() }
+                        val direct = ByteBuffer.allocateDirect(bytes.size)
+                        direct.put(bytes)
+                        direct.flip()
+                        direct.asReadOnlyBuffer()
+                    }
+                buffer = readyBuf
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    baseFont =
+                        runCatching { PlatformFont.Builder(readyBuf.duplicate()).build() }
+                            .getOrNull()
+                }
+            } catch (_: Throwable) {
+                buffer = null
+                baseFont = null
+            } finally {
+                latch.countDown()
+            }
+            if (buffer != null) {
+                // Pre-build only the first screen's faces sequentially on a single background
+                // thread so they overlap Activity/Compose init without starving CPU cores.
+                for ((size, weight) in startupFaces) {
+                    face(size, weight)
+                }
+                kotlinx.coroutines.delay(450)
+                for ((size, weight) in deferredFaces) {
+                    face(size, weight)
+                }
+            }
+        }
     }
 
-fun type(size: Int, weight: Int = 400, spacing: Float = -.192f) =
-    TextStyle(
-        fontFamily = allo(size, weight),
-        fontWeight = FontWeight(weight),
-        fontSize = size.sp,
-        fontSynthesis = FontSynthesis.None,
-        textMotion = TextMotion.Animated,
-        lineHeight = (size * 1.45).sp,
-        letterSpacing = spacing.sp,
-        lineHeightStyle =
-            LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-    )
+    fun face(size: Int, weight: Int): FontFamily {
+        val optical = size.coerceIn(9, 32)
+        val key = (optical shl 12) or weight
+        faces[key]?.let { return it }
+        if (started) {
+            try {
+                latch.await()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        return faces.computeIfAbsent(key) {
+            val base = baseFont
+            val buf = buffer
+            val built =
+                if (base != null && android.os.Build.VERSION.SDK_INT >= 31) {
+                    try {
+                        val font =
+                            PlatformFont.Builder(base)
+                                .setWeight(weight)
+                                .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+                                .setFontVariationSettings("'wght' $weight, 'opsz' $optical")
+                                .build()
+                        val typeface =
+                            Typeface.CustomFallbackBuilder(PlatformFontFamily.Builder(font).build())
+                                .setSystemFallback("sans-serif")
+                                .build()
+                        FontFamily(typeface)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                } else if (buf != null) {
+                    try {
+                        val font =
+                            PlatformFont.Builder(buf.duplicate())
+                                .setWeight(weight)
+                                .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+                                .setFontVariationSettings("'wght' $weight, 'opsz' $optical")
+                                .build()
+                        val typeface =
+                            Typeface.CustomFallbackBuilder(PlatformFontFamily.Builder(font).build())
+                                .setSystemFallback("sans-serif")
+                                .build()
+                        FontFamily(typeface)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                } else null
+            built
+                ?: FontFamily(
+                    Font(
+                        R.font.allo,
+                        weight = FontWeight(weight),
+                        variationSettings =
+                            FontVariation.Settings(
+                                FontVariation.weight(weight),
+                                FontVariation.Setting("opsz", optical.toFloat()),
+                            ),
+                    )
+                )
+        }
+    }
 
-val small = type(15)
-val caption = type(15, 600)
+    private val centeredLineHeight =
+        LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+
+    fun style(size: Int, weight: Int, spacing: Float): TextStyle {
+        val key =
+            (size.toLong() shl 44) or
+                (weight.toLong() shl 32) or
+                (spacing.toRawBits().toLong() and 0xFFFFFFFFL)
+        styles[key]?.let { return it }
+        return styles.computeIfAbsent(key) {
+            TextStyle(
+                fontFamily = face(size, weight),
+                fontWeight = FontWeight(weight),
+                fontSize = size.sp,
+                fontSynthesis = FontSynthesis.None,
+                lineHeight = (size * 1.45).sp,
+                letterSpacing = spacing.sp,
+                lineHeightStyle = centeredLineHeight,
+            )
+        }
+    }
+}
+
+fun type(size: Int, weight: Int = 400, spacing: Float = -.192f): TextStyle =
+    AlloFonts.style(size, weight, spacing)
+
+val small
+    get() = type(15)
+val caption
+    get() = type(15, 600)
 private val LocalTint = compositionLocalOf { Color.Unspecified }
 
 @Composable
@@ -88,13 +269,54 @@ fun Text(
     color: Color = LocalTint.current,
     maxLines: Int = Int.MAX_VALUE,
 ) {
+    val resolved = if (color.isSpecified) color else colors.ink
     BasicText(
         value,
         modifier,
-        style.copy(color = if (color.isSpecified) color else colors.ink),
+        style,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
+        color = { resolved },
     )
+}
+
+internal object IconBitmaps {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val cache = ConcurrentHashMap<Int, Painter>(32)
+    @Volatile private var started = false
+
+    private val startupIcons =
+        intArrayOf(
+            R.drawable.ic_settings,
+            R.drawable.ic_down,
+            R.drawable.ic_camera,
+            R.drawable.ic_image,
+            R.drawable.ic_mic,
+            R.drawable.ic_edit,
+            R.drawable.ic_book,
+            R.drawable.ic_hive,
+            R.drawable.bee,
+        )
+
+    fun warmUp(context: Context) {
+        if (started) return
+        started = true
+        val res = context.applicationContext.resources
+        scope.launch {
+            for (id in startupIcons) {
+                decode(res, id)
+            }
+        }
+    }
+
+    fun decode(res: Resources, id: Int): Painter? {
+        cache[id]?.let { return it }
+        val bmp = BitmapFactory.decodeResource(res, id) ?: return null
+        val painter = BitmapPainter(bmp.asImageBitmap())
+        return cache.putIfAbsent(id, painter) ?: painter
+    }
+
+    fun cached(id: Int): Painter? = cache[id]
 }
 
 @Composable
@@ -105,49 +327,140 @@ fun Glyph(
     color: Color = LocalTint.current,
     rotation: Float = 0f,
 ) {
+    val resolved = if (color.isSpecified) color else colors.ink
+    val tint = remember(resolved) { ColorFilter.tint(resolved) }
+    val base = Modifier.size(size.dp)
+    val painter = IconBitmaps.cached(id) ?: painterResource(id)
     Image(
-        painterResource(id),
+        painter,
         label,
-        Modifier.size(size.dp).rotate(rotation),
-        colorFilter = ColorFilter.tint(if (color.isSpecified) color else colors.ink),
+        if (rotation == 0f) base else base.graphicsLayer { rotationZ = rotation },
+        colorFilter = tint,
     )
 }
 
 @Composable fun Heading(text: String) = Text(text, style = type(21, 650, -.6f))
 
-@Composable
-fun Modifier.tap(enabled: Boolean = true, action: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    val down by source.collectIsPressedAsState()
-    return graphicsLayer { alpha = if (down && enabled) .68f else 1f }
-        .clickable(source, null, enabled = enabled, role = Role.Button, onClick = action)
+private object TapIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        TapIndicationNode(interactionSource)
+
+    override fun hashCode(): Int = 1001
+
+    override fun equals(other: Any?): Boolean = other === this
 }
 
-@Composable
-internal fun Modifier.primaryTap(enabled: Boolean = true, action: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    val down by source.collectIsPressedAsState()
-    val reduced = LocalReduced.current
-    val progress by
-        animateFloatAsState(if (down && enabled) 1f else 0f, tween(120, easing = Motion.out))
-    return graphicsLayer {
-            if (reduced) alpha = 1f - .15f * progress
-            else {
-                scaleX = 1f - .03f * progress
-                scaleY = scaleX
+private class TapIndicationNode(private val interactionSource: InteractionSource) :
+    Modifier.Node(), LayoutModifierNode {
+    private val pressed = mutableStateOf(false)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            var count = 0
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> count++
+                    is PressInteraction.Release,
+                    is PressInteraction.Cancel -> count = (count - 1).coerceAtLeast(0)
+                }
+                pressed.value = count > 0
             }
         }
-        .clickable(source, null, enabled = enabled, role = Role.Button, onClick = action)
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) { alpha = if (pressed.value) .68f else 1f }
+        }
+    }
 }
+
+private object PrimaryTapIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        PrimaryTapIndicationNode(interactionSource)
+
+    override fun hashCode(): Int = 1002
+
+    override fun equals(other: Any?): Boolean = other === this
+}
+
+private val primaryTapSpec = tween<Float>(120, easing = Motion.out)
+
+private class PrimaryTapIndicationNode(private val interactionSource: InteractionSource) :
+    Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
+    private val progress = Animatable(0f)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            var count = 0
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> count++
+                    is PressInteraction.Release,
+                    is PressInteraction.Cancel -> count = (count - 1).coerceAtLeast(0)
+                }
+                val target = if (count > 0) 1f else 0f
+                launch { progress.animateTo(target, primaryTapSpec) }
+            }
+        }
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            val reduced = currentValueOf(LocalReduced)
+            placeable.placeWithLayer(0, 0) {
+                val p = progress.value
+                if (reduced) alpha = 1f - .15f * p
+                else {
+                    val s = 1f - .03f * p
+                    scaleX = s
+                    scaleY = s
+                }
+            }
+        }
+    }
+}
+
+fun Modifier.tap(enabled: Boolean = true, action: () -> Unit): Modifier =
+    clickable(
+        interactionSource = null,
+        indication = TapIndication,
+        enabled = enabled,
+        role = Role.Button,
+        onClick = action,
+    )
+
+internal fun Modifier.primaryTap(enabled: Boolean = true, action: () -> Unit): Modifier =
+    clickable(
+        interactionSource = null,
+        indication = PrimaryTapIndication,
+        enabled = enabled,
+        role = Role.Button,
+        onClick = action,
+    )
+
+private val panelShapes = ConcurrentHashMap<Int, RoundedCornerShape>(16)
+
+internal fun roundedShape(radius: Int): RoundedCornerShape =
+    panelShapes[radius] ?: panelShapes.computeIfAbsent(radius) { RoundedCornerShape(it.dp) }
 
 @Composable
 fun Modifier.panel(
     radius: Int = 20,
     fill: Color = colors.card,
     stroke: Color = colors.line,
+    strokeWidth: Dp = 1.dp,
 ): Modifier {
-    val shape = RoundedCornerShape(radius.dp)
-    return clip(shape).background(fill).border(1.dp, stroke, shape)
+    val shape = roundedShape(radius)
+    return background(fill, shape).border(strokeWidth, stroke, shape)
 }
 
 @Composable
@@ -159,6 +472,8 @@ fun Panel(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+private val actionColorSpec = tween<Color>(180, easing = Motion.cssEase)
+
 @Composable
 fun Action(
     label: String,
@@ -166,18 +481,25 @@ fun Action(
     enabled: Boolean = true,
     click: () -> Unit,
 ) {
-    val spec = tween<Color>(180, easing = Motion.cssEase)
-    val fill by animateColorAsState(if (enabled) honey else colors.disabled, spec)
-    val foreground by animateColorAsState(if (enabled) brown else colors.muted, spec)
+    val fillState = animateColorAsState(if (enabled) honey else colors.disabled, actionColorSpec)
+    val foregroundState = animateColorAsState(if (enabled) brown else colors.muted, actionColorSpec)
     Box(
         modifier
             .primaryTap(enabled, click)
-            .background(fill, RoundedCornerShape(17.dp))
+            .drawBehind {
+                val r = 17.dp.toPx()
+                drawRoundRect(fillState.value, cornerRadius = CornerRadius(r, r))
+            }
             .heightIn(min = 54.dp)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = type(17, 650, 0f), color = foreground)
+        BasicText(
+            label,
+            style = type(17, 650, 0f),
+            overflow = TextOverflow.Ellipsis,
+            color = { foregroundState.value },
+        )
     }
 }
 
@@ -191,9 +513,8 @@ fun IconButton(
     Box(
         modifier
             .size(44.dp)
-            .clip(CircleShape)
             .tap(enabled, onClick)
-            .alpha(if (enabled) 1f else .45f),
+            .then(if (enabled) Modifier else Modifier.alpha(.45f)),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -215,7 +536,10 @@ fun TextButton(
     content: @Composable () -> Unit,
 ) {
     Box(
-        modifier.heightIn(min = 44.dp).tap(enabled, onClick).alpha(if (enabled) 1f else .45f),
+        modifier
+            .heightIn(min = 44.dp)
+            .tap(enabled, onClick)
+            .then(if (enabled) Modifier else Modifier.alpha(.45f)),
         contentAlignment = Alignment.CenterStart,
     ) {
         CompositionLocalProvider(LocalTint provides colors.ochre) { content() }
@@ -241,6 +565,11 @@ fun Field(
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val ink = colors.ink
+    val ochre = colors.ochre
+    val textSize = if (label != null) 19 else 16
+    val fieldStyle = remember(textSize, ink) { type(textSize).copy(color = ink) }
+    val cursor = remember(ochre) { SolidColor(ochre) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         label?.invoke()
         Row(
@@ -263,14 +592,14 @@ fun Field(
                 singleLine = singleLine,
                 minLines = minLines,
                 interactionSource = source,
-                cursorBrush = SolidColor(colors.ochre),
-                textStyle = type(if (label != null) 19 else 16).copy(color = colors.ink),
+                cursorBrush = cursor,
+                textStyle = fieldStyle,
                 decorationBox = { input ->
                     Box {
                         if (value.isEmpty())
                             Text(
                                 placeholder,
-                                style = type(if (label != null) 19 else 16),
+                                style = type(textSize),
                                 color = colors.muted,
                                 maxLines = 1,
                             )
@@ -284,14 +613,21 @@ fun Field(
 
 @Composable
 fun Waiting() {
+    val tintColor = colors.ochre
     if (LocalReduced.current) {
-        Glyph(R.drawable.ic_repeat, size = 22, color = colors.ochre)
+        Glyph(R.drawable.ic_repeat, size = 22, color = tintColor)
         return
     }
     val animation = rememberInfiniteTransition()
-    val angle by
+    val angle =
         animation.animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing)))
-    Glyph(R.drawable.ic_repeat, size = 22, color = colors.ochre, rotation = angle)
+    val tint = remember(tintColor) { ColorFilter.tint(tintColor) }
+    Image(
+        painterResource(R.drawable.ic_repeat),
+        null,
+        Modifier.size(22.dp).graphicsLayer { rotationZ = angle.value },
+        colorFilter = tint,
+    )
 }
 
 private val LocalDismiss = compositionLocalOf<(() -> Unit)?> { null }

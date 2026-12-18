@@ -118,6 +118,34 @@ class JournalTest {
     }
 
     @Test
+    fun fastBookCodecMatchesGsonExactly() {
+        val site = Site("Obstwiese", "Am Hang 3", Point(51.5, 9.3))
+        val hive = Hive("1", "hive-1").change("move", site = site).change("rename", name = "Am Hang")
+        val note = Note("hive-1", "Brut gesehen", "Futter prüfen", photoCount = 1).change("edit", "Brut & Honig", "Morgen prüfen")
+        val book =
+            Book(
+                journal = Journal(listOf(hive, Hive("2", "hive-2")), listOf(note)),
+                selected = "hive-1",
+                drafts = mapOf("hive-1" to Draft("Entwurf", "Plan", listOf(uid()), true, "Original")),
+                albums = mapOf(note.id to listOf(uid())),
+                uploads = setOf(note.id),
+                revision = 7,
+                dirty = true,
+                ready = true,
+                previous = Journal.localInitial,
+                previousAlbums = mapOf("old" to listOf(uid())),
+            )
+        val out = java.io.ByteArrayOutputStream()
+        FastBookCodec.write(book, out)
+        val decoded = FastBookCodec.read(java.io.ByteArrayInputStream(out.toByteArray()))
+        assertEquals(book, decoded)
+        val viaGson = json.fromJson(out.toString("UTF-8"), Book::class.java)
+        assertEquals(book, viaGson)
+        val fromGson = FastBookCodec.read(java.io.ByteArrayInputStream(json.toJson(book).toByteArray()))
+        assertEquals(book, fromGson)
+    }
+
+    @Test
     fun dictation() {
         val summaries = File("../tests/dictation-summaries.json")
         for (row in json.fromJson(summaries.readText(), Array<Array<String>>::class.java)) {

@@ -5,6 +5,10 @@ import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
 import com.google.gson.JsonObject
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -12,8 +16,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 object Network {
     const val origin = "https://imker.thimofej.de"
     val client = OkHttpClient.Builder().readTimeout(40, TimeUnit.SECONDS).build()
+    private val jsonMediaType = "application/json".toMediaType()
 
-    fun body(value: Any) = wire.toJson(value).toRequestBody("application/json".toMediaType())
+    fun body(value: Any) = wire.toJson(value).toRequestBody(jsonMediaType)
 
     class Status(val code: Int) : Exception()
 
@@ -32,7 +37,7 @@ object Network {
         }
     }
 
-    private suspend fun bearer(owner: String): String {
+    internal suspend fun bearer(owner: String): String {
         check(owner.isNotBlank() && owner == Clerk.user?.id)
         val token = (Clerk.auth.getToken() as? ClerkResult.Success)?.value ?: throw Status(401)
         check(owner == Clerk.user?.id)
@@ -48,6 +53,19 @@ object Network {
             )
         check(s.owner == Clerk.user?.id)
         return Book(journal = requireNotNull(s.legacy(seat["id"].asString)))
+    }
+
+    suspend fun deleteAccount(owner: String) {
+        val result = post(
+            "web/journal",
+            body(mapOf("action" to "delete-account-permanently")),
+            mapOf(
+                "Authorization" to bearer(owner),
+                "X-Medova-User" to owner,
+                "X-Confirm-Account-Deletion" to owner,
+            ),
+        )
+        check(result["deleted"]?.asBoolean == true)
     }
 
     suspend fun call(owner: String, vararg fields: Pair<String, Any>): JsonObject {
@@ -83,24 +101,50 @@ object Network {
         )
     }
 
-    suspend fun album(storage: Storage, note: Note, upload: List<String>?): List<String> {
-        return List(requireNotNull(note.photoCount)) { slot ->
-            val fields =
-                mutableListOf<Pair<String, Any>>(
-                    "action" to "photo",
-                    "noteId" to note.id,
-                    "slot" to slot,
+    suspend fun album(storage: Storage, note: Note, upload: List<String>?): List<String> =
+        coroutineScope {
+            val count = requireNotNull(note.photoCount)
+            if (count == 1) {
+                val fields =
+                    mutableListOf<Pair<String, Any>>(
+                        "action" to "photo",
+                        "noteId" to note.id,
+                        "slot" to 0,
+                    )
+                if (upload != null)
+                    fields +=
+                        "jpeg" to
+                            Base64.encodeToString(
+                                storage.image(upload[0]).readBytes(),
+                                Base64.NO_WRAP,
+                            )
+                val reply = call(storage.owner, *fields.toTypedArray())
+                return@coroutineScope listOf(
+                    upload?.get(0)
+                        ?: storage.write(Base64.decode(reply["jpeg"].asString, Base64.DEFAULT))
                 )
-            if (upload != null)
-                fields +=
-                    "jpeg" to
-                        Base64.encodeToString(
-                            storage.image(upload[slot]).readBytes(),
-                            Base64.NO_WRAP,
-                        )
-            val reply = call(storage.owner, *fields.toTypedArray())
-            upload?.get(slot)
-                ?: storage.write(Base64.decode(reply["jpeg"].asString, Base64.DEFAULT))
+            }
+            (0 until count)
+                .map { slot ->
+                    async(Dispatchers.IO) {
+                        val fields =
+                            mutableListOf<Pair<String, Any>>(
+                                "action" to "photo",
+                                "noteId" to note.id,
+                                "slot" to slot,
+                            )
+                        if (upload != null)
+                            fields +=
+                                "jpeg" to
+                                    Base64.encodeToString(
+                                        storage.image(upload[slot]).readBytes(),
+                                        Base64.NO_WRAP,
+                                    )
+                        val reply = call(storage.owner, *fields.toTypedArray())
+                        upload?.get(slot)
+                            ?: storage.write(Base64.decode(reply["jpeg"].asString, Base64.DEFAULT))
+                    }
+                }
+                .awaitAll()
         }
-    }
 }
