@@ -16,7 +16,7 @@ object Split {
         )
     private val intention =
         pattern(
-            """(?<!\p{L})(?:muss|müssen|müsste[n]?|möchte[n]?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte|hab(?:e|en)? (?:ich |wir )?vor|steht noch an|ist noch zu|vornehmen|vorgenommen|geplant|надо|нужно|нужн[аы]|необходимо|не забыть|не забудь|планирую|хочу|буду|будем|предстоит|следует|придётся|проверю|посмотрю|подкормлю|откачаю|добавлю|принесу|поставлю|сниму|дам|заменю|осмотрю|сделаю)(?!\p{L})"""
+            """(?<!\p{L})(?:muss|müssen|müsste[n]?|möcht(?:en?)?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte|hab(?:e|en)? (?:ich |wir )?vor|steht noch an|ist noch zu|vornehmen|vorgenommen|geplant|надо|нужно|нужн[аы]|необходимо|не забыть|не забудь|планирую|хочу|буду|будем|предстоит|следует|придётся|проверю|посмотрю|подкормлю|откачаю|добавлю|принесу|поставлю|сниму|дам|заменю|осмотрю|сделаю)(?!\p{L})"""
         )
     private val past =
         pattern(
@@ -36,7 +36,7 @@ object Split {
         )
     private val newPlan =
         pattern(
-            """(?<!\p{L})(?:(?:ich|wir) (?:muss|müssen|will|wollen|werde|möchten?|sollten)|надо|нужно|я буду|я хочу)(?!\p{L})"""
+            """(?<!\p{L})(?:(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу)(?!\p{L})"""
         )
     private val dependent =
         pattern("""(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$""")
@@ -74,8 +74,13 @@ object Split {
     private val unitPattern = """milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг"""
     private val quantity = pattern("""(?<![\p{L}\d])($amountPattern)\s*($unitPattern)(?!\p{L})""")
     private val correction = pattern("""(?<![\p{L}\d.,])(?<!komma )(?:$amountPattern)(?: *(?:$unitPattern))?,? (?:nein|ich meine|besser gesagt),? (?=(?:$amountPattern) *(?:$unitPattern)(?!\p{L}))""")
+    private val restarts = counts.mapIndexed { number, words ->
+        val count = "(?:" + number + "|" + words.joinToString("|") + ")"
+        count + "(?:,? +" + count + ")+"
+    }.joinToString("|")
+    private val repeatedCount = pattern("""(?<![\p{L}\d.,])(?<!komma )(?:$restarts)(?= *(?:$unitPattern)(?!\p{L}))""")
     private val workPrefix = pattern("""^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}""")
-    private val planPrefix = pattern("""^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möchten?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}""")
+    private val planPrefix = pattern("""^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}""")
 
     private fun spokenNumber(amount: String): String {
         val lower = amount.lowercase()
@@ -90,10 +95,11 @@ object Split {
     private fun compact(text: String, future: Boolean): String {
         if (". " in text) return text.split(". ").joinToString(". ") { compact(it, future) }
         val note = text.replace(if (future) planPrefix else workPrefix, "")
-            .replace(pattern("""^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir) """), "$1 ")
+            .replace(pattern("""^(gestern) hab(?:e|en)? (?:ich|wir) """), "$1 ")
+            .replace(pattern("""^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) """), "$1 ")
             .replace(pattern("""^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$"""), "$1 geben")
             .replace(pattern("""^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$"""), "$1 ausschneiden")
-            .replace(pattern(""" und (?:dann )?(?:(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)) """), " und ")
+            .replace(pattern(""" und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) """), " und ")
             .replace(pattern("""^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)"""), "")
             .replace(pattern("""(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"""), "")
             .replace(quantity) { match ->
@@ -116,6 +122,7 @@ object Split {
         val clean = text.trim()
             .replace(pattern("""[, ]+ähm?[, ]+"""), " ")
             .replace(correction, "")
+            .replace(repeatedCount) { it.value.substringAfterLast(' ') }
             .replace(pattern(""" +"""), " ")
             .replace(pattern("""^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"""), "")
             .replace(pattern("""(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"""), "")

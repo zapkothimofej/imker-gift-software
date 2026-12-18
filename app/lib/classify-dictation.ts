@@ -15,7 +15,7 @@ const later = words(
 );
 const now = words(/heute|gerade|soeben|gestern|diesmal|сегодня|вчера|только что|сейчас/);
 const intention = words(
-  /muss|müssen|müsste[n]?|möchte[n]?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte/,
+  /muss|müssen|müsste[n]?|möcht(?:en?)?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte/,
   /hab(?:e|en)? (?:ich |wir )?vor|steht noch an|ist noch zu|vornehmen|vorgenommen|geplant/,
   /надо|нужно|нужн[аы]|необходимо|не забыть|не забудь|планирую|хочу|буду|будем|предстоит|следует|придётся/,
   /проверю|посмотрю|подкормлю|откачаю|добавлю|принесу|поставлю|сниму|дам|заменю|осмотрю|сделаю/
@@ -58,7 +58,7 @@ function signal(phrase: string): Field | undefined {
 
 // A change of time can mark a boundary even when speech recognition omitted
 // punctuation. Keep "ich will morgen ..." and "für morgen ..." together.
-const newPlan = words(/(?:ich|wir) (?:muss|müssen|will|wollen|werde|möchten?|sollten)|надо|нужно|я буду|я хочу/);
+const newPlan = words(/(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу/);
 const timeChange = new RegExp(String.raw`\s+(?=(${later.source}|${newPlan.source})|${now.source})`, "giu");
 const dependent = /(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$/iu;
 const boundary = /(?:[,;](?!\d)\s*|(?<=[!?])\s+|(?<=\.)\s+(?!Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)|\n+|\s+(?=(?:und|и|aber|но|а)\s))(?:(?:und|и|aber|но|а)\s+)?/giu;
@@ -134,6 +134,13 @@ const amountPattern = String.raw`\d+[.,]\d+|(?:${countPattern})(?: komma (?:${co
 const unitPattern = String.raw`milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг`;
 const quantity = new RegExp(String.raw`(?<![\p{L}\d])(${amountPattern})\s*(${unitPattern})(?!\p{L})`, "giu");
 const correction = new RegExp(String.raw`(?<![\p{L}\d.,])(?<!komma )(?:${amountPattern})(?: *(?:${unitPattern}))?,? (?:nein|ich meine|besser gesagt),? (?=(?:${amountPattern}) *(?:${unitPattern})(?!\p{L}))`, "giu");
+// A spoken restart can mix digits and words. Only collapse the same count
+// immediately before a unit, never the fractional part of a decimal.
+const restarts = counts.map((words, number) => {
+  const count = "(?:" + [number, ...words].join("|") + ")";
+  return count + "(?:,? +" + count + ")+";
+}).join("|");
+const repeatedCount = new RegExp(String.raw`(?<![\p{L}\d.,])(?<!komma )(?:${restarts})(?= *(?:${unitPattern})(?!\p{L}))`, "giu");
 
 function spokenNumber(amount: string): string {
   const lower = amount.toLowerCase();
@@ -149,12 +156,13 @@ function compact(text: string, field: Field): string {
   if (text.includes(". ")) return text.split(". ").map(sentence => compact(sentence, field)).join(". ");
   const prefix = field === "done"
     ? /^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}/iu
-    : /^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möchten?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}/iu;
+    : /^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}/iu;
   const note = text.replace(prefix, "")
-    .replace(/^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir) /giu, "$1 ")
+    .replace(/^(gestern) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
+    .replace(/^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) /giu, "$1 ")
     .replace(/^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$/iu, "$1 geben")
     .replace(/^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$/iu, "$1 ausschneiden")
-    .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
+    .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
     .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "")
     .replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "")
     .replace(quantity, (_, amount: string, unit: string) => {
@@ -171,6 +179,7 @@ export function summarizeDictation(text: string, selected: Field) {
   const clean = text.trim()
     .replace(/[, ]+ähm?[, ]+/giu, " ")
     .replace(correction, "")
+    .replace(repeatedCount, match => match.slice(match.lastIndexOf(" ") + 1))
     .replace(/ +/giu, " ")
     .replace(/^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+/iu, "").replace(/(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$/iu, "");
   const parts = classifyDictation(clean || text, selected);

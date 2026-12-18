@@ -30,7 +30,7 @@ enum DictationSplit {
     #"heute|gerade|soeben|gestern|diesmal|сегодня|вчера|только что|сейчас"#
   )
   private static let intention = words(
-    #"muss|müssen|müsste[n]?|möchte[n]?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte"#,
+    #"muss|müssen|müsste[n]?|möcht(?:en?)?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte"#,
     #"hab(?:e|en)? (?:ich |wir )?vor|steht noch an|ist noch zu|vornehmen|vorgenommen|geplant"#,
     #"надо|нужно|нужн[аы]|необходимо|не забыть|не забудь|планирую|хочу|буду|будем|предстоит|следует|придётся"#,
     #"проверю|посмотрю|подкормлю|откачаю|добавлю|принесу|поставлю|сниму|дам|заменю|осмотрю|сделаю"#
@@ -55,7 +55,7 @@ enum DictationSplit {
     #"не надо|не нужно|не придётся"#
   )
   private static let newPlan = words(
-    #"(?:ich|wir) (?:muss|müssen|will|wollen|werde|möchten?|sollten)|надо|нужно|я буду|я хочу"#
+    #"(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу"#
   )
   private static let dependent = regex(
     #"(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$"#)
@@ -117,6 +117,11 @@ enum DictationSplit {
   private static let unitPattern = #"milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг"#
   private static let quantity = regex(#"(?<![\p{L}\d])(\#(amountPattern))\s*(\#(unitPattern))(?!\p{L})"#)
   private static let correction = regex(#"(?<![\p{L}\d.,])(?<!komma )(?:\#(amountPattern))(?: *(?:\#(unitPattern)))?,? (?:nein|ich meine|besser gesagt),? (?=(?:\#(amountPattern)) *(?:\#(unitPattern))(?!\p{L}))"#)
+  private static let restarts = counts.enumerated().map { number, words in
+    let count = "(?:" + String(number) + "|" + words.joined(separator: "|") + ")"
+    return count + "(?:,? +" + count + ")+"
+  }.joined(separator: "|")
+  private static let repeatedCount = regex(#"(?<![\p{L}\d.,])(?<!komma )(?:\#(restarts))(?= *(?:\#(unitPattern))(?!\p{L}))"#)
 
   private static func spokenNumber(_ amount: String) -> String {
     let lower = amount.lowercased()
@@ -136,12 +141,13 @@ enum DictationSplit {
     }
     let prefix = field == .done
       ? #"^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}"#
-      : #"^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möchten?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}"#
+      : #"^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}"#
     var note = text.replacingOccurrences(of: prefix, with: "", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"^(gestern) hab(?:e|en)? (?:ich|wir) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$"#, with: "$1 geben", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$"#, with: "$1 ausschneiden", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #" und (?:dann )?(?:(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)) "#, with: " und ", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #" und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) "#, with: " und ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)"#, with: "", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"#, with: "", options: [.regularExpression, .caseInsensitive])
     let source = note as NSString
@@ -159,12 +165,18 @@ enum DictationSplit {
   }
 
   static func summarize(_ text: String, selected: EntryField) -> (done: String, next: String) {
-    let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    var clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
       .replacingOccurrences(of: #"[, ]+ähm?[, ]+"#, with: " ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: correction.pattern, with: "", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #" +"#, with: " ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"#, with: "", options: [.regularExpression, .caseInsensitive])
+    for match in repeatedCount.matches(in: clean, range: clean.fullRange).reversed() {
+      let value = (clean as NSString).substring(with: match.range)
+      if let last = value.split(separator: " ").last {
+        clean = (clean as NSString).replacingCharacters(in: match.range, with: String(last))
+      }
+    }
     let parts = split(clean.isEmpty ? text : clean, selected: selected)
     return (compact(parts.done, .done), compact(parts.next, .next))
   }

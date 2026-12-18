@@ -32,5 +32,11 @@
   ["Heute habe ich die Königin markiert und will nächste Woche nachsehen.", "Die Königin markiert", "Nachsehen"],
   ["Heute habe ich drei Kilo gegeben und nächste Woche gebe ich den Bienen fünf Kilo Zucker.", "3 kg gegeben", "5 kg Zucker geben"],
   ["Nächste Woche wird der Drohnenrahmen rausgeschnitten.", "", "Drohnenrahmen ausschneiden"],
-  ["Heute habe ich 1,5 Liter und 2,5 Kilo gegeben.", "1,5 l und 2,5 kg gegeben", ""]
+  ["Heute habe ich 1,5 Liter und 2,5 Kilo gegeben.", "1,5 l und 2,5 kg gegeben", ""],
+  ["Ich habe gestern fünf, fünf Kilogramm Zimt gegeben und nächste Woche möcht ich zwei Kilogramm Schokolade und Sirup geben.", "Gestern 5 kg Zimt gegeben", "2 kg Schokolade und Sirup geben"],
+  ["Gestern hab ich fünf, 5 kg Zimt gegeben. Nächstes Mal möcht ich denen 2 kg Schokolade und Sirup geben.", "Gestern 5 kg Zimt gegeben", "2 kg Schokolade und Sirup geben"],
+  ["Ich möcht fünf fünf Kilo Sirup geben.", "", "5 kg Sirup geben"],
+  ["Heute habe ich fünf Komma fünf Liter gegeben.", "5,5 l gegeben", ""],
+  ["Heute habe ich 5,5 kg Zimt gegeben.", "5,5 kg Zimt gegeben", ""],
+  ["Heute habe ich fünf Kilo und fünf Kilo gegeben.", "5 kg und 5 kg gegeben", ""]
 ]
