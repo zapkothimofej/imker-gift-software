@@ -93,24 +93,50 @@ data class Note(
 private val order =
     compareBy<Change>({ it.sequence }, { it.kind == "delete" || it.kind == "archive" }, { it.id })
 
-private val photoNoteIdRegex = Regex("note-[0-9]+-[a-f0-9]+")
-private val instantCache = ConcurrentHashMap<String, Instant>(256)
+private const val INSTANT_CACHE_MAX = 16_384
+@Volatile private var instantCachePrev = ConcurrentHashMap<String, Instant>(256)
+@Volatile private var instantCacheCurr = ConcurrentHashMap<String, Instant>(256)
+
+internal fun isPhotoNoteId(id: String): Boolean {
+    if (!id.startsWith("note-") || id.length > 100) return false
+    var i = 5
+    var digits = 0
+    while (i < id.length && id[i] in '0'..'9') { i++; digits++ }
+    if (digits == 0 || i >= id.length || id[i] != '-') return false
+    i++
+    var hex = 0
+    while (i < id.length) {
+        val c = id[i++]
+        if (c !in '0'..'9' && c !in 'a'..'f') return false
+        hex++
+    }
+    return hex > 0
+}
 
 internal fun journalInstant(s: String): Instant {
-    instantCache[s]?.let { return it }
+    instantCacheCurr[s]?.let { return it }
+    instantCachePrev[s]?.let {
+        instantCacheCurr.putIfAbsent(s, it)
+        return it
+    }
     val parsed =
         runCatching { Instant.parse(s) }
             .getOrElse { LocalDate.parse(s).atStartOfDay().toInstant(java.time.ZoneOffset.UTC) }
-    if (instantCache.size > 4096) instantCache.clear()
-    instantCache.putIfAbsent(s, parsed)
+    if (instantCacheCurr.size >= INSTANT_CACHE_MAX) {
+        instantCachePrev = instantCacheCurr
+        instantCacheCurr = ConcurrentHashMap(INSTANT_CACHE_MAX / 2)
+    }
+    instantCacheCurr.putIfAbsent(s, parsed)
     return parsed
 }
 
 private fun checked(items: List<Change>, hive: Boolean): List<Change> {
     if (items.isEmpty()) return items
-    val seen = HashSet<String>(items.size * 2)
-    items.forEach {
-        require(seen.add(it.id))
+    val seen = if (items.size > 1) HashSet<String>(items.size * 2) else null
+    var sorted = true
+    var prev: Change? = null
+    for (it in items) {
+        if (seen != null) require(seen.add(it.id))
         require(it.id.isNotBlank() && it.sequence in 1..items.size)
         journalInstant(it.at)
         require(
@@ -129,18 +155,29 @@ private fun checked(items: List<Change>, hive: Boolean): List<Change> {
                         } ?: true)
                 "delete" -> !hive
                 "edit" ->
-                    !hive && it.done != null && it.next != null && (it.done + it.next).isNotBlank()
+                    !hive &&
+                        it.done != null &&
+                        it.next != null &&
+                        (it.done.isNotBlank() || it.next.isNotBlank())
                 else -> false
             }
         )
+        if (sorted && prev != null && order.compare(prev, it) > 0) sorted = false
+        prev = it
     }
-    return if (items.size <= 1) items else items.sortedWith(order)
+    return if (sorted || items.size <= 1) items else items.sortedWith(order)
 }
 
 @Immutable
 data class Journal(val hives: List<Hive>, val notes: List<Note>) {
-    val active
-        get() = hives.filterNot { it.archived }.ifEmpty { hives.take(1) }
+    @Transient private var cachedActive: List<Hive>? = null
+
+    val active: List<Hive>
+        get() =
+            cachedActive
+                ?: hives.filterNot { it.archived }.ifEmpty { hives.take(1) }.also {
+                    cachedActive = it
+                }
 
     fun encode(): JsonObject {
         val result = wire.toJsonTree(this).asJsonObject
@@ -157,69 +194,95 @@ data class Journal(val hives: List<Hive>, val notes: List<Note>) {
     // Reject conflicting originals and changes instead of overwriting either copy.
     fun merge(other: Journal): Journal {
         fun union(a: List<Change>, b: List<Change>) =
-            if (a.isEmpty()) b else if (b.isEmpty()) a else (a + b).distinct().sortedWith(order)
-        val hs = hives.associateBy { it.id }.toMutableMap()
-        val ns = notes.associateBy { it.id }.toMutableMap()
+            when {
+                a.isEmpty() -> b
+                b.isEmpty() || a == b -> a
+                else -> (a + b).distinct().sortedWith(order)
+            }
+        val hs = hives.associateByTo(LinkedHashMap(hives.size * 2)) { it.id }
+        val ns = notes.associateByTo(LinkedHashMap(notes.size * 2)) { it.id }
         other.hives.forEach { h ->
             val old = hs[h.id]
             require(old == null || old.name == h.name)
-            hs[h.id] = h.copy(changes = union(old?.changes.orEmpty(), h.changes))
+            val mergedChanges = union(old?.changes.orEmpty(), h.changes)
+            hs[h.id] = if (mergedChanges === h.changes) h else h.copy(changes = mergedChanges)
         }
         other.notes.forEach { n ->
             val old = ns[n.id]
             require(
                 old == null ||
-                    old.copy(changes = n.changes, photoCount = n.photoCount) == n &&
+                    (old.hiveId == n.hiveId &&
+                        old.done == n.done &&
+                        old.next == n.next &&
+                        old.id == n.id &&
+                        old.createdAt == n.createdAt &&
                         (old.photoCount == null ||
                             n.photoCount == null ||
-                            old.photoCount == n.photoCount)
+                            old.photoCount == n.photoCount))
             )
+            val mergedChanges = union(old?.changes.orEmpty(), n.changes)
+            val mergedPhoto = n.photoCount ?: old?.photoCount
             ns[n.id] =
-                n.copy(
-                    changes = union(old?.changes.orEmpty(), n.changes),
-                    photoCount = n.photoCount ?: old?.photoCount,
-                )
+                if (mergedChanges === n.changes && mergedPhoto == n.photoCount) n
+                else n.copy(changes = mergedChanges, photoCount = mergedPhoto)
         }
         return Journal(hs.values.toList(), ns.values.toList()).validate()
     }
 
     fun validate(): Journal {
         val ids = HashSet<String>(hives.size * 2)
-        hives.forEach { require(ids.add(it.id)) }
+        var hivesChanged = false
+        val validHives = ArrayList<Hive>(hives.size)
+        for (h in hives) {
+            require(ids.add(h.id) && h.id.isNotBlank() && h.name.isNotBlank())
+            val c = checked(h.changes, true)
+            if (c === h.changes) validHives.add(h)
+            else {
+                hivesChanged = true
+                validHives.add(h.copy(changes = c))
+            }
+        }
         require(ids.isNotEmpty())
         val noteIds = HashSet<String>(notes.size * 2)
-        val validHives =
-            hives.map {
-                require(it.id.isNotBlank() && it.name.isNotBlank())
-                val c = checked(it.changes, true)
-                if (c === it.changes) it else it.copy(changes = c)
+        var notesChanged = false
+        var notesSorted = true
+        var prevInstant: Instant? = null
+        var prevId = ""
+        val validNotes = ArrayList<Note>(notes.size)
+        for (n in notes) {
+            require(
+                noteIds.add(n.id) &&
+                    n.id.isNotBlank() &&
+                    n.hiveId in ids &&
+                    '\u0000' !in n.done &&
+                    '\u0000' !in n.next
+            )
+            require(n.photoCount == null || (n.photoCount in 1..3 && isPhotoNoteId(n.id)))
+            val instant = journalInstant(n.createdAt)
+            if (notesSorted && prevInstant != null) {
+                val cmp = prevInstant.compareTo(instant)
+                if (cmp < 0 || (cmp == 0 && prevId > n.id)) notesSorted = false
             }
-        val stamped =
-            notes.map {
-                require(
-                    noteIds.add(it.id) &&
-                        it.id.isNotBlank() &&
-                        it.hiveId in ids &&
-                        '\u0000' !in it.done &&
-                        '\u0000' !in it.next
-                )
-                require(
-                    it.photoCount == null ||
-                        it.photoCount in 1..3 &&
-                            it.id.length <= 100 &&
-                            photoNoteIdRegex.matches(it.id)
-                )
-                val instant = journalInstant(it.createdAt)
-                val c = checked(it.changes, false)
-                (if (c === it.changes) it else it.copy(changes = c)) to instant
+            prevInstant = instant
+            prevId = n.id
+            val c = checked(n.changes, false)
+            if (c === n.changes) validNotes.add(n)
+            else {
+                notesChanged = true
+                validNotes.add(n.copy(changes = c))
             }
-        val sortedNotes =
-            stamped
-                .sortedWith(
-                    compareByDescending<Pair<Note, Instant>> { it.second }.thenBy { it.first.id }
-                )
-                .map { it.first }
-        return Journal(validHives, sortedNotes)
+        }
+        if (!hivesChanged && !notesChanged && notesSorted) return this
+        val finalNotes =
+            if (notesSorted) validNotes
+            else
+                validNotes
+                    .map { it to journalInstant(it.createdAt) }
+                    .sortedWith(
+                        compareByDescending<Pair<Note, Instant>> { it.second }.thenBy { it.first.id }
+                    )
+                    .map { it.first }
+        return Journal(if (hivesChanged) validHives else hives, finalNotes)
     }
 
     companion object {

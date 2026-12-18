@@ -44,7 +44,8 @@ internal val LocalReduced = staticCompositionLocalOf { false }
 internal fun reducedMotion(): Boolean {
     val resolver = LocalContext.current.contentResolver
     var reduced by remember { mutableStateOf(!ValueAnimator.areAnimatorsEnabled()) }
-    DisposableEffect(resolver) {
+    LaunchedEffect(resolver) {
+        withFrameNanos {}
         val observer =
             object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean) {
@@ -56,7 +57,11 @@ internal fun reducedMotion(): Boolean {
             false,
             observer,
         )
-        onDispose { resolver.unregisterContentObserver(observer) }
+        try {
+            kotlinx.coroutines.awaitCancellation()
+        } finally {
+            resolver.unregisterContentObserver(observer)
+        }
     }
     return reduced
 }
@@ -98,7 +103,7 @@ internal fun LoadingBee(label: String) {
             }
     }
     Image(
-        painterResource(R.drawable.bee),
+        IconBitmaps.cached(R.drawable.bee) ?: painterResource(R.drawable.bee),
         label,
         Modifier.size(48.dp).graphicsLayer {
             if (!reduced) {

@@ -22,14 +22,28 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.*
 
-private val ruLocale = Locale.forLanguageTag("ru")
-private val fullDateDe = DateTimeFormatter.ofPattern("d. MMMM yyyy · HH:mm", Locale.GERMAN)
-private val fullDateRu = DateTimeFormatter.ofPattern("d. MMMM yyyy · HH:mm", ruLocale)
-private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-private val shortYearDe = DateTimeFormatter.ofPattern("d. MMMM", Locale.GERMANY)
-private val shortFullDe = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMANY)
-private val shortYearRu = DateTimeFormatter.ofPattern("d MMMM", ruLocale)
-private val shortFullRu = DateTimeFormatter.ofPattern("d MMMM yyyy\u202f'г.'", ruLocale)
+private val ruLocale by lazy(LazyThreadSafetyMode.NONE) { Locale.forLanguageTag("ru") }
+private val fullDateDe by lazy(LazyThreadSafetyMode.NONE) {
+    DateTimeFormatter.ofPattern("d. MMMM yyyy · HH:mm", Locale.GERMAN)
+}
+private val fullDateRu by lazy(LazyThreadSafetyMode.NONE) {
+    DateTimeFormatter.ofPattern("d. MMMM yyyy · HH:mm", ruLocale)
+}
+private val clockFormat by lazy(LazyThreadSafetyMode.NONE) {
+    DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+}
+private val shortYearDe by lazy(LazyThreadSafetyMode.NONE) {
+    DateTimeFormatter.ofPattern("d. MMMM", Locale.GERMANY)
+}
+private val shortFullDe by lazy(LazyThreadSafetyMode.NONE) {
+    DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMANY)
+}
+private val shortYearRu by lazy(LazyThreadSafetyMode.NONE) {
+    DateTimeFormatter.ofPattern("d MMMM", ruLocale)
+}
+private val shortFullRu by lazy(LazyThreadSafetyMode.NONE) {
+    DateTimeFormatter.ofPattern("d MMMM yyyy\u202f'г.'", ruLocale)
+}
 
 fun Logbook.date(value: String): String = runCatching {
     val time = journalInstant(value).atZone(ZoneId.systemDefault())

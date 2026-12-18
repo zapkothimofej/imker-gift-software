@@ -136,6 +136,9 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
             }
         }
     }
+    val hiveTitleShort = remember { type(20, 550, -.6f).copy(lineHeight = 25.sp) }
+    val hiveTitleLong = remember { type(17, 550, -.6f).copy(lineHeight = 25.sp) }
+    val activeHiveId = b.hive.id
     if (!single)
         LazyVerticalGrid(
             GridCells.Fixed(2),
@@ -143,9 +146,9 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(rows, key = { it.id }) { h ->
+            itemsIndexed(rows, key = { _, it -> it.id }, contentType = { _, _ -> "hive" }) { index, h ->
                 var focused by remember { mutableStateOf(false) }
-                val chosen = if (sorting) target == h.id || focused else h.id == b.hive.id
+                val chosen = if (sorting) target == h.id || focused else h.id == activeHiveId
                 val last = lastByHive[h.id]
                 val lastLabel =
                     remember(last?.createdAt, ru) {
@@ -169,7 +172,7 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
                                     Key.DirectionDown -> 2
                                     else -> return@onPreviewKeyEvent false
                                 }
-                            rows.getOrNull(rows.indexOf(h) + step)?.let { reorder(h.id, it.id) }
+                            rows.getOrNull(index + step)?.let { reorder(h.id, it.id) }
                             true
                         }
                         .onFocusChanged { focused = it.isFocused }
@@ -186,8 +189,7 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
                         Text(
                             t("Volk ", "Улей ") + h.title,
                             Modifier.weight(1f),
-                            type(if (h.title.length > 5) 17 else 20, 550, -.6f)
-                                .copy(lineHeight = 25.sp),
+                            if (h.title.length > 5) hiveTitleLong else hiveTitleShort,
                             maxLines = 2,
                         )
                         if (sorting) {

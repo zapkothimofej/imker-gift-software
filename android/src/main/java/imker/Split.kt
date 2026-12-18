@@ -80,16 +80,15 @@ object Split {
     private fun signal(s: String): Boolean? {
         val text = dependentQuestion.split(s.replace(whitespace, " "), 2).first()
         val time = morning.replace(text, "heute")
-        return when {
-            report.containsMatchIn(text) || necessity.containsMatchIn(text) -> false
-            intention.containsMatchIn(text) -> true
-            past.containsMatchIn(text) -> false
-            action.containsMatchIn(text) || later.find(time)?.range?.first == 0 -> true
-            observation.containsMatchIn(text) -> false
-            later.containsMatchIn(time) -> true
-            now.containsMatchIn(text) -> false
-            else -> null
-        }
+        if (report.containsMatchIn(text) || (text.contains("müssen", ignoreCase = true) && necessity.containsMatchIn(text))) return false
+        if (intention.containsMatchIn(text)) return true
+        if (past.containsMatchIn(text)) return false
+        val laterHit = later.find(time)
+        if (action.containsMatchIn(text) || laterHit?.range?.first == 0) return true
+        if (observation.containsMatchIn(text)) return false
+        if (laterHit != null) return true
+        if (now.containsMatchIn(text)) return false
+        return null
     }
 
     private val counts by lazy {
@@ -128,6 +127,10 @@ object Split {
         }
     }
 
+    private val germanValues by lazy {
+        buildMap { counts.forEachIndexed { n, group -> group.forEach { put(it, n) } } }
+    }
+
     private fun spokenNumber(amount: String): String {
         val lower = amount.lowercase()
         if (lower == "полтора" || lower == "полторы") return "1,5"
@@ -140,8 +143,7 @@ object Split {
         if (lower == "anderthalb") return "1,5"
         if (lower.endsWith("einhalb")) return spokenNumber(lower.dropLast(7).ifEmpty { "ein" }) + ",5"
         return lower.split(" komma ").joinToString(",") { word ->
-            val index = counts.indexOfFirst { word in it }
-            if (index < 0) word else index.toString()
+            germanValues[word]?.toString() ?: word
         }
     }
 
@@ -160,68 +162,114 @@ object Split {
     private val greetingPrefix by lazy { pattern("""^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|здравствуйте|добрый день|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+""") }
     private val closingSuffix by lazy { pattern("""(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$""") }
 
+    private val correctionHints = arrayOf("nein", "meine", "besser", "нет", "точнее", "вернее", "то есть")
+    private val relativeDateHints =
+        arrayOf(
+            "morgen",
+            "gestern",
+            "woche",
+            "tag",
+            "monat",
+            "montag",
+            "dienstag",
+            "mittwoch",
+            "donnerstag",
+            "freitag",
+            "samstag",
+            "sonntag",
+            "завтра",
+            "вчера",
+            "недел",
+            "назад",
+            "через",
+            "следующ",
+            "прошл",
+        )
+
+    private fun hasRelativeDateHint(text: String): Boolean {
+        if (text.length < 3) return false
+        for (h in relativeDateHints) if (text.contains(h, ignoreCase = true)) return true
+        return false
+    }
+
     private fun compact(text: String, future: Boolean): String {
         if (". " in text) return text.split(". ").joinToString(". ") { compact(it, future) }
-        val note = measured(text.replace(if (future) planPrefix else workPrefix, "")
-            .replace(compactRuPlan, "$1 ")
-            .replace(compactRuPast, "$1 ")
-            .replace(compactDePast, "$1 ")
-            .replace(compactDeFuture, "$1 ")
-            .replace(compactDeGive, "$1 geben")
-            .replace(compactDeCut, "$1 ausschneiden")
-            .replace(compactDeAndModal, " und ")
-            .replace(compactDeBeesNext, "")
-            .replace(compactDeBees, "")
-        )
+        var stripped = text.replace(if (future) planPrefix else workPrefix, "")
+        if (hasCyrillic(stripped)) {
+            stripped = stripped.replace(compactRuPlan, "$1 ").replace(compactRuPast, "$1 ")
+        } else {
+            stripped =
+                stripped
+                    .replace(compactDePast, "$1 ")
+                    .replace(compactDeFuture, "$1 ")
+                    .replace(compactDeGive, "$1 geben")
+                    .replace(compactDeCut, "$1 ausschneiden")
+                    .replace(compactDeAndModal, " und ")
+                    .replace(compactDeBeesNext, "")
+            if (stripped.contains("geben", ignoreCase = true)) {
+                stripped = stripped.replace(compactDeBees, "")
+            }
+        }
+        val note = measured(stripped)
         if (note.isEmpty()) return text
-        if (note == text) return if (relativeDate.find(note)?.range?.first == 0) text.replaceFirstChar { it.uppercase() } else text
+        if (note == text) return if (hasRelativeDateHint(note) && relativeDate.find(note)?.range?.first == 0) text.replaceFirstChar { it.uppercase() } else text
         val week = nextWeek.find(text)?.value
         val summary = if (week != null && !nextWeek.containsMatchIn(note)) "$week $note" else note
         return summary.removeSuffix(".").replaceFirstChar { it.uppercase() }
     }
 
     fun summarize(text: String, selected: Boolean, today: LocalDate = LocalDate.now()): Pair<String, String> {
-        val clean = text.trim()
-            .replace(fillerAehm, " ")
-            .replace(correction, "")
-            .replace(repeatedCount) { it.value.substringAfterLast(' ') }
-            .replace(multiSpace, " ")
-            .replace(greetingPrefix, "")
-            .replace(closingSuffix, "")
+        var clean = text.trim().replace(fillerAehm, " ")
+        if (correctionHints.any { clean.contains(it, ignoreCase = true) }) {
+            clean = clean.replace(correction, "")
+        }
+        clean =
+            clean
+                .replace(repeatedCount) { it.value.substringAfterLast(' ') }
+                .replace(multiSpace, " ")
+                .replace(greetingPrefix, "")
+                .replace(closingSuffix, "")
         val (work, plan) = split(clean.ifEmpty { text }, selected)
         return dated(compact(work, false), today) to dated(compact(plan, true), today)
     }
 
     fun isMeasurement(text: String) = quantity.matches(text)
 
-    fun measured(text: String) = text.replace(quantity) { match ->
-        val (amount, unit) = match.destructured
-        val lower = unit.lowercase()
-        val symbol = when {
-            "celsius" in lower || "цельси" in lower -> "°C"
-            "fahrenheit" in lower || "фаренгейту" in lower -> "°F"
-            lower.startsWith("grad") || lower.startsWith("градус") -> "°"
-            lower.startsWith("prozent") || lower.startsWith("процент") -> "%"
-            lower.startsWith("кило") -> "кг"
-            lower.startsWith("грамм") -> "г"
-            lower.startsWith("литр") -> "л"
-            lower.startsWith("миллилитр") -> "мл"
-            lower.startsWith("kilo") -> "kg"
-            lower.startsWith("liter") -> "l"
-            lower == "gramm" -> "g"
-            lower == "milliliter" -> "ml"
-            else -> unit
+    fun measured(text: String): String {
+        if (text.length < 2) return text
+        return text.replace(quantity) { match ->
+            val (amount, unit) = match.destructured
+            val lower = unit.lowercase()
+            val symbol = when {
+                "celsius" in lower || "цельси" in lower -> "°C"
+                "fahrenheit" in lower || "фаренгейту" in lower -> "°F"
+                lower.startsWith("grad") || lower.startsWith("градус") -> "°"
+                lower.startsWith("prozent") || lower.startsWith("процент") -> "%"
+                lower.startsWith("кило") -> "кг"
+                lower.startsWith("грамм") -> "г"
+                lower.startsWith("литр") -> "л"
+                lower.startsWith("миллилитр") -> "мл"
+                lower.startsWith("kilo") -> "kg"
+                lower.startsWith("liter") -> "l"
+                lower == "gramm" -> "g"
+                lower == "milliliter" -> "ml"
+                else -> unit
+            }
+            spokenNumber(amount) + " " + symbol
         }
-        spokenNumber(amount) + " " + symbol
     }
 
-    fun dated(value: String, today: LocalDate) = value.replace(relativeDate) { resolveDate(it.value, today) }
+    fun dated(value: String, today: LocalDate): String {
+        if (!hasRelativeDateHint(value)) return value
+        return value.replace(relativeDate) { resolveDate(it.value, today) }
+    }
 
     private val relativePhrase = """(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|$ruFuture|$ruPast|на (?:следующей|прошлой) неделе во? $ruDay|на следующей неделе|на прошлой неделе|$ruInterval назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через $ruInterval)"""
-    private val relativeDate = pattern("""$relativePhrase(?!\p{L}|\s*\(\d)""")
-    private val reminder = pattern("""$relativePhrase \((\d{2}\.\d{2}\.\d{4})(?:–(\d{2}\.\d{2}\.\d{4}))?\)""")
+    private val relativeDate by lazy { pattern("""$relativePhrase(?!\p{L}|\s*\(\d)""") }
+    private val reminder by lazy { pattern("""$relativePhrase \((\d{2}\.\d{2}\.\d{4})(?:–(\d{2}\.\d{2}\.\d{4}))?\)""") }
 
     fun visitReminder(text: String, anchor: LocalDate, today: LocalDate, now: String, tomorrow: String): String {
+        if (!hasRelativeDateHint(text)) return text
         val source = dated(text, anchor)
         if (anchor == today) return source
         return source.replace(reminder) { match ->
@@ -235,8 +283,10 @@ object Split {
         }
     }
 
-    private val weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".split(" ")
-    private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+    private val weekdays by lazy {
+        "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".split(" ")
+    }
+    private val dateFormat by lazy { DateTimeFormatter.ofPattern("dd.MM.yyyy") }
 
     private fun resolveDate(phrase: String, today: LocalDate): String {
         val lower = phrase.lowercase()
@@ -316,13 +366,15 @@ object Split {
                 p.future = parts[i + 1].future
         }
         var prev: Boolean? = null
-        val out = mutableMapOf<Boolean, String>()
+        val workOut = StringBuilder()
+        val planOut = StringBuilder()
         for (p in parts) {
             val key = p.future ?: prev ?: selected
-            val join = if (key == prev) p.sep else if (key in out) " " else ""
-            out[key] = out[key].orEmpty() + join + p.text
+            val target = if (key) planOut else workOut
+            val join = if (key == prev) p.sep else if (target.isNotEmpty()) " " else ""
+            target.append(join).append(p.text)
             prev = key
         }
-        return out[false].orEmpty() to out[true].orEmpty()
+        return workOut.toString() to planOut.toString()
     }
 }

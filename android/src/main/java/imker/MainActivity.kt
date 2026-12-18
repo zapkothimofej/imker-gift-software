@@ -8,7 +8,6 @@ import android.os.Bundle
 import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
-import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -19,6 +18,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -32,6 +32,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -62,10 +64,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { App(vm) }
-        android.os.Looper.myQueue().addIdleHandler {
-            (application as? Imker)?.ensureClerkInitialized()
-            false
-        }
     }
 
     override fun onStop() {
@@ -84,8 +82,13 @@ fun App(vm: Logbook): Unit =
         ) {
             val context = LocalContext.current
             val app = context.applicationContext as Imker
+            LaunchedEffect(app) {
+                withFrameNanos {}
+                delay(350L)
+                app.ensureClerkInitialized()
+            }
             val account by app.accountId.collectAsState()
-            LaunchedEffect(account) { open(account) }
+            LaunchedEffect(account) { if (account.isNotEmpty() || failed) open(account) }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             LaunchedEffect(account, lifecycle, context) {
                 if (account.isEmpty()) return@LaunchedEffect
@@ -245,7 +248,6 @@ private fun Logbook.Home(b: Book) {
     var choose by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val preferences = settings || !b.ready
-    val ime = WindowInsets.isImeVisible
     val tab = if (preferences) 3 else page
     val titles =
         remember(ru) {
@@ -313,15 +315,17 @@ private fun Logbook.Home(b: Book) {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
+                                        val hiveTitleStyle = remember {
+                                            type(28, 690, -1.12f).copy(lineHeight = 32.2.sp)
+                                        }
+                                        val activeHive = b.hive
                                         Column(Modifier.weight(1f, fill = false)) {
                                             Text(
-                                                t("Volk ", "Улей ") + b.hive.title,
-                                                style =
-                                                    type(28, 690, -1.12f)
-                                                        .copy(lineHeight = 32.2.sp),
+                                                t("Volk ", "Улей ") + activeHive.title,
+                                                style = hiveTitleStyle,
                                                 maxLines = 2,
                                             )
-                                            b.hive.site?.let {
+                                            activeHive.site?.let {
                                                 Text(
                                                     it.name,
                                                     style = small,
@@ -356,7 +360,9 @@ private fun Logbook.Home(b: Book) {
                                     Text(
                                         titles[2],
                                         Modifier.weight(1f),
-                                        style = type(33, 640, -1.4f).copy(lineHeight = 38.sp),
+                                        style = remember {
+                                            type(33, 640, -1.4f).copy(lineHeight = 38.sp)
+                                        },
                                     )
                                 if (tab != 3) {
                                     tools()
@@ -383,8 +389,7 @@ private fun Logbook.Home(b: Book) {
                                 else Preferences { accountPage = true }
                         }
                     }
-                    if (!ime && !preferences && !sidebar) Dock(page, titles, !busy) { page = it }
-                    else Spacer(Modifier.height(12.dp))
+                    DockSlot(!preferences && !sidebar, page, titles, !busy) { page = it }
                 }
             }
             if (sidebar && editing.value) Spacer(Modifier.weight(.92f).widthIn(min = 380.dp))
@@ -423,6 +428,18 @@ private fun Logbook.Home(b: Book) {
 private val dockIcons = intArrayOf(R.drawable.ic_edit, R.drawable.ic_book, R.drawable.ic_hive)
 
 @Composable
+private fun DockSlot(
+    visible: Boolean,
+    page: Int,
+    titles: List<String>,
+    enabled: Boolean,
+    select: (Int) -> Unit,
+) {
+    if (visible && !WindowInsets.isImeVisible) Dock(page, titles, enabled, select)
+    else Spacer(Modifier.height(12.dp))
+}
+
+@Composable
 private fun Dock(page: Int, titles: List<String>, enabled: Boolean, select: (Int) -> Unit) {
     Box(
         Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp)
@@ -440,91 +457,97 @@ private fun Dock(page: Int, titles: List<String>, enabled: Boolean, select: (Int
                 )
                 .panel(32)
         )
-        BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {
-        val slot = (maxWidth - 6.dp) / 4.1f
         val inputMode = LocalInputModeManager.current
         val reduced = LocalReduced.current
+        val anim = remember { Animatable(page.toFloat()) }
         var last by remember { mutableIntStateOf(page) }
-        var duration by remember { mutableIntStateOf(0) }
-        // Use the last requested tab even when the previous slide is still in flight.
-        val travel =
-            if (page != last)
+        if (page != last) {
+            val travel =
                 Motion.travel(last, page, reduced || inputMode.inputMode == InputMode.Keyboard)
-            else if (reduced) 0 else duration
-        SideEffect {
-            if (last != page) {
-                duration = travel
+            LaunchedEffect(page) {
                 last = page
+                if (travel == 0) anim.snapTo(page.toFloat())
+                else anim.animateTo(page.toFloat(), tween(travel, easing = Motion.dock))
             }
         }
-        val slideSpec = remember(travel) { tween<Float>(travel, easing = Motion.dock) }
-        val mark = animateFloatAsState(page.toFloat(), slideSpec)
-        Box(
-            Modifier.width(slot * 2.1f)
-                .fillMaxHeight()
-                .graphicsLayer {
-                    translationX = (slot + 3.dp).toPx() * mark.value
-                }
-                .background(honey, CircleShape)
-        )
-        for (i in dockIcons.indices) {
-            val id = dockIcons[i]
-            val chosen = i == page
-            val shift =
-                animateFloatAsState(
-                    if (i < page) 0f else if (chosen) .55f else 1.1f,
-                    slideSpec,
+        val slotPx = remember { mutableFloatStateOf(0f) }
+        val gapPx = remember { mutableFloatStateOf(0f) }
+        Layout(
+            modifier = Modifier.fillMaxSize().padding(6.dp),
+            content = {
+                Box(
+                    Modifier.graphicsLayer {
+                            translationX = (slotPx.floatValue + gapPx.floatValue) * anim.value
+                        }
+                        .background(honey, CircleShape)
                 )
-            val align = animateFloatAsState(if (chosen) 0f else 1f, slideSpec)
-            val opacitySpec =
-                remember(travel, chosen) {
-                    if (travel == 0) snap()
-                    else
-                        tween<Float>(
-                            if (chosen) 125 else 85,
-                            delayMillis = if (chosen) 65 else 0,
-                            easing = Motion.cssOut,
-                        )
+                for (i in dockIcons.indices) {
+                    val id = dockIcons[i]
+                    val chosen = i == page
+                    val rowWidth = remember { mutableIntStateOf(0) }
+                    val extra = if (chosen) .55f else 0f
+                    Box(
+                        Modifier.graphicsLayer {
+                                val p = anim.value
+                                val shift = ((i - p).coerceIn(-1f, 1f) + 1f) * .55f
+                                translationX =
+                                    (slotPx.floatValue + gapPx.floatValue) * i +
+                                        slotPx.floatValue * (shift - extra)
+                                alpha = if (enabled) 1f else .5f
+                            }
+                            .semantics {
+                                selected = chosen
+                                contentDescription = titles[i]
+                            }
+                            .tap(enabled) { select(i) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(
+                            Modifier.wrapContentWidth(unbounded = true)
+                                .onSizeChanged { rowWidth.intValue = it.width }
+                                .graphicsLayer {
+                                    val align = abs(i - anim.value).coerceIn(0f, 1f)
+                                    translationX = align * (rowWidth.intValue / 2f - 11.dp.toPx())
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val color = if (chosen) brown else colors.muted
+                            Glyph(id, color = color)
+                            Text(
+                                titles[i],
+                                Modifier.padding(start = 6.dp)
+                                    .graphicsLayer {
+                                        alpha =
+                                            (1f - abs(i - anim.value) * 1.4f).coerceIn(0f, 1f)
+                                    }
+                                    .clearAndSetSemantics {},
+                                type(15, 690, 0f),
+                                color,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
-            val opacity = animateFloatAsState(if (chosen) 1f else 0f, opacitySpec)
-            val rowWidth = remember { mutableIntStateOf(0) }
-            val extra = if (chosen) .55f else 0f
-            Box(
-                Modifier.width(if (chosen) slot * 2.1f else slot)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        translationX = (slot + 3.dp).toPx() * i + slot.toPx() * (shift.value - extra)
-                        alpha = if (enabled) 1f else .5f
-                    }
-                    .semantics {
-                        selected = chosen
-                        contentDescription = titles[i]
-                    }
-                    .tap(enabled) { select(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    Modifier.wrapContentWidth(unbounded = true)
-                        .onSizeChanged { rowWidth.intValue = it.width }
-                        .graphicsLayer {
-                            translationX = align.value * (rowWidth.intValue / 2f - 11.dp.toPx())
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val color = if (chosen) brown else colors.muted
-                    Glyph(id, color = color)
-                    Text(
-                        titles[i],
-                        Modifier.padding(start = 6.dp)
-                            .graphicsLayer { alpha = opacity.value }
-                            .clearAndSetSemantics {},
-                        type(15, 690, 0f),
-                        color,
-                        maxLines = 1,
+            },
+        ) { measurables, constraints ->
+            val h = constraints.maxHeight
+            val gap = 3.dp.toPx()
+            val slot = (constraints.maxWidth - 6.dp.toPx()) / 4.1f
+            slotPx.floatValue = slot
+            gapPx.floatValue = gap
+            val wideW = (slot * 2.1f).roundToInt().coerceAtLeast(0)
+            val narrowW = slot.roundToInt().coerceAtLeast(0)
+            val pill = measurables[0].measure(Constraints.fixed(wideW, h))
+            val tabs =
+                Array(dockIcons.size) { i ->
+                    measurables[i + 1].measure(
+                        Constraints.fixed(if (i == page) wideW else narrowW, h)
                     )
                 }
+            layout(constraints.maxWidth, h) {
+                pill.place(0, 0)
+                for (tabPlaceable in tabs) tabPlaceable.place(0, 0)
             }
-        }
         }
     }
 }

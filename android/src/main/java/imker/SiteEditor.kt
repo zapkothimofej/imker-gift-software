@@ -91,7 +91,7 @@ fun Logbook.SiteEditor(b: Book, h: Hive, close: () -> Unit) {
     var status by remember { mutableStateOf("") }
     var choosing by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
-    val sites = b.journal.active.mapNotNull { it.site }.distinct()
+    val sites = remember(b.journal.hives) { b.journal.active.mapNotNull { it.site }.distinct() }
     var signal by remember { mutableStateOf<CancellationSignal?>(null) }
     var accuracy by remember { mutableStateOf<Int?>(null) }
     fun cancelGps() {

@@ -1,8 +1,29 @@
 import Foundation
 
+private enum DateCaches {
+  static let deLocale = Locale(identifier: "de_DE")
+  static let ruLocale = Locale(identifier: "ru_RU")
+  static let deDayStyle = Date.FormatStyle().day().month(.wide).locale(deLocale)
+  static let ruDayStyle = Date.FormatStyle().day().month(.wide).locale(ruLocale)
+  static let deFullStyle = Date.FormatStyle().day().month(.wide).year().locale(deLocale)
+  static let ruFullStyle = Date.FormatStyle().day().month(.wide).year().locale(ruLocale)
+  static let deClockStyle = Date.FormatStyle.dateTime.hour().minute().locale(deLocale)
+  static let ruClockStyle = Date.FormatStyle.dateTime.hour().minute().locale(ruLocale)
+  @MainActor static let deRelative: RelativeDateTimeFormatter = {
+    let f = RelativeDateTimeFormatter()
+    f.locale = deLocale
+    return f
+  }()
+  @MainActor static let ruRelative: RelativeDateTimeFormatter = {
+    let f = RelativeDateTimeFormatter()
+    f.locale = ruLocale
+    return f
+  }()
+}
+
 struct Words: Equatable, Sendable {
   let ru: Bool
-  var locale: Locale { Locale(identifier: ru ? "ru_RU" : "de_DE") }
+  var locale: Locale { ru ? DateCaches.ruLocale : DateCaches.deLocale }
   func callAsFunction(_ german: String, _ russian: String) -> String { ru ? russian : german }
   func hive(_ name: String) -> String {
     name.first?.isLetter == true ? name : self("Volk ", "Улей ") + name
@@ -11,13 +32,19 @@ struct Words: Equatable, Sendable {
   func date(_ date: Date, today: Date = .now, time: Bool = false) -> String {
     let calendar = Calendar.current
     let todayEntry = calendar.isDate(date, inSameDayAs: today)
-    var style = Date.FormatStyle().day().month(.wide).locale(locale)
-    if !calendar.isDate(date, equalTo: today, toGranularity: .year) { style = style.year() }
-    let base = todayEntry ? self("Heute", "Сегодня") : date.formatted(style)
+    let base: String
+    if todayEntry {
+      base = self("Heute", "Сегодня")
+    } else if calendar.isDate(date, equalTo: today, toGranularity: .year) {
+      base = date.formatted(ru ? DateCaches.ruDayStyle : DateCaches.deDayStyle)
+    } else {
+      base = date.formatted(ru ? DateCaches.ruFullStyle : DateCaches.deFullStyle)
+    }
     return (todayEntry || time)
-      ? base + ", " + date.formatted(.dateTime.hour().minute().locale(locale)) : base
+      ? base + ", " + date.formatted(ru ? DateCaches.ruClockStyle : DateCaches.deClockStyle) : base
   }
 
+  @MainActor
   func activity(_ note: Note?, today: Date = .now) -> String {
     guard let note else { return self("Noch kein Eintrag", "Пока нет записей") }
     let calendar = Calendar.current
@@ -37,31 +64,35 @@ struct Words: Equatable, Sendable {
     } else {
       delta.year = -(months / 12)
     }
-    let formatter = RelativeDateTimeFormatter()
-    formatter.locale = locale
-    return formatter.localizedString(from: delta)
+    return (ru ? DateCaches.ruRelative : DateCaches.deRelative).localizedString(from: delta)
   }
 }
 
 /// Parse the query once, then match the current text and calendar dates, never old edits.
 struct JournalSearch {
   private let text: String
+  private let foldedText: String
   private let words: [String]
   private let measure: String?
-  private let exact: String?
+  private let needsYoFold: Bool
+  private let needsDatedInDetails: Bool
+  private let exactRegex: NSRegularExpression?
   private let reference: String?
   private let isToday: Bool
   private static func normalized(_ value: String) -> String {
-    DictationSplit.measured(value.replacingOccurrences(of: "ё", with: "е"))
+    DictationSplit.measured(value.contains("ё") ? value.replacingOccurrences(of: "ё", with: "е") : value)
   }
   private let dateParts: [Int]?
   private let namedDate: String?
+  private let isNumericQuery: Bool
   private let today: Date
 
   init(_ query: String, today: Date = .now) {
     self.today = today
     let text = query.trimmed.lowercased()
     self.text = text
+    let folded = text.contains("ё") ? text.replacingOccurrences(of: "ё", with: "е") : text
+    self.foldedText = folded
     isToday = ["heute", "сегодня"].contains(text)
     let resolved = DictationSplit.dated(text, today)
     if isToday {
@@ -71,12 +102,21 @@ struct JournalSearch {
       reference = resolved.hasPrefix(text + " (") ? String(resolved.dropFirst(text.count + 2).dropLast()) : nil
     }
     let normalized = Self.normalized(text)
-    exact = DictationSplit.isMeasurement(text)
-      ? #"(?<![\d.,])"# + NSRegularExpression.escapedPattern(for: normalized) + #"(?![\p{L}\d])"# : nil
-    measure = normalized != text || text.contains(where: { $0.isNumber || $0 == "е" || $0 == "ё" }) ? normalized : nil
-    words =
+    if DictationSplit.isMeasurement(text) {
+      let pattern = #"(?<![\d.,])"# + NSRegularExpression.escapedPattern(for: normalized) + #"(?![\p{L}\d])"#
+      exactRegex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+    } else {
+      exactRegex = nil
+    }
+    let hasDigit = text.contains(where: \.isNumber)
+    needsYoFold = text.contains("е") || text.contains("ё")
+    needsDatedInDetails = hasDigit
+    measure = normalized != folded || hasDigit ? normalized : nil
+    let splitWords =
       text.allSatisfy({ $0.isLetter || $0.isWhitespace })
       ? text.split(whereSeparator: \.isWhitespace).map(String.init) : []
+    words = splitWords.count > 1 ? splitWords : []
+    isNumericQuery = text.allSatisfy({ $0.isNumber || ".,: ".contains($0) })
     if text.wholeMatch(of: /[0-9]{1,2}\.[0-9]{1,2}(?:\.(?:[0-9]{4})?)?/) != nil {
       dateParts = text.split(separator: ".").compactMap { Int($0) }
     } else {
@@ -93,8 +133,9 @@ struct JournalSearch {
     guard !text.isEmpty else { return true }
     let work = note.work.lowercased()
     let plan = note.plan.lowercased()
-    if let exact {
-      return Self.normalized(work + "\0" + plan).range(of: exact, options: [.regularExpression, .caseInsensitive]) != nil
+    if let exactRegex {
+      let norm = Self.normalized(work + "\0" + plan)
+      return exactRegex.firstMatch(in: norm, range: NSRange(norm.startIndex..., in: norm)) != nil
     }
     if let reference {
       if DictationSplit.dated(work + "\0" + plan, note.date).contains(reference) { return true }
@@ -104,22 +145,32 @@ struct JournalSearch {
     if !words.isEmpty && words.allSatisfy({ work.contains($0) || plan.contains($0) }) {
       return true
     }
+    if needsYoFold {
+      if (work.contains("ё") && work.replacingOccurrences(of: "ё", with: "е").contains(foldedText))
+        || (plan.contains("ё") && plan.replacingOccurrences(of: "ё", with: "е").contains(foldedText))
+      {
+        return true
+      }
+    }
     let date = note.date
-    if let measure, Self.normalized(DictationSplit.dated(work + "\0" + plan, date)).contains(measure) { return true }
+    if let measure {
+      let combined = work + "\0" + plan
+      let expanded = needsDatedInDetails ? DictationSplit.dated(combined, date) : combined
+      if Self.normalized(expanded).contains(measure) { return true }
+    }
     let cal = Calendar.current
     let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
     if let p = dateParts {
       return parts.day == p[0] && parts.month == p[1] && (p.count < 3 || parts.year == p[2])
     }
-    if cal.isDate(date, inSameDayAs: today) && ["heute", "сегодня"].contains(text) { return true }
-    if text.allSatisfy({ $0.isNumber || ".,: ".contains($0) }) {
+    if isToday && cal.isDate(date, inSameDayAs: today) { return true }
+    if isNumericQuery {
       return String(
         format: "%02d.%02d.%04d, %02d:%02d", parts.day ?? 0, parts.month ?? 0, parts.year ?? 0,
         parts.hour ?? 0, parts.minute ?? 0
       ).contains(text)
     }
-    for ru in [false, true] {
-      let style = Date.FormatStyle().day().month(.wide).year().locale(Words(ru: ru).locale)
+    for style in [DateCaches.deFullStyle, DateCaches.ruFullStyle] {
       let label = date.formatted(style).lowercased()
       if let namedDate {
         if label.replacingOccurrences(of: ". ", with: " ").hasPrefix(namedDate) { return true }

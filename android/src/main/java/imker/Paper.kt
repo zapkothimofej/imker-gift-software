@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.graphics.fonts.Font as PlatformFont
 import android.graphics.fonts.FontFamily as PlatformFontFamily
 import android.graphics.fonts.FontStyle as PlatformFontStyle
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
@@ -77,7 +76,6 @@ val colors
 // zero-copy views for every (opsz, wght) variation instead of re-reading the 2.4 MB resource
 // on the main thread for every distinct size/weight pair.
 internal object AlloFonts {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val faces = ConcurrentHashMap<Int, FontFamily>(48)
     private val styles = ConcurrentHashMap<Long, TextStyle>(64)
     private val latch = CountDownLatch(1)
@@ -108,7 +106,7 @@ internal object AlloFonts {
             32 to 640,
         )
 
-    fun warmUp(context: Context) {
+    fun warmUp(context: Context, scope: CoroutineScope) {
         if (started) return
         synchronized(this) {
             if (started) return
@@ -121,13 +119,11 @@ internal object AlloFonts {
                 val mapped =
                     runCatching {
                         resources.openRawResourceFd(R.font.allo)?.use { afd ->
-                            FileInputStream(afd.fileDescriptor).channel.use { channel ->
-                                channel.map(
-                                    FileChannel.MapMode.READ_ONLY,
-                                    afd.startOffset,
-                                    afd.length,
-                                )
-                            }
+                            FileInputStream(afd.fileDescriptor).channel.map(
+                                FileChannel.MapMode.READ_ONLY,
+                                afd.startOffset,
+                                afd.length,
+                            )
                         }
                     }.getOrNull()
                 val readyBuf =
@@ -281,8 +277,7 @@ fun Text(
 }
 
 internal object IconBitmaps {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val cache = ConcurrentHashMap<Int, Painter>(32)
+    private val cache = ConcurrentHashMap<Int, Painter>(48)
     @Volatile private var started = false
 
     private val startupIcons =
@@ -298,7 +293,7 @@ internal object IconBitmaps {
             R.drawable.bee,
         )
 
-    fun warmUp(context: Context) {
+    fun warmUp(context: Context, scope: CoroutineScope) {
         if (started) return
         started = true
         val res = context.applicationContext.resources
@@ -330,7 +325,11 @@ fun Glyph(
     val resolved = if (color.isSpecified) color else colors.ink
     val tint = remember(resolved) { ColorFilter.tint(resolved) }
     val base = Modifier.size(size.dp)
-    val painter = IconBitmaps.cached(id) ?: painterResource(id)
+    val res = LocalContext.current.resources
+    val painter =
+        IconBitmaps.cached(id)
+            ?: remember(id) { IconBitmaps.decode(res, id) }
+            ?: painterResource(id)
     Image(
         painter,
         label,
@@ -374,7 +373,11 @@ private class TapIndicationNode(private val interactionSource: InteractionSource
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
-            placeable.placeWithLayer(0, 0) { alpha = if (pressed.value) .68f else 1f }
+            if (pressed.value) {
+                placeable.placeWithLayer(0, 0) { alpha = .68f }
+            } else {
+                placeable.place(0, 0)
+            }
         }
     }
 }
@@ -392,7 +395,8 @@ private val primaryTapSpec = tween<Float>(120, easing = Motion.out)
 
 private class PrimaryTapIndicationNode(private val interactionSource: InteractionSource) :
     Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
-    private val progress = Animatable(0f)
+    private var anim: Animatable<Float, AnimationVector1D>? = null
+    private val progress = mutableFloatStateOf(0f)
 
     override fun onAttach() {
         coroutineScope.launch {
@@ -404,7 +408,8 @@ private class PrimaryTapIndicationNode(private val interactionSource: Interactio
                     is PressInteraction.Cancel -> count = (count - 1).coerceAtLeast(0)
                 }
                 val target = if (count > 0) 1f else 0f
-                launch { progress.animateTo(target, primaryTapSpec) }
+                val a = anim ?: Animatable(0f).also { anim = it }
+                launch { a.animateTo(target, primaryTapSpec) { progress.floatValue = value } }
             }
         }
     }
@@ -415,14 +420,18 @@ private class PrimaryTapIndicationNode(private val interactionSource: Interactio
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
-            val reduced = currentValueOf(LocalReduced)
-            placeable.placeWithLayer(0, 0) {
-                val p = progress.value
-                if (reduced) alpha = 1f - .15f * p
-                else {
-                    val s = 1f - .03f * p
-                    scaleX = s
-                    scaleY = s
+            val p = progress.floatValue
+            if (p == 0f) {
+                placeable.place(0, 0)
+            } else {
+                val reduced = currentValueOf(LocalReduced)
+                placeable.placeWithLayer(0, 0) {
+                    if (reduced) alpha = 1f - .15f * p
+                    else {
+                        val s = 1f - .03f * p
+                        scaleX = s
+                        scaleY = s
+                    }
                 }
             }
         }
@@ -472,7 +481,7 @@ fun Panel(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-private val actionColorSpec = tween<Color>(180, easing = Motion.cssEase)
+private val actionSpec = tween<Float>(180, easing = Motion.cssEase)
 
 @Composable
 fun Action(
@@ -481,14 +490,27 @@ fun Action(
     enabled: Boolean = true,
     click: () -> Unit,
 ) {
-    val fillState = animateColorAsState(if (enabled) honey else colors.disabled, actionColorSpec)
-    val foregroundState = animateColorAsState(if (enabled) brown else colors.muted, actionColorSpec)
+    val progress = remember { Animatable(if (enabled) 1f else 0f) }
+    var initialized by remember { mutableStateOf(enabled) }
+    if (enabled != initialized) {
+        LaunchedEffect(enabled) {
+            initialized = enabled
+            progress.animateTo(if (enabled) 1f else 0f, actionSpec)
+        }
+    }
+    val disabledFill = colors.disabled
+    val mutedText = colors.muted
     Box(
         modifier
             .primaryTap(enabled, click)
-            .drawBehind {
-                val r = 17.dp.toPx()
-                drawRoundRect(fillState.value, cornerRadius = CornerRadius(r, r))
+            .drawWithCache {
+                val r = CornerRadius(17.dp.toPx(), 17.dp.toPx())
+                onDrawBehind {
+                    drawRoundRect(
+                        lerp(disabledFill, honey, progress.value),
+                        cornerRadius = r,
+                    )
+                }
             }
             .heightIn(min = 54.dp)
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -498,7 +520,7 @@ fun Action(
             label,
             style = type(17, 650, 0f),
             overflow = TextOverflow.Ellipsis,
-            color = { foregroundState.value },
+            color = { lerp(mutedText, brown, progress.value) },
         )
     }
 }
@@ -622,13 +644,20 @@ fun Waiting() {
     val angle =
         animation.animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing)))
     val tint = remember(tintColor) { ColorFilter.tint(tintColor) }
+    val res = LocalContext.current.resources
+    val painter =
+        IconBitmaps.cached(R.drawable.ic_repeat)
+            ?: remember { IconBitmaps.decode(res, R.drawable.ic_repeat) }
+            ?: painterResource(R.drawable.ic_repeat)
     Image(
-        painterResource(R.drawable.ic_repeat),
+        painter,
         null,
         Modifier.size(22.dp).graphicsLayer { rotationZ = angle.value },
         colorFilter = tint,
     )
 }
+
+private val sheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
 
 private val LocalDismiss = compositionLocalOf<(() -> Unit)?> { null }
 
@@ -679,15 +708,19 @@ fun Sheet(close: () -> Unit, content: @Composable () -> Unit) {
                         if (reduced) alpha = position.value
                         else translationY = size.height * (1f - position.value)
                     }
-                    .background(colors.paper, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                    .pointerInput(closing) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (closing) event.changes.forEach { it.consume() }
+                    .background(colors.paper, sheetShape)
+                    .then(
+                        if (closing)
+                            Modifier.pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
                             }
-                        }
-                    }
+                        else Modifier
+                    )
                     .navigationBarsPadding()
                     .padding(bottom = 18.dp)
             ) {

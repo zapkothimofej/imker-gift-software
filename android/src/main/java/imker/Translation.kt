@@ -77,18 +77,22 @@ fun Logbook.Translation(
                             scope.launch {
                                 try {
                                     result =
-                                        withContext(Dispatchers.IO) {
-                                            fields.map { field ->
-                                                ensureActive()
-                                                if (!hasCyrillic(field)) ""
-                                                else
-                                                    Network.post(
-                                                            "translate",
-                                                            Network.body(mapOf("text" to field)),
-                                                        )["translation"]
-                                                        .asString
-                                                        .also { require(it.isNotBlank()) }
-                                            }
+                                        coroutineScope {
+                                            fields
+                                                .map { field ->
+                                                    async(Dispatchers.IO) {
+                                                        ensureActive()
+                                                        if (!hasCyrillic(field)) ""
+                                                        else
+                                                            Network.post(
+                                                                    "translate",
+                                                                    Network.body(mapOf("text" to field)),
+                                                                )["translation"]
+                                                                .asString
+                                                                .also { require(it.isNotBlank()) }
+                                                    }
+                                                }
+                                                .awaitAll()
                                         }
                                     visible = true
                                 } catch (e: CancellationException) {

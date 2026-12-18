@@ -1,7 +1,6 @@
 plugins {
     id 'com.android.application' version '9.2.1'
     id 'org.jetbrains.kotlin.plugin.compose' version '2.5.0'
-    id 'com.google.devtools.ksp' version '2.3.16'
 }
 android {
     namespace = 'imker.android'
@@ -23,7 +22,6 @@ android {
         renderScript = false
     }
     androidResources {
-        noCompress += 'ttf'
         localeFilters += ['de', 'ru', 'en']
     }
     packaging {
@@ -35,10 +33,17 @@ android {
                 'META-INF/**/LICENSE.txt',
                 'META-INF/*.version',
                 'META-INF/*.kotlin_module',
+                'META-INF/**/*.kotlin_module',
                 'META-INF/androidx/**',
+                'META-INF/INDEX.LIST',
+                'META-INF/proguard/**',
+                'META-INF/com.android.tools/**',
                 'kotlin/*.kotlin_builtins',
                 'kotlin/**/*.kotlin_builtins',
+                'kotlin-tooling-metadata.json',
                 'DebugProbesKt.bin',
+                'play-services-*.properties',
+                'googleid.properties',
             ]
         }
     }
@@ -87,13 +92,10 @@ dependencies {
     implementation 'org.osmdroid:osmdroid-android:6.1.20'
     implementation 'androidx.activity:activity-compose:1.12.4'
     implementation 'androidx.compose.foundation:foundation'
-    implementation 'androidx.compose.animation:animation'
+    implementation 'androidx.compose.animation:animation-core'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
     implementation 'com.clerk:clerk-android-api:1.5.2'
-    implementation 'androidx.room:room-runtime:2.8.4'
-    ksp 'androidx.room:room-compiler:2.8.4'
     implementation 'com.squareup.okhttp3:okhttp:5.3.2'
     implementation 'com.google.code.gson:gson:2.13.2'
-    implementation 'io.coil-kt.coil3:coil-compose:3.3.0'
     testImplementation 'junit:junit:4.13.2'
 }

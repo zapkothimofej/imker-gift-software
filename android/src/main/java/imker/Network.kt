@@ -33,7 +33,7 @@ object Network {
         headers.forEach { (k, v) -> request.header(k, v) }
         return client.newCall(request.build()).also(onCall).execute().use {
             if (it.code != 200) throw Status(it.code)
-            json.fromJson(it.body.string(), JsonObject::class.java)
+            it.body.charStream().buffered().use { r -> json.fromJson(r, JsonObject::class.java) }
         }
     }
 
@@ -92,7 +92,8 @@ object Network {
         val remote =
             reply["journal"]?.takeUnless { it.isJsonNull }?.let { Journal.decode(it.toString()) }
         if (remote == null) check(!sent.dirty && rev == sent.revision)
-        else if (sent.dirty || sent.revision > 0) check(remote.merge(sent.journal) == remote)
+        else if (sent.dirty || sent.revision > 0)
+            check(remote == sent.journal || remote.merge(sent.journal) == remote)
         return sent.copy(
             journal = remote ?: sent.journal,
             revision = rev,

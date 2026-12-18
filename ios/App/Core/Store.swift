@@ -64,11 +64,18 @@ enum SyncIssue: Equatable {
     load()
   }
 
+  private static let encoder: JSONEncoder = {
+    let e = JSONEncoder()
+    e.outputFormatting = .withoutEscapingSlashes
+    return e
+  }()
+  private static let decoder = JSONDecoder()
+
   func load() {
     do {
       try files.prepare()
       if FileManager.default.fileExists(atPath: files.file.path) {
-        var loaded = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: files.file))
+        var loaded = try Self.decoder.decode(Snapshot.self, from: Data(contentsOf: files.file))
         loaded.journal = try loaded.journal.validated()
         guard loaded.revision >= 0 else { throw JournalError.invalid }
         state = loaded
@@ -82,11 +89,12 @@ enum SyncIssue: Equatable {
   }
 
   private func loadDrafts() {
+    let noteIDs = Set(journal.notes.map(\.id))
     for hive in journal.hives where drafts[hive.id] == nil {
       do {
         if let draft = try files.readDraft(hive.id) {
           // A crash between journal commit and draft cleanup must not duplicate a note.
-          if journal.notes.contains(where: { $0.id == draft.id }) {
+          if noteIDs.contains(draft.id) {
             try? files.writeDraft(nil, hive: hive.id)
           } else {
             drafts[hive.id] = draft
@@ -131,9 +139,7 @@ enum SyncIssue: Equatable {
 
   private func persist(_ snapshot: Snapshot, keepPrevious: Bool = false) throws {
     do {
-      let encoder = JSONEncoder()
-      encoder.outputFormatting = .withoutEscapingSlashes
-      let bytes = try encoder.encode(snapshot)
+      let bytes = try Self.encoder.encode(snapshot)
       if keepPrevious && saved && account == nil {
         try Data(contentsOf: files.file).write(
           to: files.previous, options: [.atomic, .completeFileProtection])
@@ -245,9 +251,7 @@ enum SyncIssue: Equatable {
     let base = saved ? journal : Journal(hives: [], notes: [])
     let result = try base.importing(source)
     if account != nil {
-      let encoder = JSONEncoder()
-      encoder.outputFormatting = .withoutEscapingSlashes
-      guard try encoder.encode(result.journal).count <= 3_999_000 else { throw JournalError.large }
+      guard try Self.encoder.encode(result.journal).count <= 3_999_000 else { throw JournalError.large }
     }
     return result
   }

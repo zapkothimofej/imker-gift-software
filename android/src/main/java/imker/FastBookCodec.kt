@@ -17,6 +17,39 @@ internal object FastBookCodec {
         }
     }
 
+    fun writeJournalWire(journal: Journal, out: OutputStream) {
+        JsonWriter(OutputStreamWriter(out, Charsets.UTF_8)).use { w ->
+            w.isHtmlSafe = false
+            w.serializeNulls = true
+            writeJournalWireTo(w, journal)
+        }
+    }
+
+    fun fitsWireLimit(journal: Journal, limit: Long): Boolean {
+        val sink = LimitOutputStream(limit)
+        return try {
+            writeJournalWire(journal, sink)
+            true
+        } catch (_: LimitExceeded) {
+            false
+        }
+    }
+
+    private object LimitExceeded : RuntimeException()
+
+    private class LimitOutputStream(private val limit: Long) : OutputStream() {
+        private var count = 0L
+
+        override fun write(b: Int) {
+            if (++count > limit) throw LimitExceeded
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            count += len
+            if (count > limit) throw LimitExceeded
+        }
+    }
+
     fun read(input: InputStream): Book =
         JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r -> readBook(r) }
 
@@ -86,6 +119,65 @@ internal object FastBookCodec {
         }
         w.endArray()
         w.endObject()
+    }
+
+    private fun writeJournalWireTo(w: JsonWriter, j: Journal) {
+        w.beginObject()
+        w.name("hives"); w.beginArray()
+        for (h in j.hives) {
+            w.beginObject()
+            w.name("name").value(h.name)
+            w.name("id").value(h.id)
+            w.name("changes"); writeChangesWire(w, h.changes)
+            w.endObject()
+        }
+        w.endArray()
+        w.name("notes"); w.beginArray()
+        for (n in j.notes) {
+            w.beginObject()
+            w.name("hiveId").value(n.hiveId)
+            w.name("done").value(n.done)
+            w.name("next").value(n.next)
+            n.photoCount?.let { w.name("photoCount").value(it) }
+            w.name("id").value(n.id)
+            w.name("createdAt").value(n.createdAt)
+            w.name("changes"); writeChangesWire(w, n.changes)
+            w.endObject()
+        }
+        w.endArray()
+        w.endObject()
+    }
+
+    private fun writeChangesWire(w: JsonWriter, changes: List<Change>) {
+        w.beginArray()
+        for (c in changes) {
+            w.beginObject()
+            w.name("kind").value(c.kind)
+            w.name("sequence").value(c.sequence)
+            w.name("name"); if (c.name != null) w.value(c.name) else w.nullValue()
+            w.name("site")
+            val s = c.site
+            if (s != null) {
+                w.beginObject()
+                w.name("name").value(s.name)
+                w.name("address").value(s.address)
+                w.name("point")
+                val p = s.point
+                if (p != null) {
+                    w.beginObject()
+                    w.name("lat").value(p.lat)
+                    w.name("lng").value(p.lng)
+                    w.endObject()
+                } else w.nullValue()
+                w.endObject()
+            } else w.nullValue()
+            w.name("done"); if (c.done != null) w.value(c.done) else w.nullValue()
+            w.name("next"); if (c.next != null) w.value(c.next) else w.nullValue()
+            w.name("id").value(c.id)
+            w.name("at").value(c.at)
+            w.endObject()
+        }
+        w.endArray()
     }
 
     private fun writeChanges(w: JsonWriter, changes: List<Change>) {
@@ -205,16 +297,24 @@ internal object FastBookCodec {
     }
 
     private fun readStringList(r: JsonReader): List<String> {
-        val out = ArrayList<String>()
         r.beginArray()
+        if (!r.hasNext()) {
+            r.endArray()
+            return emptyList()
+        }
+        val out = ArrayList<String>()
         while (r.hasNext()) out.add(r.nextString())
         r.endArray()
         return out
     }
 
     private fun readStringSet(r: JsonReader): Set<String> {
-        val out = LinkedHashSet<String>()
         r.beginArray()
+        if (!r.hasNext()) {
+            r.endArray()
+            return emptySet()
+        }
+        val out = LinkedHashSet<String>()
         while (r.hasNext()) out.add(r.nextString())
         r.endArray()
         return out
@@ -259,8 +359,13 @@ internal object FastBookCodec {
     }
 
     private fun readNotes(r: JsonReader): List<Note> {
-        val out = ArrayList<Note>()
         r.beginArray()
+        if (!r.hasNext()) {
+            r.endArray()
+            return emptyList()
+        }
+        val hiveIds = HashMap<String, String>(16)
+        val out = ArrayList<Note>()
         while (r.hasNext()) {
             var hiveId = ""
             var done = ""
@@ -272,7 +377,10 @@ internal object FastBookCodec {
             r.beginObject()
             while (r.hasNext()) {
                 when (r.nextName()) {
-                    "hiveId" -> hiveId = r.nextString()
+                    "hiveId" -> {
+                        val raw = r.nextString()
+                        hiveId = hiveIds.getOrPut(raw) { raw }
+                    }
                     "done" -> done = r.nextString()
                     "next" -> next = r.nextString()
                     "photoCount" ->
@@ -292,9 +400,24 @@ internal object FastBookCodec {
         return out
     }
 
+    private fun internKind(raw: String): String =
+        when (raw) {
+            "edit" -> "edit"
+            "delete" -> "delete"
+            "restore" -> "restore"
+            "rename" -> "rename"
+            "archive" -> "archive"
+            "move" -> "move"
+            else -> raw
+        }
+
     private fun readChanges(r: JsonReader): List<Change> {
-        val out = ArrayList<Change>()
         r.beginArray()
+        if (!r.hasNext()) {
+            r.endArray()
+            return emptyList()
+        }
+        val out = ArrayList<Change>()
         while (r.hasNext()) {
             var kind = ""
             var sequence = 0
@@ -307,7 +430,7 @@ internal object FastBookCodec {
             r.beginObject()
             while (r.hasNext()) {
                 when (r.nextName()) {
-                    "kind" -> kind = r.nextString()
+                    "kind" -> kind = internKind(r.nextString())
                     "sequence" -> sequence = r.nextInt()
                     "name" ->
                         name =

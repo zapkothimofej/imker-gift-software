@@ -177,27 +177,60 @@ enum DictationSplit {
     return unit
   }
 
+  private static let relativeDateHints = [
+    "morgen", "gestern", "woche", "tag", "monat",
+    "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag",
+    "завтра", "вчера", "недел", "назад", "через", "следующ", "прошл",
+  ]
+
+  private static func hasRelativeDateHint(_ text: String) -> Bool {
+    guard text.count >= 3 else { return false }
+    let lower = text.lowercased()
+    for hint in relativeDateHints where lower.contains(hint) { return true }
+    return false
+  }
+
+  private static let compactDonePrefix = regex(#"^(?:(?:heute|сегодня) (?!ist |sind |war |waren |hat |haben |liegt |sitzt |morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}"#)
+  private static let compactNextPrefix = regex(#"^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?)[,:]? ){1,5}"#)
+  private static let compactRuPlanRe = regex(#"(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) "#)
+  private static let compactRuPastRe = regex(#"(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я "#)
+  private static let compactDePastRe = regex(#"((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) "#)
+  private static let compactDeFutureRe = regex(#"(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )"#)
+  private static let compactDeGiveRe = regex(#"^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$"#)
+  private static let compactDeCutRe = regex(#"^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$"#)
+  private static let compactDeAndModalRe = regex(#" und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) "#)
+  private static let compactDeBeesNextRe = regex(#"^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)"#)
+  private static let compactDeBeesRe = regex(#"(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"#)
+
+  private static func replace(_ text: String, _ re: NSRegularExpression, with template: String) -> String {
+    re.stringByReplacingMatches(in: text, range: text.fullRange, withTemplate: template)
+  }
+
   private static func compact(_ text: String, _ field: EntryField) -> String {
     if text.contains(". ") {
       return text.components(separatedBy: ". ").map { compact($0, field) }.joined(separator: ". ")
     }
-    let prefix = field == .done
-      ? #"^(?:(?:heute|сегодня) (?!ist |sind |war |waren |hat |haben |liegt |sitzt |morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}"#
-      : #"^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?)[,:]? ){1,5}"#
-    var note = text.replacingOccurrences(of: prefix, with: "", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )"#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$"#, with: "$1 geben", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$"#, with: "$1 ausschneiden", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #" und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) "#, with: " und ", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)"#, with: "", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"#, with: "", options: [.regularExpression, .caseInsensitive])
+    var note = replace(text, field == .done ? compactDonePrefix : compactNextPrefix, with: "")
+    let hasCyr = note.unicodeScalars.contains { $0.value >= 0x0400 && $0.value <= 0x04FF }
+    if hasCyr {
+      note = replace(note, compactRuPlanRe, with: "$1 ")
+      note = replace(note, compactRuPastRe, with: "$1 ")
+    } else {
+      note = replace(note, compactDePastRe, with: "$1 ")
+      note = replace(note, compactDeFutureRe, with: "$1 ")
+      note = replace(note, compactDeGiveRe, with: "$1 geben")
+      note = replace(note, compactDeCutRe, with: "$1 ausschneiden")
+      note = replace(note, compactDeAndModalRe, with: " und ")
+      note = replace(note, compactDeBeesNextRe, with: "")
+      if note.localizedCaseInsensitiveContains("geben") {
+        note = replace(note, compactDeBeesRe, with: "")
+      }
+    }
     note = measured(note)
     guard !note.isEmpty else { return text }
     if note == text {
-      return relativeDate.first(in: note)?.range.location == 0 ? text.prefix(1).uppercased() + text.dropFirst() : text
+      return hasRelativeDateHint(note) && relativeDate.first(in: note)?.range.location == 0
+        ? text.prefix(1).uppercased() + text.dropFirst() : text
     }
     if let week = nextWeek.first(in: text), !nextWeek.test(note) {
       note = (text as NSString).substring(with: week.range) + " " + note
@@ -241,6 +274,7 @@ enum DictationSplit {
   }
 
   static func dated(_ value: String, _ today: Date) -> String {
+    guard hasRelativeDateHint(value) else { return value }
     var result = value
     for match in relativeDate.matches(in: value, range: value.fullRange).reversed() {
       let phrase = (value as NSString).substring(with: match.range)
@@ -254,6 +288,7 @@ enum DictationSplit {
   private static let reminder = regex(relativePhrase + #" \((\d{2}\.\d{2}\.\d{4})(?:–(\d{2}\.\d{2}\.\d{4}))?\)"#)
 
   static func visitReminder(_ text: String, anchor: Date, today: Date = .now, ru: Bool) -> String {
+    guard hasRelativeDateHint(text) else { return text }
     let source = dated(text, anchor)
     let calendar = Calendar(identifier: .gregorian)
     if calendar.isDate(anchor, inSameDayAs: today) { return source }

@@ -32,21 +32,91 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.*
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import coil3.compose.AsyncImage
+import java.io.File
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.*
 
-private val todayFormatDe = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY)
-private val todayFormatRu =
+private val todayFormatDe by lazy(LazyThreadSafetyMode.NONE) {
+    DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY)
+}
+private val todayFormatRu by lazy(LazyThreadSafetyMode.NONE) {
     DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru"))
+}
+
+private object LocalPhotoCache {
+    private val cache =
+        object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
+            override fun sizeOf(key: String, value: ImageBitmap): Int =
+                value.width * value.height * 2
+        }
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    fun decode(file: File, maxPx: Int): ImageBitmap? {
+        val key = "${file.path}:$maxPx"
+        cache.get(key)?.let { return it }
+        if (!file.isFile) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return null
+        var sample = 1
+        val longest = maxOf(w, h)
+        while (longest / (sample * 2) >= maxPx) sample *= 2
+        val opts =
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+        val bmp = BitmapFactory.decodeFile(file.path, opts) ?: return null
+        val image = bmp.asImageBitmap()
+        cache.put(key, image)
+        return image
+    }
+}
+
+@Composable
+private fun LocalPhoto(
+    file: File?,
+    contentDescription: String?,
+    modifier: Modifier,
+    contentScale: ContentScale,
+    maxPx: Int,
+    onError: () -> Unit = {},
+) {
+    val cacheKey = if (file != null) "${file.path}:$maxPx" else null
+    val initial = remember(cacheKey) { cacheKey?.let { LocalPhotoCache.get(it) } }
+    val image by
+        produceState(initial, cacheKey) {
+            if (value != null) return@produceState
+            if (file == null) {
+                onError()
+                return@produceState
+            }
+            val loaded = withContext(Dispatchers.IO) { LocalPhotoCache.decode(file, maxPx) }
+            if (loaded == null) onError() else value = loaded
+        }
+    val bmp = image
+    if (bmp != null) {
+        Image(bmp, contentDescription, modifier, contentScale = contentScale)
+    } else {
+        Box(modifier.background(colors.line.copy(alpha = .25f)))
+    }
+}
 
 @Composable
 fun Logbook.Photos(ids: List<String>, remove: ((String) -> Unit)? = null) {
@@ -65,7 +135,7 @@ fun Logbook.Photos(ids: List<String>, remove: ((String) -> Unit)? = null) {
                             color = colors.muted,
                         )
                     else
-                        AsyncImage(
+                        LocalPhoto(
                             file,
                             t("Foto öffnen", "Открыть фото"),
                             Modifier.size(
@@ -73,10 +143,9 @@ fun Logbook.Photos(ids: List<String>, remove: ((String) -> Unit)? = null) {
                                     if (remove == null) 60.dp else 64.dp,
                                 )
                                 .clip(roundedShape(12))
-                                .clickable {
-                                    zoom = id
-                                },
-                            contentScale = ContentScale.Crop,
+                                .clickable { zoom = id },
+                            ContentScale.Crop,
+                            maxPx = 256,
                             onError = { missing = true },
                         )
                     if (remove != null)
@@ -116,9 +185,10 @@ fun Logbook.Photos(ids: List<String>, remove: ((String) -> Unit)? = null) {
                         val target = focus + (offset - focus) * (scale / before) + pan
                         offset = Offset(target.x.coerceIn(-x, x), target.y.coerceIn(-y, y))
                     }
+                    val pageFile = remember(storage, ids[page]) { storage?.image(ids[page]) }
                     Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
-                        AsyncImage(
-                            storage?.image(ids[page]),
+                        LocalPhoto(
+                            pageFile,
                             t("Foto", "Фото") + " ${page + 1} / ${ids.size}",
                             Modifier.fillMaxWidth().fillMaxHeight(.9f)
                                 .onSizeChanged { size = it }
@@ -133,7 +203,8 @@ fun Logbook.Photos(ids: List<String>, remove: ((String) -> Unit)? = null) {
                                     translationX = offset.x
                                     translationY = offset.y
                                 },
-                            contentScale = ContentScale.Fit,
+                            ContentScale.Fit,
+                            maxPx = 1440,
                         )
                     }
                 }

@@ -1,15 +1,13 @@
-# Preserve Gson serialized models and generic type signatures
+# Preserve Gson serialized wire models and generic type signatures
 -keepattributes Signature,InnerClasses,EnclosingMethod
 -repackageclasses 'o'
 
--keepclassmembers class imker.android.Book { *; }
--keepclassmembers class imker.android.Journal { *; }
--keepclassmembers class imker.android.Hive { *; }
--keepclassmembers class imker.android.Note { *; }
--keepclassmembers class imker.android.Change { *; }
--keepclassmembers class imker.android.Site { *; }
--keepclassmembers class imker.android.Point { *; }
--keepclassmembers class imker.android.Draft { *; }
+-keepclassmembers class imker.android.Journal { <fields>; }
+-keepclassmembers class imker.android.Hive { <fields>; }
+-keepclassmembers class imker.android.Note { <fields>; }
+-keepclassmembers class imker.android.Change { <fields>; }
+-keepclassmembers class imker.android.Site { <fields>; }
+-keepclassmembers class imker.android.Point { <fields>; }
 
 # Keep only OsmDroid reflection entrypoints instead of the entire 331-class library
 -keep class org.osmdroid.config.DefaultConfigurationProvider { *; }
@@ -17,6 +15,7 @@
 
 # Strip Kotlin parameter/expression null-check boilerplate strings & verbose logs in release
 -assumenosideeffects class kotlin.jvm.internal.Intrinsics {
+    public static void checkNotNull(java.lang.Object, java.lang.String);
     public static void checkNotNullParameter(java.lang.Object, java.lang.String);
     public static void checkNotNullExpressionValue(java.lang.Object, java.lang.String);
     public static void checkParameterIsNotNull(java.lang.Object, java.lang.String);

@@ -1,12 +1,12 @@
 package imker.android
 
 import android.app.Application
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.Room
 import com.clerk.api.Clerk
 import java.io.File
 import kotlinx.coroutines.*
@@ -15,20 +15,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
+internal object ClerkBridge {
+    fun start(app: Imker, scope: CoroutineScope, accountId: MutableStateFlow<String>) {
+        Clerk.initialize(app, "pk_live_Y2xlcmsuaW1rZXIudGhpbW9mZWouZGUk")
+        scope.launch {
+            Clerk.userFlow.collect { accountId.value = it?.id.orEmpty() }
+        }
+    }
+}
+
 class Imker : Application() {
-    val db by lazy { Room.databaseBuilder(this, Library::class.java, "journal.db").build() }
+    val db: Books by lazy { BooksDb(this) }
+    val settingsPrefs: SharedPreferences by lazy { getSharedPreferences("settings", 0) }
     val accountId = MutableStateFlow("")
-    private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var prefetchedLoad: Deferred<Triple<String, Storage, Book>>? = null
     @Volatile private var clerkStarted = false
 
     internal fun ensureClerkInitialized() {
         if (clerkStarted) return
         clerkStarted = true
-        Clerk.initialize(this, "pk_live_Y2xlcmsuaW1rZXIudGhpbW9mZWouZGUk")
-        startupScope.launch {
-            Clerk.userFlow.collect { accountId.value = it?.id.orEmpty() }
-        }
+        ClerkBridge.start(this, startupScope, accountId)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,24 +60,19 @@ class Imker : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        AlloFonts.warmUp(this)
-        IconBitmaps.warmUp(this)
+        AlloFonts.warmUp(this, startupScope)
+        IconBitmaps.warmUp(this, startupScope)
         prefetchedLoad =
             startupScope.async {
-                val initialOwner =
-                    getSharedPreferences("settings", 0).getString("lastAccount", "").orEmpty()
-                val store = Storage(this@Imker, initialOwner) { db.books() }
+                val initialOwner = settingsPrefs.getString("lastAccount", "").orEmpty()
+                val store = Storage(this@Imker, initialOwner) { db }
                 Triple(initialOwner, store, store.load())
             }
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-            { ensureClerkInitialized() },
-            250L,
-        )
     }
 }
 
 class Logbook(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("settings", 0)
+    private val prefs = (app as Imker).settingsPrefs
     var ru by mutableStateOf(prefs.getBoolean("ru", false))
     var voiceRu by mutableStateOf(prefs.getBoolean("voice", false))
 
@@ -117,7 +119,31 @@ class Logbook(app: Application) : AndroidViewModel(app) {
     private var draftFlushJob: Job? = null
     private var pendingDraft: Pair<Storage, Book>? = null
     private var savedClearJob: Job? = null
-    private val writes = Channel<Pair<Storage, Book>>(Channel.UNLIMITED)
+    private var writes: Channel<Pair<Storage, Book>>? = null
+
+    private fun enqueueWrite(item: Pair<Storage, Book>) {
+        val ch =
+            writes
+                ?: Channel<Pair<Storage, Book>>(Channel.UNLIMITED).also { c ->
+                    writes = c
+                    viewModelScope.launch {
+                        for (first in c) {
+                            var latest = first
+                            // Drain queued snapshots so we never serialize superseded states.
+                            while (true) {
+                                val next = c.tryReceive().getOrNull() ?: break
+                                if (next.first === latest.first) latest = next
+                                else {
+                                    commitSnapshot(latest.first, latest.second)
+                                    latest = next
+                                }
+                            }
+                            commitSnapshot(latest.first, latest.second)
+                        }
+                    }
+                }
+        ch.trySend(item)
+    }
 
     fun markSaved(id: String) {
         savedId = id
@@ -140,7 +166,7 @@ class Logbook(app: Application) : AndroidViewModel(app) {
         draftFlushJob = null
         val item = pendingDraft ?: return
         pendingDraft = null
-        writes.trySend(item)
+        enqueueWrite(item)
     }
 
     override fun onCleared() {
@@ -150,21 +176,6 @@ class Logbook(app: Application) : AndroidViewModel(app) {
 
     init {
         open("")
-        viewModelScope.launch {
-            for (first in writes) {
-                var latest = first
-                // Drain queued snapshots so we never serialize superseded states.
-                while (true) {
-                    val next = writes.tryReceive().getOrNull() ?: break
-                    if (next.first === latest.first) latest = next
-                    else {
-                        commitSnapshot(latest.first, latest.second)
-                        latest = next
-                    }
-                }
-                commitSnapshot(latest.first, latest.second)
-            }
-        }
     }
 
     private suspend fun commitSnapshot(store: Storage, value: Book) {
@@ -286,20 +297,15 @@ class Logbook(app: Application) : AndroidViewModel(app) {
                 var loadedStore: Storage? = null
                 try {
                     val (s, b) =
-                        withContext(Dispatchers.IO) {
-                            val pre = app.takePrefetched(id)
-                            if (pre != null) {
-                                loadedStore = pre.first
-                                pre
-                            } else {
+                        app.takePrefetched(id)?.also { loadedStore = it.first }
+                            ?: withContext(Dispatchers.IO) {
                                 if (id.isNotEmpty() || app.accountId.value.isNotEmpty()) {
                                     prefs.edit { putString("lastAccount", id) }
                                 }
-                                val store = Storage(app, id) { app.db.books() }
+                                val store = Storage(app, id) { app.db }
                                 loadedStore = store
                                 store to store.load()
                             }
-                        }
                     ensureActive()
                     storage = s
                     book = if (id.isNotEmpty() && prefs.getBoolean("denied:$id", false)) b.copy(ready = false) else b
@@ -309,7 +315,7 @@ class Logbook(app: Application) : AndroidViewModel(app) {
                 } catch (e: Exception) {
                     storage =
                         loadedStore
-                            ?: withContext(Dispatchers.IO) { Storage(app, id) { app.db.books() } }
+                            ?: withContext(Dispatchers.IO) { Storage(app, id) { app.db } }
                     failed = true
                 }
             }
@@ -352,7 +358,7 @@ class Logbook(app: Application) : AndroidViewModel(app) {
             draftFlushJob?.cancel()
             draftFlushJob = null
             pendingDraft = null
-            writes.trySend(s to b).getOrThrow()
+            enqueueWrite(s to b)
             if (b.dirty && owner.isNotEmpty() && !syncing && issue.isEmpty()) sync()
         }
     }
@@ -389,7 +395,7 @@ class Logbook(app: Application) : AndroidViewModel(app) {
                             .sortedByDescending { it.id in updated.uploads }
                     if (photoTasks.isNotEmpty()) {
                         var missing = false
-                        val gate = Semaphore(4)
+                        val gate = Semaphore(2)
                         val completed =
                             coroutineScope {
                                 photoTasks

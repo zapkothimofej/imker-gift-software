@@ -192,24 +192,54 @@ function unitSymbol(unit: string) {
   return unit;
 }
 
+const RELATIVE_DATE_HINTS = [
+  "morgen", "gestern", "woche", "tag", "monat",
+  "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag",
+  "завтра", "вчера", "недел", "назад", "через", "следующ", "прошл",
+];
+
+function hasCyrillicChar(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 0x0400 && c <= 0x04ff) return true;
+  }
+  return false;
+}
+
+function hasRelativeDateHint(text: string): boolean {
+  if (text.length < 3) return false;
+  const lower = text.toLowerCase();
+  for (let i = 0; i < RELATIVE_DATE_HINTS.length; i++) {
+    if (lower.includes(RELATIVE_DATE_HINTS[i])) return true;
+  }
+  return false;
+}
+
 function compact(text: string, field: Field): string {
   if (text.includes(". ")) return text.split(". ").map(sentence => compact(sentence, field)).join(". ");
   const prefix = field === "done"
     ? /^(?:(?:heute|сегодня) (?!ist |sind |war |waren |hat |haben |liegt |sitzt |morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}/iu
     : /^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?)[,:]? ){1,5}/iu;
-  const note = text.replace(prefix, "")
-    .replace(/(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) /giu, "$1 ")
-    .replace(/(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я /giu, "$1 ")
-    .replace(/((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
-    .replace(/(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )/giu, "$1 ")
-    .replace(/^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$/iu, "$1 geben")
-    .replace(/^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$/iu, "$1 ausschneiden")
-    .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
-    .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "")
-    .replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "");
+  let note = text.replace(prefix, "");
+  if (hasCyrillicChar(note)) {
+    note = note
+      .replace(/(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) /giu, "$1 ")
+      .replace(/(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я /giu, "$1 ");
+  } else {
+    note = note
+      .replace(/((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
+      .replace(/(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )/giu, "$1 ")
+      .replace(/^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$/iu, "$1 geben")
+      .replace(/^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$/iu, "$1 ausschneiden")
+      .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
+      .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "");
+    if (note.toLowerCase().includes("geben")) {
+      note = note.replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "");
+    }
+  }
   const measured = formatQuantities(note);
   if (!note) return text;
-  if (measured === text) return startsWithDate.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  if (measured === text) return hasRelativeDateHint(text) && startsWithDate.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
   const week = nextWeek.exec(text)?.[0];
   const summary = week && !nextWeek.test(measured) ? week + " " + measured : measured;
   return summary.charAt(0).toUpperCase() + summary.slice(1).replace(/\.$/, "");
@@ -273,7 +303,7 @@ function formatQuantities(text: string) {
 }
 
 export function dateReferences(text: string, anchor: Date) {
-  if (!Number.isFinite(anchor.getTime())) return text;
+  if (!Number.isFinite(anchor.getTime()) || !hasRelativeDateHint(text)) return text;
   return text.replace(relativeDate, phrase => resolveDate(phrase, anchor));
 }
 
@@ -302,6 +332,8 @@ export function visitReminder(text: string, anchor: Date, today: Date, language:
 }
 
 const searchCache = new WeakMap<object, string>();
+const yoCache = new WeakMap<object, string>();
+const fullMeasureRe = new RegExp("^(?:" + quantity.source + "|\\d+(?:[.,]\\d+)? *(?:%|°[cf]?))$", "iu");
 type JournalText = { done: string; next: string; createdAt: string };
 function normalized(text: string) {
   return formatQuantities(text.toLowerCase().replace(/ё/g, "е")).toLowerCase()
@@ -315,9 +347,23 @@ export function extraJournalMatch(query: string, today: Date) {
   const when = dateReferences(raw, today);
   const isToday = /^(heute|сегодня)$/.test(raw);
   const date = isToday ? dateFormat.format(today) : when.startsWith(raw + " (") ? when.slice(raw.length + 2, -1) : "";
+  const foldedRaw = raw.includes("ё") ? raw.replace(/ё/g, "е") : raw;
   const needle = normalized(raw);
-  const fullMeasure = new RegExp("^(?:" + quantity.source + "|\\d+(?:[.,]\\d+)? *(?:%|°[cf]?))$", "iu").test(raw);
-  if (!date && !fullMeasure && !/\d[.]\d|[её]/iu.test(raw) && needle === raw) return;
+  const fullMeasure = fullMeasureRe.test(raw);
+  const hasDigit = /\d/.test(raw);
+  const hasYoLetter = /[её]/iu.test(raw);
+  if (!date && !fullMeasure && !/\d[.]\d/.test(raw) && !hasYoLetter && needle === raw) return;
+  if (!date && !fullMeasure && !hasDigit && needle === foldedRaw && hasYoLetter) {
+    return (note: JournalText): boolean | undefined => {
+      let folded = yoCache.get(note);
+      if (folded === undefined) {
+        const base = note.done.toLowerCase() + "\0" + note.next.toLowerCase();
+        folded = base.includes("ё") ? base.replace(/ё/g, "е") : base;
+        yoCache.set(note, folded);
+      }
+      return folded.includes(foldedRaw) || undefined;
+    };
+  }
   const exact = fullMeasure ? new RegExp(String.raw`(?<![\d.,])` + needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + String.raw`(?![\p{L}\d])`, "iu") : null;
   return (note: JournalText): boolean | undefined => {
     let content = searchCache.get(note);

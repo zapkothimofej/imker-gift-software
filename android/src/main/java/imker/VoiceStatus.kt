@@ -6,17 +6,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 private val waveBarColor = Color(0xFFAD362B)
-private val waveHeightSpec = tween<Float>(100, easing = Motion.out)
-private val waveAlphaSpec = tween<Float>(100, easing = Motion.cssOut)
 
 @Composable
 fun Logbook.VoiceStatus(voice: Voice, modifier: Modifier) {
@@ -27,36 +26,51 @@ fun Logbook.VoiceStatus(voice: Voice, modifier: Modifier) {
     ) {
         if (voice.phase == Voice.Phase.Recording) {
             if (!LocalReduced.current) {
-                val heights = remember(voice) { Array(9) { Animatable(0f) } }
-                val alphas = remember(voice) { Array(9) { Animatable(0f) } }
+                val bars = remember(voice) { FloatArray(9) }
+                val tick = remember(voice) { mutableLongStateOf(0L) }
                 LaunchedEffect(voice) {
                     val history = FloatArray(5)
+                    val targets = FloatArray(9)
+                    var lastSampleNs = 0L
+                    var lastFrameNs = 0L
                     while (true) {
-                        kotlinx.coroutines.delay(60)
-                        val frame = waveFrame(history, voice.level)
-                        for (i in frame.indices) {
-                            val target = frame[i]
-                            launch { heights[i].animateTo(target, waveHeightSpec) }
-                            launch { alphas[i].animateTo(target, waveAlphaSpec) }
+                        withFrameNanos { now ->
+                            if (lastSampleNs == 0L || now - lastSampleNs >= 60_000_000L) {
+                                lastSampleNs = now
+                                val frame = waveFrame(history, voice.level)
+                                for (i in 0..8) targets[i] = frame[i]
+                            }
+                            val dt =
+                                if (lastFrameNs == 0L) 0.016f
+                                else ((now - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
+                            lastFrameNs = now
+                            val alpha = (1f - kotlin.math.exp(-dt * 18f))
+                            for (i in 0..8) bars[i] += (targets[i] - bars[i]) * alpha
+                            tick.longValue = now
                         }
                     }
                 }
-                Canvas(Modifier.width(56.dp).height(28.dp)) {
-                    val barW = 3.dp.toPx()
-                    val step = (size.width - barW) / 8f
-                    val radius = CornerRadius(barW / 2f, barW / 2f)
-                    for (i in 0..8) {
-                        val h = size.height * (.1f + .9f * heights[i].value)
-                        val top = (size.height - h) / 2f
-                        val a = .45f + .55f * alphas[i].value
-                        drawRoundRect(
-                            waveBarColor.copy(alpha = a),
-                            topLeft = Offset(i * step, top),
-                            size = Size(barW, h),
-                            cornerRadius = radius,
-                        )
+                Spacer(
+                    Modifier.width(56.dp).height(28.dp).drawWithCache {
+                        val barW = 3.dp.toPx()
+                        val step = (size.width - barW) / 8f
+                        val radius = CornerRadius(barW / 2f, barW / 2f)
+                        onDrawBehind {
+                            tick.longValue
+                            for (i in 0..8) {
+                                val v = bars[i]
+                                val h = size.height * (.1f + .9f * v)
+                                val top = (size.height - h) / 2f
+                                drawRoundRect(
+                                    waveBarColor.copy(alpha = .45f + .55f * v),
+                                    topLeft = Offset(i * step, top),
+                                    size = Size(barW, h),
+                                    cornerRadius = radius,
+                                )
+                            }
+                        }
                     }
-                }
+                )
             }
             val status =
                 when {
@@ -65,9 +79,13 @@ fun Logbook.VoiceStatus(voice: Voice, modifier: Modifier) {
                     !voice.connected -> t("Spracherkennung startet …", "Подключение…")
                     else -> ""
                 }
+            val timerStyle =
+                remember(status.isBlank()) {
+                    type(if (status.isBlank()) 15 else 13).copy(fontFeatureSettings = "tnum")
+                }
             Text(
                 "%02d:%02d".format(voice.seconds / 60, voice.seconds % 60) + " " + status,
-                style = type(if (status.isBlank()) 15 else 13).copy(fontFeatureSettings = "tnum"),
+                style = timerStyle,
                 color = colors.muted,
             )
         } else {
@@ -81,11 +99,15 @@ fun Logbook.VoiceStatus(voice: Voice, modifier: Modifier) {
                     )
                 val edge = colors.line
                 val accent = colors.accent
-                Canvas(Modifier.size(20.dp)) {
-                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
-                    drawCircle(edge, style = stroke)
-                    drawArc(accent, angle.value, 90f, false, style = stroke)
-                }
+                Spacer(
+                    Modifier.size(20.dp).drawWithCache {
+                        val stroke = Stroke(2.dp.toPx())
+                        onDrawBehind {
+                            drawCircle(edge, style = stroke)
+                            drawArc(accent, angle.value, 90f, false, style = stroke)
+                        }
+                    }
+                )
             }
             Text(
                 if (voice.phase == Voice.Phase.Starting) t("Verbinde …", "Подключение…")

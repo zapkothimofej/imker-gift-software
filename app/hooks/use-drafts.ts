@@ -30,6 +30,47 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
   const [unavailable, setUnavailable] = useState(false);
   const hydrated = useRef(false);
   const previous = useRef<Drafts>({});
+  const latestRef = useRef({ drafts, hives, key, ready });
+  latestRef.current = { drafts, hives, key, ready };
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flushNow = useRef(() => {
+    if (flushTimer.current !== null) {
+      clearTimeout(flushTimer.current);
+      flushTimer.current = null;
+    }
+    const { drafts: d, hives: hs, key: k, ready: r } = latestRef.current;
+    if (!r || !hydrated.current) return;
+    try {
+      // Only change hives edited in this tab, so a second open tab cannot
+      // overwrite unrelated drafts when it is hidden or closed.
+      const hiveIds = new Set(hs.map(h => h.id));
+      const current = new Map(Object.entries(read(k)));
+      for (const [id, draft] of Object.entries(d)) {
+        if (!hiveIds.has(id)) current.delete(id);
+        else if (draft !== previous.current[id]) {
+          if (draft.done || draft.next) current.set(id, draft);
+          else current.delete(id);
+        }
+      }
+      if (current.size) localStorage.setItem(k, JSON.stringify(Object.fromEntries(current)));
+      else localStorage.removeItem(k);
+      sessionStorage.removeItem(k);
+      previous.current = d;
+      setUnavailable(false);
+    } catch { setUnavailable(true); }
+  });
+
+  useLayoutEffect(() => {
+    const flush = () => flushNow.current();
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+      flush();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (!hydrated.current) {
@@ -45,23 +86,20 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
       }
     }
     if (!ready) return;
-    try {
-      // Only change hives edited in this tab, so a second open tab cannot
-      // overwrite unrelated drafts when it is hidden or closed.
-      const current = new Map(Object.entries(read(key)));
-      for (const [id, draft] of Object.entries(drafts)) {
-        if (!hives.some(h => h.id === id)) current.delete(id);
-        else if (draft !== previous.current[id]) {
-          if (draft.done || draft.next) current.set(id, draft);
-          else current.delete(id);
-        }
+    // Flush immediately if a draft was cleared (save/discard); debounce active typing.
+    let cleared = false;
+    for (const [id, draft] of Object.entries(drafts)) {
+      if (draft !== previous.current[id] && !draft.done && !draft.next) {
+        cleared = true;
+        break;
       }
-      if (current.size) localStorage.setItem(key, JSON.stringify(Object.fromEntries(current)));
-      else localStorage.removeItem(key);
-      sessionStorage.removeItem(key);
-      previous.current = drafts;
-      setUnavailable(false);
-    } catch { setUnavailable(true); }
+    }
+    if (cleared) {
+      flushNow.current();
+      return;
+    }
+    if (flushTimer.current !== null) clearTimeout(flushTimer.current);
+    flushTimer.current = setTimeout(() => flushNow.current(), 250);
   }, [drafts, hives, key, ready, userId]);
 
   return { drafts, setDrafts, unavailable };
