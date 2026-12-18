@@ -1,5 +1,8 @@
 package imker.android
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
 // Same bilingual rules as app/lib/classify-dictation.ts and iOS.
 object Split {
     private fun pattern(s: String) = Regex(s, RegexOption.IGNORE_CASE)
@@ -118,7 +121,7 @@ object Split {
         return note.removeSuffix(".").replaceFirstChar { it.uppercase() }
     }
 
-    fun summarize(text: String, selected: Boolean): Pair<String, String> {
+    fun summarize(text: String, selected: Boolean, today: LocalDate = LocalDate.now()): Pair<String, String> {
         val clean = text.trim()
             .replace(pattern("""[, ]+ähm?[, ]+"""), " ")
             .replace(correction, "")
@@ -127,7 +130,10 @@ object Split {
             .replace(pattern("""^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"""), "")
             .replace(pattern("""(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"""), "")
         val (work, plan) = split(clean.ifEmpty { text }, selected)
-        return compact(work, false) to compact(plan, true)
+        val date = today.minusDays(1).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+        val yesterday = pattern("""(?<!\p{L})(?:gestern|вчера)(?!\p{L}|\s*\(\d)""")
+        fun dated(value: String) = value.replace(yesterday) { "${it.value} ($date)" }
+        return dated(compact(work, false)) to dated(compact(plan, true))
     }
 
     fun split(input: String, selected: Boolean): Pair<String, String> {

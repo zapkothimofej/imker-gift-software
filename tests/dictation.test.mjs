@@ -132,7 +132,17 @@ import summaries from "./dictation-summaries.json" with { type: "json" };
 for (const [text, done, next] of summaries) {
   test("Diktat kürzen: " + text, () => {
     for (const selected of ["done", "next"]) {
-      assert.deepEqual(summarizeDictation(text, selected), { done, next });
+      assert.deepEqual(summarizeDictation(text, selected, new Date(2026, 11, 18)), { done, next });
     }
   });
 }
+
+test("Gestern uses the previous local calendar day across year, leap day and clock changes", () => {
+  for (const [today, date] of [
+    [new Date(2027, 0, 1, 0, 15), "31.12.2026"],
+    [new Date(2024, 2, 1, 0, 15), "29.02.2024"],
+    [new Date(2026, 2, 30, 0, 15), "29.03.2026"],
+  ]) {
+    assert.equal(summarizeDictation("Gestern gefüttert.", "done", today).done, `Gestern (${date}) gefüttert.`);
+  }
+});

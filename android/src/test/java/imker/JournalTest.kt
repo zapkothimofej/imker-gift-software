@@ -110,7 +110,7 @@ class JournalTest {
         val summaries = File("../tests/dictation-summaries.json")
         for (row in json.fromJson(summaries.readText(), Array<Array<String>>::class.java)) {
             for (selected in listOf(false, true)) {
-                assertEquals(row[0], row[1] to row[2], Split.summarize(row[0], selected))
+                assertEquals(row[0], row[1] to row[2], Split.summarize(row[0], selected, java.time.LocalDate.of(2026, 12, 18)))
             }
         }
         val file = File("build/dictation.json")

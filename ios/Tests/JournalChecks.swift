@@ -35,9 +35,11 @@ import Foundation
       let samples = try JSONDecoder().decode(
         [Sample].self, from: FileHandle.standardInput.readDataToEndOfFile())
       let result = samples.map { sample in
-        let transform = sample.summarize == true ? DictationSplit.summarize : DictationSplit.split
-        let output = transform(
-          sample.text, EntryField(rawValue: sample.selected)!)
+        let selected = EntryField(rawValue: sample.selected)!
+        let today = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 18))!
+        let output = sample.summarize == true
+          ? DictationSplit.summarize(sample.text, selected: selected, today: today)
+          : DictationSplit.split(sample.text, selected: selected)
         return ["done": output.done, "next": output.next]
       }
       FileHandle.standardOutput.write(try JSONEncoder().encode(result))

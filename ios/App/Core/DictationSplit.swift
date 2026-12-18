@@ -164,7 +164,7 @@ enum DictationSplit {
     return note.prefix(1).uppercased() + note.dropFirst()
   }
 
-  static func summarize(_ text: String, selected: EntryField) -> (done: String, next: String) {
+  static func summarize(_ text: String, selected: EntryField, today: Date = Date()) -> (done: String, next: String) {
     var clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
       .replacingOccurrences(of: #"[, ]+ähm?[, ]+"#, with: " ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: correction.pattern, with: "", options: [.regularExpression, .caseInsensitive])
@@ -178,7 +178,16 @@ enum DictationSplit {
       }
     }
     let parts = split(clean.isEmpty ? text : clean, selected: selected)
-    return (compact(parts.done, .done), compact(parts.next, .next))
+    let calendar = Calendar(identifier: .gregorian)
+    let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+    let day = calendar.dateComponents([.day, .month, .year], from: yesterday)
+    let date = String(format: "%02d.%02d.%04d", day.day!, day.month!, day.year!)
+    func dated(_ value: String) -> String {
+      value.replacingOccurrences(
+        of: #"(?<!\p{L})(gestern|вчера)(?!\p{L}|\s*\(\d)"#, with: "$1 (\(date))",
+        options: [.regularExpression, .caseInsensitive])
+    }
+    return (dated(compact(parts.done, .done)), dated(compact(parts.next, .next)))
   }
 
   static func split(_ text: String, selected: EntryField) -> (done: String, next: String) {

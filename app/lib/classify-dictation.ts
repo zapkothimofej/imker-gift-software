@@ -175,7 +175,7 @@ function compact(text: string, field: Field): string {
 }
 
 // Only compact speech. Typed notes use the lossless classifier directly.
-export function summarizeDictation(text: string, selected: Field) {
+export function summarizeDictation(text: string, selected: Field, today = new Date()) {
   const clean = text.trim()
     .replace(/[, ]+ähm?[, ]+/giu, " ")
     .replace(correction, "")
@@ -183,5 +183,9 @@ export function summarizeDictation(text: string, selected: Field) {
     .replace(/ +/giu, " ")
     .replace(/^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+/iu, "").replace(/(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$/iu, "");
   const parts = classifyDictation(clean || text, selected);
-  return { done: compact(parts.done, "done"), next: compact(parts.next, "next") };
+  // Resolve once in local calendar time so reopening a note never moves the date.
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const date = yesterday.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const dated = (value: string) => value.replace(/(?<!\p{L})(?:gestern|вчера)(?!\p{L}|\s*\(\d)/giu, "$& (" + date + ")");
+  return { done: dated(compact(parts.done, "done")), next: dated(compact(parts.next, "next")) };
 }
