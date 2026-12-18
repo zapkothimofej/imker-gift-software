@@ -2391,7 +2391,7 @@ test("dictation review keeps the notebook and controls in place", async () => {
       await page.screenshot({path: ARTIFACT_DIR + "/review-de.png"});
       assert.deepEqual(await anchors(), before);
       assert.equal(await page.locator("#done").inputValue(), "Königin gesehen. Zwei Waben eingehängt.");
-      assert.equal(await page.locator("#next").inputValue(), "In drei Tagen Futter prüfen.");
+      assert.match(await page.locator("#next").inputValue(), /^In drei Tagen \(\d{2}\.\d{2}\.\d{4}\) Futter prüfen\.$/);
       await page.locator("#next").fill("Morgen Futter prüfen.");
       await page.reload({waitUntil:"networkidle"});
       await page.getByText("Eintrag speichern").click();
@@ -2443,5 +2443,27 @@ test("manual plans and draft pictures survive tab closure and can be discarded t
       assert.equal(await page.locator("#next").count(),0);
       assert.equal(await button("Foto öffnen 1").count(),0);
     } finally { await browser.close(); }
+  });
+});
+
+test("restore a compacted recording with no plan after saving", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const transcript = "Hallo. Heute habe ich zwei Liter Sirup gegeben.";
+      const { page } = await newPage(browser, IPHONE_14_PRO, { transcript });
+      await page.addInitScript(() => localStorage.setItem("imker-language", "de"));
+      await page.goto(BASE_URL, { waitUntil: "networkidle" });
+      await page.getByLabel("Arbeit per Sprache erfassen").click();
+      await page.getByLabel("Aufnahme beenden").click();
+      await waitForValue(page.locator("#done"), /^2 l Sirup gegeben$/);
+      await page.locator(".recorder .primary").click();
+      await page.getByRole("button", { name: "Originaltext wiederherstellen" }).click();
+      assert.equal(await page.locator("article > p").innerText(), transcript);
+      assert.equal(await page.locator(".note-plan").count(), 0);
+      await assertNoHorizontalOverflow(page);
+    } finally {
+      await browser.close();
+    }
   });
 });

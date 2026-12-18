@@ -436,7 +436,11 @@ private fun Logbook.Entry(b: Book, n: Note, hive: String?, afterEdit: (String) -
                     savedId = n.id
                     undo = null
                 }) {
-                    Text(t("Zuordnung rückgängig machen", "Отменить распределение"), style = small)
+                    Text(
+                        if (n.plan.isBlank()) t("Originaltext wiederherstellen", "Вернуть исходный текст")
+                        else t("Zuordnung rückgängig machen", "Отменить распределение"),
+                        style = small,
+                    )
                 }
             }
         if (n.deleted)

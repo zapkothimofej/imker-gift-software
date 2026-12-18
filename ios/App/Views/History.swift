@@ -365,7 +365,8 @@ private struct EntryCard: View {
           } catch { self.error = t.problem(error) }
         } label: {
           Label(
-            t("Zuordnung rückgängig machen", "Отменить распределение"),
+            note.plan.isEmpty ? t("Originaltext wiederherstellen", "Вернуть исходный текст")
+              : t("Zuordnung rückgängig machen", "Отменить распределение"),
             systemImage: "arrow.uturn.backward"
           )
           .font(.allo(15, 550)).frame(minHeight: 44)

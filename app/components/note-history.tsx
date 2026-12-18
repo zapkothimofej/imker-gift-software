@@ -183,7 +183,7 @@ export function NoteHistory({
         {!inTrash && assignment?.id === note.id &&
           assignment.result.done === note.done && assignment.result.next === note.next && (
           <button className="undo-assignment" onClick={() => actionsRef.current.undoAssignment(note)}>
-            {t("Отменить распределение", "Zuordnung rückgängig machen")}
+            {note.next ? t("Отменить распределение", "Zuordnung rückgängig machen") : t("Вернуть исходный текст", "Originaltext wiederherstellen")}
           </button>
         )}
         {inTrash ? (

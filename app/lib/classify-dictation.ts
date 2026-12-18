@@ -7,13 +7,13 @@ function words(...patterns: RegExp[]) {
 }
 
 const later = words(
-  /morgen|übermorgen|später|demnächst|in einem monat|in einem tag|kommende woche|nächstes mal|nächste[nr]? (?:woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)/,
+  /morgen|übermorgen|später|demnächst|kommenden (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|in einem monat|in einem tag|kommende woche|nächstes mal|nächste[nr]? (?:woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)/,
   /beim nächsten (?:mal|besuch|termin|durchgang)|bei der nächsten (?:durchsicht|kontrolle)/,
-  /in (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|einer?|ein paar) (?:tag(?:en)?|wochen?|monaten)/,
+  /in (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig|eine?[rm]?|ein paar) (?:tag(?:en)?|wochen?|monat(?:en)?)/,
   /завтра|послезавтра|позже|в следующий раз|при следующем осмотре|на следующей неделе|в следующем месяце/,
-  /через (?:\d+|один|два|три|четыре|пять|шесть|семь|десять|пару|несколько) (?:день|дня|дней|недели|недель)|через (?:сутки|неделю|месяц|день)/
+  /через (?:\d+|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|пару|несколько) (?:день|дня|дней|неделю|недели|недель|месяц|месяца|месяцев)|через (?:сутки|неделю|месяц|день)/
 );
-const now = words(/heute|gerade|soeben|gestern|diesmal|сегодня|вчера|только что|сейчас/);
+const now = words(/heute|gerade|soeben|gestern|vorgestern|letzte woche|vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|diesmal|сегодня|вчера|позавчера|только что|сейчас/u);
 const intention = words(
   /muss|müssen|müsste[n]?|möcht(?:en?)?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte/,
   /hab(?:e|en)? (?:ich |wir )?vor|steht noch an|ist noch zu|vornehmen|vorgenommen|geplant/,
@@ -45,7 +45,7 @@ function signal(phrase: string): Field | undefined {
   // not to the instruction ("prüfen ob sie genug Futter haben").
   const [value] = phrase.replace(/\s+/gu, " ").split(/\s+(?:ob|dass|чтобы)\s+/iu, 1);
   // "Heute Morgen" and "für morgen vorbereitet" describe a past action.
-  const time = value.replace(/(?<!\p{L})(?:heute|gestern|am) morgen(?!\p{L})/giu, "heute");
+  const time = value.replace(/(?<!\p{L})(?:heute|gestern|vorgestern|am) morgen(?!\p{L})/giu, "heute");
   if (report.test(value) || /(?:hab(?:e|en)?|hat) .+ müssen[.!?]?$/iu.test(value)) return "done";
   if (intention.test(value)) return "next";
   if (past.test(value)) return "done";
@@ -70,7 +70,7 @@ function splitPhrase(parts: Part[], separator: string, text: string) {
   for (const match of text.matchAll(timeChange)) {
     const before = text.slice(start, match.index);
     if (dependent.test(before)) continue;
-    if (/^(?:heute|gestern)$/iu.test(before) && match[1]?.toLowerCase() === "morgen") continue;
+    if (/^(?:heute|gestern|vorgestern)$/iu.test(before) && match[1]?.toLowerCase() === "morgen") continue;
     // A modal verb still needs its action ("muss heute Abend ...").
     if (!match[1] && !action.test(before) && !later.test(before)) continue;
     if (/\s(?:ob|dass|чтобы)\s/iu.test(before)) continue;
@@ -128,7 +128,7 @@ export function classifyDictation(text: string, selected: Field) {
   return result;
 }
 
-const counts = "null|ein eins eine einen один|zwei два|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf|zwölf".split("|").map(group => group.split(" "));
+const counts = "null|ein eins eine einen einem einer один одну|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig".split("|").map(group => group.split(" "));
 const countPattern = String.raw`\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf`;
 const amountPattern = String.raw`\d+[.,]\d+|(?:${countPattern})(?: komma (?:${countPattern}))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|один|два|три|четыре|пять|шесть|семь|восемь|девять|десять`;
 const unitPattern = String.raw`milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг`;
@@ -157,11 +157,11 @@ const nextWeek = /(?<!\p{L})(nächste woche|на следующей неделе
 function compact(text: string, field: Field): string {
   if (text.includes(". ")) return text.split(". ").map(sentence => compact(sentence, field)).join(". ");
   const prefix = field === "done"
-    ? /^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}/iu
-    : /^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}/iu;
+    ? /^(?:(?:heute|сегодня) (?!ist |sind |war |waren |hat |haben |liegt |sitzt |morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}/iu
+    : /^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}/iu;
   const note = text.replace(prefix, "")
-    .replace(/^(gestern) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
-    .replace(/^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) /giu, "$1 ")
+    .replace(/((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
+    .replace(/(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )/giu, "$1 ")
     .replace(/^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$/iu, "$1 geben")
     .replace(/^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$/iu, "$1 ausschneiden")
     .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
@@ -172,7 +172,8 @@ function compact(text: string, field: Field): string {
         : /^m/i.test(unit) ? "ml" : /^l/i.test(unit) ? "l" : /^g/i.test(unit) ? "g" : "kg";
       return spokenNumber(amount) + " " + symbol;
     });
-  if (!note || note === text) return text;
+  if (!note) return text;
+  if (note === text) return startsWithDate.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
   const week = nextWeek.exec(text)?.[0];
   const summary = week && !nextWeek.test(note) ? week + " " + note : note;
   return summary.charAt(0).toUpperCase() + summary.slice(1).replace(/\.$/, "");
@@ -187,13 +188,41 @@ export function summarizeDictation(text: string, selected: Field, today = new Da
     .replace(/ +/giu, " ")
     .replace(/^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+/iu, "").replace(/(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$/iu, "");
   const parts = classifyDictation(clean || text, selected);
-  // Resolve once in local calendar time so reopening a note never moves the date.
-  const date = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
-    .toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const monday = 8 - (today.getDay() || 7);
-  const dated = (value: string) => value
-    .replace(/(?<!heute )(?<!gestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )(?<!\p{L})(morgen|завтра)(?!\p{L}|\s*\(\d)/giu, match => match + " (" + date(1) + ")")
-    .replace(/(?<!\p{L})(gestern|вчера)(?!\p{L}|\s*\(\d)/giu, match => match + " (" + date(-1) + ")")
-    .replace(new RegExp(nextWeek.source, "giu"), match => match + " (" + date(monday) + "–" + date(monday + 6) + ")");
+  const dated = (value: string) => value.replace(relativeDate, phrase => resolveDate(phrase, today));
   return { done: dated(compact(parts.done, "done")), next: dated(compact(parts.next, "next")) };
+}
+
+// Match the whole expression once, so "nächste Woche am Freitag" gets just one date.
+const relativeDate = /(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|на следующей неделе|на прошлой неделе|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через (?:[0-9]{1,3} |[\p{L}]+ )?(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев))(?!\p{L}|\s*\(\d)/giu;
+const startsWithDate = new RegExp("^" + relativeDate.source, "iu");
+const weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag".split(" ");
+const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+function resolveDate(phrase: string, today: Date) {
+  const lower = phrase.toLowerCase();
+  const tokens = lower.split(" ");
+  const unit = tokens[tokens.length - 1];
+  const weekday = weekdays.indexOf(unit);
+  const day = today.getDay() || 7;
+  const date = (offset: number) => dateFormat.format(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset));
+  const result = (value: string) => phrase + " (" + value + ")";
+  const previous = /^(?:letzt|на прошлой|vor )/.test(lower);
+  const monday = (previous ? -6 : 8) - day;
+  if (weekday >= 0) return result(date(monday + weekday));
+  if (/^(?:nächste|kommende|letzte|на )/.test(lower)) return result(date(monday) + "–" + date(monday + 6));
+  if (tokens.length === 1) {
+    const days = /^(?:übermorgen|послезавтра)$/.test(lower) ? 2 : /^(?:vorgestern|позавчера)$/.test(lower) ? -2
+      : /^(?:gestern|вчера)$/.test(lower) ? -1 : 1;
+    return result(date(days));
+  }
+  const count = tokens.length === 2 ? 1 : Number(spokenNumber(tokens[1]));
+  if (!Number.isInteger(count) || count < 1) return phrase;
+  const amount = previous ? -count : count;
+  if (/^(?:monat|месяц)/.test(unit)) {
+    // Clamp 31 January + one month to the last day of February.
+    const last = new Date(today.getFullYear(), today.getMonth() + amount + 1, 0);
+    last.setDate(Math.min(today.getDate(), last.getDate()));
+    return result(dateFormat.format(last));
+  }
+  return result(date(amount * (/^(?:woche|недел)/.test(unit) ? 7 : 1)));
 }

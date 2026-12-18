@@ -362,7 +362,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     if (!editing && !draft.next && parts.next && input) {
       previousTranscript.current = { top: input.getBoundingClientRect().top, text: input.value, scroll: input.scrollTop };
     }
-    if (!editing && (matchesSpeech || (!draft.next && parts.next))) {
+    if (!editing && (matchesSpeech || (!draft.next && (parts.next || parts.done !== text)))) {
       setSpoken({
         hiveId: hive.id,
         original: [matchesSpeech ? spoken.original : draft.done, text].filter(Boolean).join(" "),

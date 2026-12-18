@@ -157,3 +157,17 @@ test("next week runs from Monday to Sunday across the year boundary", () => {
     assert.equal(next, `Morgen (${tomorrow}) wiegen. Nächste Woche (${week}) prüfen`);
   }
 });
+
+test("relative dates stay local through daylight saving, leap days and month ends", () => {
+  for (const [today, when, date] of [
+    [new Date(2026, 2, 28, 23, 45), "Übermorgen", "30.03.2026"],
+    [new Date(2026, 9, 18, 0, 15), "In zwei Wochen", "01.11.2026"],
+    [new Date(2024, 0, 31), "In einem Monat", "29.02.2024"],
+    [new Date(2026, 2, 31), "Vor einem Monat", "28.02.2026"],
+    [new Date(2026, 11, 27), "Nächsten Montag", "28.12.2026"],
+    [new Date(2026, 11, 28), "Nächsten Montag", "04.01.2027"],
+  ]) {
+    const { done, next } = summarizeDictation(when + " Kontrolle", "done", today);
+    assert.equal(done || next, when + " (" + date + ") Kontrolle");
+  }
+});
