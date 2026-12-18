@@ -203,7 +203,7 @@ enum SyncIssue: Equatable {
     try commit { $0.notes[i].change(kind, done: done, next: next) }
   }
 
-  @discardableResult func nameHive(_ title: String, original: Hive? = nil) throws -> String {
+  @discardableResult func nameHive(_ title: String, original: Hive? = nil, site: Site? = nil) throws -> String {
     let name = title.trimmed
     guard !name.isEmpty else { throw JournalError.invalid }
     guard !journal.hasName(name, except: original?.id) else { throw JournalError.duplicate }
@@ -211,7 +211,8 @@ enum SyncIssue: Equatable {
       if name != original.title { try changeHive(original, kind: "rename", name: name) }
       return original.id
     }
-    let hive = Hive(name: name)
+    var hive = Hive(name: name)
+    if let site { hive.change("move", site: site) }
     try commit { $0.hives.append(hive) }
     return hive.id
   }

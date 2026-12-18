@@ -1912,6 +1912,49 @@ for (const engine of [chromium, webkit]) {
   });
 }
 
+test("a position stays provisional until applied and saved, and survives address edits", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      page.setDefaultTimeout(6000);
+      await page.route("https://tile.openstreetmap.org/**", route => route.abort());
+      await page.addInitScript(() => {
+        let n = 0;
+        navigator.geolocation.getCurrentPosition = success => {
+          success({ coords: { latitude: 51 + n++, longitude: 10, accuracy: 6 } });
+        };
+      });
+      const click = name => page.getByRole("button", { name, exact: true }).click();
+      await page.goto(BASE_URL + "?local=1");
+      await click("Völker");
+      await click("Volk 1, Noch kein Eintrag");
+      await click("Standort hinzufügen");
+      await page.getByPlaceholder("z. B. Garten").fill("Wald");
+      await click("Position hinzufügen");
+      await click("Hier bin ich");
+      await click("Übernehmen");
+      await page.getByLabel("Adresse", { exact: true }).fill("Mühlweg");
+      await click("Position ändern");
+      await click("Hier bin ich");
+      await click("Schließen");
+      await click("Speichern");
+      await page.reload();
+      await click("Völker");
+      await click("Volk 1, Wald, Noch kein Eintrag");
+      await click("Standort · Wald");
+      await click("Mehr");
+      await page.getByText("Standortverlauf").click();
+      const history = await page.locator("dialog details").innerText();
+      assert.match(history, /Mühlweg/);
+      assert.match(history, /51\.00000, 10\.00000/);
+      assert.doesNotMatch(history, /52\.00000/);
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
 test("locations can be reused, filtered and changed without losing history", async () => {
   await withServer(async () => {
     const browser = await chromium.launch();
@@ -1939,6 +1982,7 @@ test("locations can be reused, filtered and changed without losing history", asy
       await click("Volk 1, Garten, Noch kein Eintrag");
       assert.equal(await page.getByRole("button", { name: "Route starten" }).count(), 0);
       await click("Standort · Garten");
+      await click("Bearbeiten");
       await name.fill("Wald");
       await click("Speichern");
       await page.reload();
@@ -1947,6 +1991,7 @@ test("locations can be reused, filtered and changed without losing history", asy
       assert.equal(await page.locator("[data-hive-id]").count(),1);
       await click("Volk 1, Wald, Noch kein Eintrag");
       await click("Standort · Wald");
+      await click("Mehr");
       await page.getByText("Standortverlauf").click();
       assert.match(await page.locator("dialog details").innerText(),/Wald[\s\S]*Garten/);
     } finally {

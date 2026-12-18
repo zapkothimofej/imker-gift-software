@@ -195,3 +195,5 @@
   .rows button:hover { background: var(--paper); }
   .sort:hover, .archive button:hover { text-decoration: underline; text-underline-offset: .2em; }
 }
+
+.stand { width: 100%; min-width: 0; min-height: 50px; margin: 12px 0; padding: 10px 14px; border: 1px solid var(--field); border-radius: 16px; background: var(--card); font: inherit; color: inherit; }

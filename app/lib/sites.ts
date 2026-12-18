@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { createId, type Hive, type Site, type Point } from "./hive-state";
-import { changeHive } from "./journal-sync";
+import { changeHive, isArchived } from "./journal-sync";
 
-import { siteOf, locations } from "./site-of";
+import { siteOf, standOptions, standKey } from "./site-of";
 export { moves, siteOf, route, locations } from "./site-of";
 
 type Suggestion = { address: string; point: Point };
@@ -14,18 +14,21 @@ export function useSite(
   hive: Hive,
   hives: Hive[],
   german: boolean,
-  gps: () => Promise<Point>,
+  gps: () => Promise<{ point: Point; accuracy: number }>,
 ) {
   const current = siteOf(hive);
   const [name, setName] = useState(current?.name ?? "");
   const [address, setAddress] = useState(current?.address ?? "");
   const [point, setPoint] = useState(current?.point ?? null);
-  const [map, setMap] = useState(false);
+
   const [query, search] = useState("");
   const [results, suggest] = useState<Suggestion[]>([]);
   const [message, status] = useState("");
   const request = useRef(0);
-  const sites = locations(hives);
+  const sites = standOptions(hives.filter(h => !isArchived(h)));
+  const [busy, setBusy] = useState(false);
+  const [fix, setFix] = useState(0);
+  const [accuracy, setAccuracy] = useState<number>();
   useEffect(() => {
     if (query.trim().length < 3) return;
     const controller = new AbortController();
@@ -76,26 +79,34 @@ export function useSite(
   }, [query, german]);
   function reset() {
     request.current++;
+    setBusy(false);
     suggest([]);
     search("");
     status("");
-    setMap(false);
   }
   function choose(s: Pick<Site, "address" | "point">) {
     reset();
+    setAccuracy(undefined);
     setAddress(s.address);
     setPoint(s.point);
   }
   async function locate() {
     reset();
     const id = request.current;
+    setAccuracy(undefined);
+    setBusy(true);
     status(german ? "Position wird ermittelt …" : "Определяем координаты …");
     try {
-      const p = await gps();
+      const { point: p, accuracy: meters } = await gps();
       if (id === request.current) {
+        if (meters > 50) {
+          status(german ? `GPS ± ${meters} m. Bitte erneut messen oder Karte nutzen.` : `GPS ± ${meters} м. Повторите замер или выберите точку на карте.`);
+          return;
+        }
+        setFix(id);
+        setAccuracy(meters);
         setPoint(p);
         status("");
-        setMap(true);
       }
     } catch {
       if (id === request.current)
@@ -104,25 +115,34 @@ export function useSite(
             ? "GPS nicht verfügbar. Prüfe die Berechtigung oder nutze die Karte."
             : "Нет доступа к GPS. Проверьте разрешение или используйте карту.",
         );
+    } finally {
+      if (id === request.current) setBusy(false);
     }
   }
-  function assign(site: Site | null) {
+  const group = hives.filter(h => {
+    const site = siteOf(h);
+    return current && site && !isArchived(h) && standKey(site) === standKey(current);
+  });
+  function assign(site: Site | null, all = false) {
     return hives.map((h) =>
-      h.id === hive.id && JSON.stringify(siteOf(h)) !== JSON.stringify(site)
+      (h.id === hive.id || (all && group.includes(h))) && JSON.stringify(siteOf(h)) !== JSON.stringify(site)
         ? changeHive(h, { kind: "move", site }, createId("move"))
         : h,
     );
   }
   const draft = { name: name.trim(), address: address.trim(), point };
   return {
+    group,
     sites,
     current,
     name,
     setName,
     address,
     point,
-    map,
-    setMap,
+    fix,
+    accuracy,
+    busy,
+    reset,
     results,
     message,
     locate,
@@ -132,14 +152,12 @@ export function useSite(
     typeAddress(value: string) {
       reset();
       setAddress(value);
-      setPoint(null);
-      search(value);
+      if (!point) search(value);
     },
     pin(p: Point | null) {
-      request.current++;
-      status("");
+      reset();
+      setAccuracy(undefined);
       setPoint(p);
-      if (!p) setMap(false);
     },
   };
 }

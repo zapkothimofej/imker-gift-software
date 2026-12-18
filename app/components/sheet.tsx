@@ -7,11 +7,13 @@ export function Sheet({
   t,
   title,
   close,
+  back,
   children
 }: {
   t: Translate;
   title: string;
   close: () => void;
+  back?: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -38,6 +40,7 @@ export function Sheet({
   async function dismiss() {
     const dialog = ref.current;
     if (!dialog || dialog.inert) return;
+    if (back) { back(); return; }
     dialog.inert = true;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const animation = dialog.animate(

@@ -316,6 +316,7 @@ private struct HiveName: View {
   @Environment(\.words) private var t
   @Environment(Store.self) private var store
   @FocusState private var nameFocused: Bool
+  @State private var stand: Site?
   @State private var name = ""
   @State private var error: String?
   var body: some View {
@@ -336,6 +337,21 @@ private struct HiveName: View {
           }
         }
         .onChange(of: name) { error = nil }
+      if original == nil, !store.journal.knownSites.isEmpty {
+        let options = store.journal.knownSites
+        Menu {
+          Button(t("Ohne Standort", "Без места")) { stand = nil }
+          ForEach(Array(options.enumerated()), id: \.offset) { _, site in
+            Button(site.selectionLabel(options)) { stand = site }
+          }
+        } label: {
+          HStack {
+            Text(stand?.selectionLabel(options) ?? t("Standort (optional)", "Место (необязательно)"))
+            Spacer()
+            Symbol("down", 17)
+          }.padding(.horizontal, 16).frame(minHeight: 50).card(radius: 16)
+        }
+      }
       if let error { Text(error).foregroundStyle(rust) }
       Button(original == nil ? t("Hinzufügen", "Добавить") : t.save, action: save)
         .buttonStyle(HoneyButton(size: 18)).disabled(name.trimmed.isEmpty)
@@ -345,7 +361,7 @@ private struct HiveName: View {
   private func save() {
     guard !name.trimmed.isEmpty else { return }
     do {
-      let id = try store.nameHive(name, original: original)
+      let id = try store.nameHive(name, original: original, site: stand)
       if original == nil { nav.selected = id }
       nav.drawer = nil
     } catch { self.error = t.problem(error) }
@@ -398,6 +414,7 @@ enum JournalDrawer {
 struct DrawerTitle: View {
   let label: String
   var size: CGFloat = 24
+  var onClose: (() -> Void)? = nil
   @Environment(Navigation.self) private var nav
   @Environment(\.words) private var t
   var body: some View {
@@ -408,7 +425,7 @@ struct DrawerTitle: View {
       .accessibilityAddTraits(.isHeader)
       Spacer()
       Button {
-        nav.drawer = nil
+        if let onClose { onClose() } else { nav.drawer = nil }
       } label: {
         Symbol("close").frame(width: 44, height: 44)
       }

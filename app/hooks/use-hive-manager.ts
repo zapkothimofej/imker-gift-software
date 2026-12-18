@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useLayoutEffect } from "react";
 import {
   createId,
-  type Note, type NoteAction,
+  type Site, type Note, type NoteAction,
   type StoredState
 } from "../lib/hive-state";
 
@@ -168,7 +168,7 @@ export function useHiveManager(account?: WebAccount) {
     return commit({ notes: updated }) ? note.id : null;
   }
 
-  function renameHive(value: string, adding = false) {
+  function renameHive(value: string, adding = false, site?: Site) {
     const name = value.trim();
     if (!name) return fail(t("Введите номер улья.", "Bitte Nummer oder Namen eingeben."));
     const normalize = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -178,7 +178,7 @@ export function useHiveManager(account?: WebAccount) {
     if (alreadyExists) return fail(t("Улей с таким номером уже есть.", "Dieses Volk gibt es bereits."));
     const id = adding ? createId("hive") : hive.id;
     if (!adding && name === hiveName(hive)) return true;
-    const updated = adding ? [...hives, { id, name }] : hives.map(h => {
+    const updated = adding ? [...hives, site ? changeHive({ id, name }, { kind: "move", site }, createId("move")) : { id, name }] : hives.map(h => {
       if (h.id !== id) return h;
       return account || h.changes ? changeHive(h, { kind: "rename", name }, createId("hive-change")) : { ...h, name };
     });

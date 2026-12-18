@@ -16,8 +16,8 @@ export default function DataPage() {
       <h1>{t("Ваши данные в дневнике", "Deine Daten im Logbuch")}</h1>
       <h2>{t("Места пасеки", "Standorte")}</h2>
       <p>{t(
-        "Места и история переездов сохраняются в дневнике. При вводе адреса от трёх символов запрос отправляется в Photon (Komoot). Карта загружает Leaflet с unpkg и фрагменты карты с OpenStreetMap. GPS используется только по нажатию. При запуске маршрута цель передаётся Google Maps.",
-        "Standorte und frühere Zuordnungen bleiben im Journal gespeichert. Ab drei Zeichen geht die Adresse für Vorschläge an Photon (Komoot). Die Karte lädt Leaflet von unpkg und den Kartenausschnitt von OpenStreetMap. GPS wird nur auf Knopfdruck abgefragt. Beim Starten einer Route erhält Google Maps das Ziel."
+        "Места и история переездов сохраняются в дневнике. При вводе адреса от трёх символов запрос отправляется в Photon (Komoot). Карта загружает фрагменты карты с OpenStreetMap. GPS используется только по нажатию. При запуске маршрута цель передаётся Google Maps.",
+        "Standorte und frühere Zuordnungen bleiben im Journal gespeichert. Ab drei Zeichen geht die Adresse für Vorschläge an Photon (Komoot). Die Karte lädt den Kartenausschnitt von OpenStreetMap. GPS wird nur auf Knopfdruck abgefragt. Beim Starten einer Route erhält Google Maps das Ziel."
       )}</p>
       <h2>{t("Вход в аккаунт", "Anmeldung und Konto")}</h2>
       <p>{t(

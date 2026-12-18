@@ -3,6 +3,23 @@ import MapKit
 import SwiftUI
 
 extension Site {
+  func selectionLabel(_ options: [Site]) -> String {
+    guard options.filter({ $0.name == name }).count > 1 else { return name }
+    return [name, address, point?.label ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+  }
+}
+
+extension Journal {
+  var knownSites: [Site] {
+    var sites = [Site]()
+    for row in visible {
+      if let site = row.site, !sites.contains(site) { sites.append(site) }
+    }
+    return sites
+  }
+}
+
+extension Site {
   var destination: URL? {
     let target = point.map { "\($0.lat),\($0.lng)" } ?? address.trimmed
     guard !target.isEmpty else { return nil }
@@ -25,6 +42,7 @@ private final class Locator: NSObject, @preconcurrency CLLocationManagerDelegate
   private var manager: CLLocationManager?
   private var timeout: Task<Void, Never>?
   var result: Site.Point?
+  var accuracy: Int?
   var failed = false
   var busy: Bool { manager != nil }
 
@@ -44,6 +62,7 @@ private final class Locator: NSObject, @preconcurrency CLLocationManagerDelegate
     manager = nil
     failed = false
     result = nil
+    accuracy = nil
   }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -73,7 +92,8 @@ private final class Locator: NSObject, @preconcurrency CLLocationManagerDelegate
       failed = true
       return
     }
-    result = Site.Point(last.coordinate)
+    accuracy = Int(ceil(last.horizontalAccuracy))
+    if last.horizontalAccuracy <= 50 { result = Site.Point(last.coordinate) }
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -93,17 +113,26 @@ struct SiteEditor: View {
   @State private var address: String
   @State private var point: Site.Point?
   @State private var camera: MapCameraPosition
-  @State private var showMap = false
+  private enum Page { case overview, edit, position, select, more }
+  @State private var page: Page
+  @State private var previous: Site.Point?
+  @Environment(\.openURL) private var openURL
   @State private var query = ""
   @State private var suggestions: [Site] = []
   @State private var searchFailed = false
   @State private var confirm = false
+  @State private var confirmGroup = false
+  private var group: [Hive] {
+    store.journal.visible.filter { hive.site != nil && $0.site == hive.site }
+  }
+  private var draft: Site { Site(name: name.trimmed, address: address.trimmed, point: point) }
   @State private var error: String?
   private enum Input { case name, address }
   @FocusState private var focused: Input?
 
   init(hive: Hive) {
     self.hive = hive
+    _page = State(initialValue: hive.site == nil ? .edit : .overview)
     _name = State(initialValue: hive.site?.name ?? "")
     _address = State(initialValue: hive.site?.address ?? "")
     _point = State(initialValue: hive.site?.point)
@@ -117,83 +146,206 @@ struct SiteEditor: View {
       MKCoordinateRegion(center: center, latitudinalMeters: size, longitudinalMeters: size))
   }
 
-  private var known: [Site] {
-    var sites = [Site]()
-    for row in store.journal.hives {
-      if let site = row.site, !sites.contains(site) { sites.append(site) }
+  private var known: [Site] { store.journal.knownSites }
+  @State private var measured: Int?
+  @ViewBuilder private var choices: some View {
+    ForEach(Array(known.enumerated()), id: \.offset) { _, site in
+      Button(site.selectionLabel(known)) {
+        name = site.name
+        choose(site)
+      }.frame(minHeight: 44)
     }
-    return sites
   }
 
   @State private var contentHeight: CGFloat?
   @State private var expanded = false
 
+  private var heading: String {
+    switch page {
+    case .overview: t("Standort · Volk ", "Место · Улей ") + store.journal.display(hive)
+    case .edit:
+      hive.site == nil
+        ? t("Standort hinzufügen", "Указать место") : t("Stand bearbeiten", "Изменить место")
+    case .position: t("Position", "Позиция")
+    case .select: t("Stand wechseln", "Сменить место")
+    case .more: t("Weitere Optionen", "Другие действия")
+    }
+  }
+
+  private func back() {
+    reset()
+    if page == .position {
+      point = previous
+      measured = nil
+      page = .edit
+    } else if page != .overview, let site = hive.site {
+      name = site.name
+      choose(site)
+      page = .overview
+    } else {
+      nav.drawer = nil
+    }
+  }
+
+  private func position() {
+    focused = nil
+    reset()
+    previous = point
+    camera = Self.position(point)
+    page = .position
+  }
+
+  @ViewBuilder private var overview: some View {
+    if let site = hive.site {
+      VStack(spacing: 16) {
+        HStack {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(site.name).journalText(30, 650)
+            if !site.address.isEmpty { Text(site.address).journalText(16).foregroundStyle(muted) }
+          }
+          Spacer()
+          Button {
+            page = .edit
+          } label: {
+            HStack(spacing: 6) {
+              Symbol("edit", 18)
+              Text(t("Bearbeiten", "Изменить")).journalText(16)
+            }
+            .foregroundStyle(muted).frame(minHeight: 44)
+          }
+        }
+        if let point {
+          Map(initialPosition: Self.position(point), interactionModes: []) {
+            Annotation("", coordinate: point.coordinate) { dot }
+          }.allowsHitTesting(false).frame(height: 220).clipShape(.rect(cornerRadius: 16))
+            .overlay {
+              Button(action: position) { Color.clear.contentShape(Rectangle()) }.accessibilityLabel(
+                t("Position ändern", "Изменить позицию"))
+            }
+        }
+        if let url = site.destination {
+          Button(t("Route starten", "Проложить маршрут")) { openURL(url) }.buttonStyle(
+            HoneyButton(size: 18))
+        } else {
+          Button(t("Position hinzufügen", "Добавить позицию"), action: position).buttonStyle(
+            HoneyButton(size: 18))
+        }
+        line.frame(height: 1)
+        HStack {
+          Button(t("Stand wechseln", "Сменить место")) { page = .select }
+          Spacer()
+          Button {
+            page = .more
+          } label: {
+            HStack {
+              Text(t("Mehr", "Ещё"))
+              Symbol("down", 17)
+            }
+          }
+        }.font(.allo(16)).foregroundStyle(muted).frame(minHeight: 44)
+      }
+    }
+  }
+
+  private var dot: some View {
+    Circle().fill(Color(red: 1, green: 0.75, blue: 0.27)).frame(width: 18, height: 18)
+      .overlay(Circle().stroke(Color(red: 0.22, green: 0.15, blue: 0.09), lineWidth: 3))
+  }
+
+  @ViewBuilder private var form: some View {
+    if hive.site == nil && !known.isEmpty {
+      if known.count <= 3 {
+        choices.foregroundStyle(ink).padding(.bottom, 6)
+      } else {
+        Menu {
+          choices
+        } label: {
+          HStack {
+            Text(t("Standort auswählen", "Выбрать место"))
+            Spacer()
+            Symbol("down", 17).foregroundStyle(muted)
+          }.padding(.horizontal, 16).frame(minHeight: 50).card(radius: 16)
+        }.padding(.bottom, 12)
+      }
+    }
+    siteInput(t("Name", "Название"), text: $name, field: .name).padding(.bottom, 12)
+    siteInput(
+      t("Adresse", "Адрес"),
+      text: Binding(
+        get: { address },
+        set: { value in
+          guard value != address, focused == .address else { return }
+          reset()
+          address = value
+          if point == nil { query = value.trimmed }
+        }), field: .address
+    ).textContentType(.fullStreetAddress)
+    ForEach(Array(suggestions.enumerated()), id: \.offset) { _, site in
+      Button(site.address) { choose(site) }.frame(minHeight: 44)
+    }
+    if point == nil && !address.isEmpty {
+      Text(
+        searchFailed
+          ? t(
+            "Adresssuche nicht verfügbar. Freie Eingabe möglich.",
+            "Поиск недоступен. Можно ввести адрес вручную.")
+          : t(
+            "Adresssuche über Apple Karten ab 3 Zeichen", "Поиск через Карты Apple от 3 символов")
+      )
+      .font(.allo(15)).foregroundStyle(muted).frame(minHeight: 22).padding(.top, 6).padding(
+        .bottom, 12)
+    }
+    Button(action: position) {
+      HStack {
+        Text(
+          point == nil
+            ? t("Position hinzufügen", "Добавить позицию")
+            : t("Position ändern", "Изменить позицию"))
+        Spacer()
+        Symbol("down", 18).rotationEffect(.degrees(-90))
+      }.padding(.horizontal, 15).frame(minHeight: 52).card(radius: 16)
+    }.padding(.vertical, 12)
+    Button(t.save) { save(Site(name: name.trimmed, address: address.trimmed, point: point)) }
+      .buttonStyle(HoneyButton(size: 18)).disabled(name.trimmed.isEmpty || locator.busy)
+      .padding(.top, 6)
+    if group.count > 1, draft != hive.site, !draft.name.isEmpty, !locator.busy {
+      Button(t("Für alle \(group.count) Völker speichern", "Для всех ульев (\(group.count))")) {
+        confirmGroup = true
+      }.frame(maxWidth: .infinity, minHeight: 48)
+        .confirmationDialog(
+          t("Standort für alle ändern?", "Изменить место для всех?"), isPresented: $confirmGroup,
+          titleVisibility: .visible
+        ) {
+          Button(t.save) { save(draft, all: true) }
+          Button(t.cancel, role: .cancel) {}
+        } message: {
+          Text(draft.name + " · " + group.map { store.journal.display($0) }.joined(separator: ", "))
+        }
+    }
+  }
+
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        DrawerTitle(
-          label: t("Standort · Volk ", "Место · Улей ") + store.journal.display(hive), size: 24
-        )
-        .padding(.bottom, 14)
-        if !known.isEmpty {
-          Menu {
-            ForEach(Array(known.enumerated()), id: \.offset) { _, site in
-              Button(site.name + (site.address.isEmpty ? "" : " · " + site.address)) {
-                name = site.name
-                choose(site)
-              }
-            }
-          } label: {
-            HStack {
-              Text(
-                name.isEmpty
-                  ? t("Standort auswählen", "Выбрать место")
-                  : name + (address.isEmpty ? "" : " · " + address)
-              )
-              .lineLimit(1).font(.allo(18))
-              Spacer()
-              Symbol("down", 17).foregroundStyle(muted)
-            }.padding(.horizontal, 16).frame(minHeight: 50).card(radius: 16)
-          }.accessibilityLabel(t("Standort auswählen", "Выбрать место")).padding(.bottom, 12)
-        }
-        siteInput(t("Name", "Название"), text: $name, field: .name).padding(.bottom, 12)
-        siteInput(
-          t("Adresse (optional)", "Адрес (необязательно)"),
-          text: Binding(
-            get: { address },
-            set: { value in
-              guard value != address, focused == .address else { return }
-              reset()
-              address = value
-              point = nil
-              showMap = false
-              query = value.trimmed
-            }), field: .address
-        ).textContentType(.fullStreetAddress)
-        ForEach(Array(suggestions.enumerated()), id: \.offset) { _, site in
-          Button(site.address) { choose(site) }.frame(minHeight: 44)
-        }
-        Text(
-          searchFailed
-            ? t(
-              "Adresssuche nicht verfügbar. Freie Eingabe möglich.",
-              "Поиск недоступен. Можно ввести адрес вручную.")
-            : t(
-              "Adresssuche über Apple Karten ab 3 Zeichen", "Поиск через Карты Apple от 3 символов")
-        )
-        .font(.allo(15)).foregroundStyle(muted).frame(minHeight: 22).padding(.top, 6).padding(
-          .bottom, 12)
-        location
-        Button(t.save) { save(Site(name: name.trimmed, address: address.trimmed, point: point)) }
-          .buttonStyle(HoneyButton(size: 18)).disabled(name.trimmed.isEmpty || locator.busy)
-          .padding(.top, 6)
-        if hive.site != nil {
-          Button(t("Zuordnung aufheben", "Отвязать место"), role: .destructive) { confirm = true }
-            .foregroundStyle(rust).frame(maxWidth: .infinity, minHeight: 44).padding(.top, 12)
-        }
-        if hive.changes?.contains(where: { $0.kind == "move" }) == true {
-          line.frame(height: 1).padding(.top, 12)
+        DrawerTitle(label: heading, size: 24, onClose: back).padding(.bottom, 14)
+        switch page {
+        case .overview: overview
+        case .edit:
+          form
+          if hive.site == nil && hive.changes?.contains(where: { $0.kind == "move" }) == true {
+            history
+          }
+        case .select:
+          choices
+          Button(t("Neuer Stand", "Новое место")) {
+            name = ""
+            choose(Site(name: "", address: "", point: nil))
+          }.frame(minHeight: 48)
+        case .position: location
+        case .more:
           history
+          Button(t("Zuordnung aufheben", "Отвязать место"), role: .destructive) { confirm = true }
+            .foregroundStyle(rust).frame(maxWidth: .infinity, minHeight: 44)
         }
       }.padding(.horizontal, 22).padding(.top, 17).padding(.bottom, 22)
         .onGeometryChange(for: CGFloat.self) {
@@ -207,9 +359,10 @@ struct SiteEditor: View {
     .task(id: query) { await search(query) }
     .onChange(of: locator.result) {
       if let position = locator.result {
+        measured = locator.accuracy
         point = position
         camera = Self.position(position)
-        showMap = true
+
       }
     }
     .onDisappear { locator.cancel() }
@@ -224,9 +377,9 @@ struct SiteEditor: View {
 
   private func siteInput(_ label: String, text: Binding<String>, field: Input) -> some View {
     VStack(alignment: .leading, spacing: 5) {
-      Text(label).journalText(18, 600).frame(minHeight: 26)
+      Text(label).journalText(16).foregroundStyle(muted).frame(minHeight: 26)
       TextField(label, text: text, prompt: Text("")).focused($focused, equals: field)
-        .font(.allo(19)).padding(.horizontal, 15).frame(minHeight: 60).card(radius: 16)
+        .font(.allo(19)).padding(.horizontal, 15).frame(minHeight: 52).card(radius: 16)
         .overlay {
           if focused == field {
             RoundedRectangle(cornerRadius: 16).strokeBorder(ink, lineWidth: 2).allowsHitTesting(
@@ -237,29 +390,44 @@ struct SiteEditor: View {
   }
 
   @ViewBuilder private var location: some View {
-    HStack(spacing: 8) {
-      Button {
-        focused = nil
-        reset()
-        locator.locate()
-      } label: {
-        Text(
-          locator.busy
-            ? t("Suche Position …", "Определяем координаты …") : t("GPS nutzen", "Моё место")
-        )
-        .frame(maxWidth: .infinity, minHeight: 54).background(surface, in: .rect(cornerRadius: 17))
-      }.disabled(locator.busy)
-      Button {
-        focused = nil
-        reset()
-        camera = Self.position(point)
-        showMap.toggle()
-      } label: {
-        Text(showMap ? t("Karte schließen", "Скрыть карту") : t("Karte öffnen", "Открыть карту"))
-          .frame(maxWidth: .infinity, minHeight: 54).background(
-            surface, in: .rect(cornerRadius: 17))
+    MapReader { proxy in
+      Map(position: $camera, interactionModes: [.pan, .zoom]) {
+        if let point { Annotation("", coordinate: point.coordinate) { dot } }
       }
-    }.font(.allo(18, 650))
+      .onTapGesture { location in
+        if let coordinate = proxy.convert(location, from: .local),
+          CLLocationCoordinate2DIsValid(coordinate)
+        {
+          reset()
+          measured = nil
+          point = Site.Point(coordinate)
+        }
+      }
+    }.frame(height: min(465, max(240, UIScreen.main.bounds.height * 0.55))).clipShape(
+      .rect(cornerRadius: 16))
+    Button {
+      if locator.busy {
+        reset()
+      } else {
+        reset()
+        measured = nil
+        locator.locate()
+      }
+    } label: {
+      HStack(spacing: 10) {
+        Image(systemName: "scope")
+        Text(locator.busy ? t.cancel : t("Hier bin ich", "Я здесь"))
+        if let measured { Text("± \(measured) m").journalText(15).foregroundStyle(muted) }
+      }.font(.allo(18, 600)).frame(maxWidth: .infinity, minHeight: 54).card(radius: 16)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(line, lineWidth: 1))
+    }.padding(.vertical, 12)
+    if let meters = locator.accuracy, meters > 50 {
+      Text(
+        t(
+          "GPS ± \(meters) m. Bitte erneut messen oder Karte nutzen.",
+          "GPS ± \(meters) м. Повторите замер или выберите точку на карте.")
+      ).journalText(15)
+    }
     if locator.failed {
       Text(
         t(
@@ -267,36 +435,18 @@ struct SiteEditor: View {
           "Нет доступа к GPS. Проверьте разрешение или используйте карту.")
       ).journalText(15)
     }
-    if showMap {
-      Text(
-        t(
-          "Tippe auf die Karte, um den Standort zu markieren.",
-          "Коснитесь карты, чтобы поставить точку.")
-      ).journalText(15)
-      MapReader { proxy in
-        Map(position: $camera, interactionModes: [.pan, .zoom]) {
-          if let point { Marker(name, coordinate: point.coordinate).tint(.orange) }
-        }
-        .onTapGesture { location in
-          if let coordinate = proxy.convert(location, from: .local),
-            CLLocationCoordinate2DIsValid(coordinate)
-          {
-            reset()
-            point = Site.Point(coordinate)
-          }
-        }
-      }.frame(height: 260).listRowInsets(EdgeInsets())
+    Button(t("Übernehmen", "Применить")) {
+      reset()
+      page = .edit
     }
-    if let point {
-      HStack {
-        Text(point.label).journalText(16).foregroundStyle(muted).textSelection(.enabled)
-        Spacer()
-        Button(t("Entfernen", "Убрать")) {
-          reset()
-          self.point = nil
-        }.font(.allo(16, 550)).foregroundStyle(rust).accessibilityLabel(
-          t("Punkt entfernen", "Убрать точку"))
-      }.frame(minHeight: 44).padding(.top, 6)
+    .buttonStyle(HoneyButton(size: 18)).disabled(point == nil || locator.busy)
+    if point != nil {
+      Button(t("Punkt entfernen", "Убрать точку")) {
+        reset()
+        measured = nil
+        point = nil
+        page = .edit
+      }.foregroundStyle(rust).font(.allo(16)).frame(maxWidth: .infinity, minHeight: 44)
     }
   }
 
@@ -341,9 +491,10 @@ struct SiteEditor: View {
     reset()
     focused = nil
     address = site.address
+    measured = nil
     point = site.point
     camera = Self.position(point)
-    showMap = point != nil
+    page = .edit
   }
 
   private func search(_ text: String) async {
@@ -378,7 +529,7 @@ struct SiteEditor: View {
     } catch { if !Task.isCancelled && query == text { searchFailed = true } }
   }
 
-  private func save(_ site: Site?) {
+  private func save(_ site: Site?, all: Bool = false) {
     guard (site?.name.utf16.count ?? 0) <= 100, (site?.address.utf16.count ?? 0) <= 500 else {
       error = t(
         "Verwende höchstens 100 Zeichen für den Namen und 500 für die Adresse.",
@@ -386,7 +537,18 @@ struct SiteEditor: View {
       return
     }
     do {
-      try store.changeHive(hive, kind: "move", site: site)
+      if all {
+        let rows = group
+        guard rows.contains(hive) else { throw JournalError.changed }
+        try store.commit { journal in
+          for i in journal.hives.indices where rows.contains(journal.hives[i]) {
+            journal.hives[i].change("move", site: site)
+            journal.hives[i].changes = try Change.checked(journal.hives[i].changes, hive: true)
+          }
+        }
+      } else {
+        try store.changeHive(hive, kind: "move", site: site)
+      }
       nav.drawer = nil
     } catch { self.error = t.problem(error) }
   }

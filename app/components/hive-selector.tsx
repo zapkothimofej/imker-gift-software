@@ -8,7 +8,7 @@ import { Sheet } from "./sheet";
 import { Icon } from "./app-icon";
 import styles from "./hive-selector.module.css";
 
-import { locations, siteOf, route } from "../lib/site-of";
+import { locations, siteOf, route, standOptions, standKey, standLabel } from "../lib/site-of";
 
 const SiteEditor = dynamic(() => import("./site-editor").then((m) => m.SiteEditor), { ssr: false });
 
@@ -35,6 +35,8 @@ export function HiveSelector({ manager, entryAction, navigate }: {
   const start = useRef("");
   const [filter, setFilter] = useState("");
   const sites = locations(visible);
+  const [stand, setStand] = useState("");
+  const options = panel === "add" ? standOptions(visible) : [];
   const site = siteOf(hive);
   const destination = route(site);
   const selected = hiveCardLabel(displayName(hive), { createdAt: last?.createdAt, today }, language);
@@ -54,6 +56,7 @@ export function HiveSelector({ manager, entryAction, navigate }: {
   function show(next?: Panel) {
     setError("");
     if (next === "delete") setFilter("");
+    setStand("");
     setPanel(next);
     setName(next === "rename" ? hiveName(hive) : "");
   }
@@ -232,11 +235,11 @@ export function HiveSelector({ manager, entryAction, navigate }: {
         </>
       )}
       {!panel && error && <p role="alert">{error}</p>}
-      {panel && (
+      {panel === "site" ? (
+        <SiteEditor key={hive.id} manager={manager} close={() => { setFilter(""); show(); }} />
+      ) : panel && (
         <Sheet t={t} key={panel} title={titles[panel]} close={() => show()}>
-          {panel === "site" ? (
-            <SiteEditor manager={manager} close={() => { setFilter(""); show(); }} />
-          ) : panel === "details" ? details : panel === "delete" ? (
+          {panel === "details" ? details : panel === "delete" ? (
             <>
               {manager.account ? <p>{t("Все записи сохранятся. Вы сможете вернуть улей из архива.", "Alle Einträge bleiben erhalten. Du kannst das Volk jederzeit aus dem Archiv holen.")}</p> : <p>
                 {hiveNotes.length + manager.trash.length > 0 &&
@@ -262,7 +265,7 @@ export function HiveSelector({ manager, entryAction, navigate }: {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (manager.renameHive(name, panel === "add")) {
+                if (manager.renameHive(name, panel === "add", options.find(s => standKey(s) === stand))) {
                   show();
                   if (panel === "add") {
                     setFilter("");
@@ -295,6 +298,12 @@ export function HiveSelector({ manager, entryAction, navigate }: {
                 }}
                 placeholder={t("Например, 3 или Сад", "Zum Beispiel 3 oder Obstwiese")}
               />
+              {options.length > 0 && (
+                <select className={styles.stand} aria-label={t("Место", "Standort")} value={stand} onChange={e => setStand(e.target.value)}>
+                  <option value="">{t("Место (необязательно)", "Standort (optional)")}</option>
+                  {options.map(s => <option key={standKey(s)} value={standKey(s)}>{standLabel(s, options)}</option>)}
+                </select>
+              )}
               {error && (
                 <p id="hive-error" role="alert">
                   {error}
