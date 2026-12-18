@@ -30,8 +30,8 @@ export default function DataPage() {
         "Wenn du speicherst, landet der Eintrag zuerst in diesem Browser. Sobald du Netz hast, gleicht die App dein Journal mit der Datenbank bei Supabase ab. Deine E-Mail-Adresse und deine Kontokennung ordnen das Journal dir zu. Die letzten 20 Stände bleiben als Sicherung erhalten."
       )}</p>
       <p>{t(
-        "После выхода копия остаётся на устройстве. Пользуйтесь личным браузером. Наброски хранятся только в этой вкладке. Перед сменой устройства проверьте состояние синхронизации в разделе «Пасека → Настройки».",
-        "Auch nach dem Abmelden bleibt die Kopie auf dem Gerät. Verwende deshalb einen eigenen Browser. Entwürfe bleiben im aktuellen Tab. Prüfe vor einem Gerätewechsel unter „Völker → Einstellungen“, ob alles synchronisiert ist."
+        "После выхода копия остаётся на устройстве. Пользуйтесь личным браузером. Черновики с фотографиями сохраняются в браузере после закрытия вкладки. Перед сменой устройства проверьте состояние синхронизации в разделе «Пасека → Настройки».",
+        "Auch nach dem Abmelden bleibt die Kopie auf dem Gerät. Verwende deshalb einen eigenen Browser. Entwürfe mit Fotos bleiben auch nach dem Schließen des Tabs im Browser. Prüfe vor einem Gerätewechsel unter „Völker → Einstellungen“, ob alles synchronisiert ist."
       )}</p>
       <h2>{t("Фото в дневнике", "Fotos im Logbuch")}</h2>
       <p>{t(

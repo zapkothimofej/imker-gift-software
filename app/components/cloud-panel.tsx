@@ -98,7 +98,7 @@ export function CloudPanel({ manager }: { manager: HiveManager }) {
         <Icon name="book" size={19} />
         {account ? t("Копировать локальный журнал", "Lokales Journal kopieren") : t("Предыдущая версия", "Vorheriger Stand")}
       </button>}
-      {account && <>
+      {account && !account.offline && <>
         <button className="settings-action" onClick={() => window.dispatchEvent(new Event("medova-import-legacy"))}>
           <Icon name="back" size={19} />
           {t("Копировать со старого адреса", "Vom bisherigen Weblink kopieren")}

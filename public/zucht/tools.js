@@ -1,3 +1,4 @@
+import { ru } from "./language.js";
 import {
   esc,
   active,
@@ -36,7 +37,8 @@ const listen = (root, name, fn) =>
     }
   });
 const error = '<p class="issue" role="alert"></p>';
-const fmt = (d) => new Date(d).toLocaleDateString("de-DE", { timeZone: "UTC" });
+const fmt = (d) =>
+  new Date(d).toLocaleDateString(ru ? "ru-RU" : "de-DE", { timeZone: "UTC" });
 export function fieldBook(root, ctx, s, num) {
   const selected = num
     ? [num]
@@ -49,23 +51,42 @@ export function fieldBook(root, ctx, s, num) {
     error +
     (num
       ? ""
-      : input("label", "Serienname", s.label) +
-        input("nurse", "Pflegevolk", s.nurse) +
-        input("bar", "Latte oder Position", s.bar) +
-        input("age", "Larvenalter · unbekannt lassen, wenn unsicher", s.age) +
-        btn("meta", "Angaben speichern")) +
-    "<h3>Beobachtung oder Problem</h3>" +
-    input("observed", "Beobachtet am", ctx.today, "date") +
-    '<textarea id="notes" rows="3" maxlength="1600" placeholder="Was ist passiert?"></textarea>' +
-    '<label>Foto zur Beobachtung<input id="picture" type="file" accept="image/*"></label><p class="notice">Als verkleinerte Kopie in Bestand und Sicherung. Maximal 1 MB Fotos pro Bestand.</p>' +
-    btn("speak", "Diktieren") +
-    btn("addNote", "Beobachtung speichern") +
-    "<h3>Eigene Aufgabe</h3>" +
-    input("task", "Aufgabe") +
-    input("due", "Fällig am", ctx.today, "date") +
-    btn("addTask", "Aufgabe eintragen") +
+      : input("label", ru ? "Название серии" : "Serienname", s.label) +
+        input("nurse", ru ? "Семья-воспитательница" : "Pflegevolk", s.nurse) +
+        input("bar", ru ? "Планка или позиция" : "Latte oder Position", s.bar) +
+        input(
+          "age",
+          ru
+            ? "Возраст личинок · оставьте пустым, если не уверены"
+            : "Larvenalter · unbekannt lassen, wenn unsicher",
+          s.age,
+        ) +
+        btn("meta", ru ? "Сохранить данные" : "Angaben speichern")) +
+    (ru
+      ? "<h3>Наблюдение или проблема</h3>"
+      : "<h3>Beobachtung oder Problem</h3>") +
+    input(
+      "observed",
+      ru ? "Дата наблюдения" : "Beobachtet am",
+      ctx.today,
+      "date",
+    ) +
+    (ru
+      ? '<textarea id="notes" rows="3" maxlength="1600" placeholder="Что произошло?"></textarea>'
+      : '<textarea id="notes" rows="3" maxlength="1600" placeholder="Was ist passiert?"></textarea>') +
+    (ru
+      ? '<label>Фото к наблюдению<input id="picture" type="file" accept="image/*"></label><p class="notice">Уменьшенная копия войдёт в резервную копию. До 1 МБ фотографий на весь реестр.</p>'
+      : '<label>Foto zur Beobachtung<input id="picture" type="file" accept="image/*"></label><p class="notice">Als verkleinerte Kopie in Bestand und Sicherung. Maximal 1 MB Fotos pro Bestand.</p>') +
+    btn("speak", ru ? "Диктовать" : "Diktieren") +
+    btn("addNote", ru ? "Сохранить наблюдение" : "Beobachtung speichern") +
+    (ru ? "<h3>Своя задача</h3>" : "<h3>Eigene Aufgabe</h3>") +
+    input("task", ru ? "Задача" : "Aufgabe") +
+    input("due", ru ? "Срок" : "Fällig am", ctx.today, "date") +
+    btn("addTask", ru ? "Добавить задачу" : "Aufgabe eintragen") +
     (selected.length
-      ? '<h3>Teilgruppen und Verbleib</h3><div class="select-list">' +
+      ? (ru
+          ? '<h3>Группы и статус</h3><div class="select-list">'
+          : '<h3>Teilgruppen und Verbleib</h3><div class="select-list">') +
         selected
           .map((n) => {
             const key = keyFor(s, n);
@@ -77,45 +98,68 @@ export function fieldBook(root, ctx, s, num) {
               ">" +
               queenName(s, n) +
               " · " +
-              esc(ctx.extra.groups[key] || "Ohne Gruppe") +
+              esc(
+                ctx.extra.groups[key] || (ru ? "Без группы" : "Ohne Gruppe"),
+              ) +
               " · " +
-              esc(statusNames[ctx.extra.status[key]] || "Offen") +
+              esc(
+                statusNames[ctx.extra.status[key]] ||
+                  (ru ? "Открыто" : "Offen"),
+              ) +
               "</label>"
             );
           })
           .join("") +
         "</div>" +
-        '<label>Verbleib<select id="status"><option value="">Unverändert</option>' +
+        (ru
+          ? '<label>Статус<select id="status"><option value="">Без изменений</option>'
+          : '<label>Verbleib<select id="status"><option value="">Unverändert</option>') +
         Object.entries(statusNames)
           .map(([v, t]) => '<option value="' + v + '">' + t + "</option>")
           .join("") +
         "</select></label>" +
-        input("group", "Gemeinsame Gruppe oder Herkunft") +
-        '<label><input type="checkbox" id="clearGroup"> Gruppe aufheben</label>' +
-        input("dest", "Zielvolk, Empfänger oder Grund") +
-        '<p class="notice">Bei Abgabe, Verlust oder Einsetzen wird die Kästchenzuordnung gelöst. Die Mutter bleibt erhalten.</p>' +
-        btn("apply", "Auswahl speichern")
+        input(
+          "group",
+          ru
+            ? "Общая группа или происхождение"
+            : "Gemeinsame Gruppe oder Herkunft",
+        ) +
+        (ru
+          ? '<label><input type="checkbox" id="clearGroup"> Убрать группу</label>'
+          : '<label><input type="checkbox" id="clearGroup"> Gruppe aufheben</label>') +
+        input(
+          "dest",
+          ru
+            ? "Семья, получатель или причина"
+            : "Zielvolk, Empfänger oder Grund",
+        ) +
+        (ru
+          ? '<p class="notice">При передаче, потере или подсадке нуклеус освободится. Данные о матери сохранятся.</p>'
+          : '<p class="notice">Bei Abgabe, Verlust oder Einsetzen wird die Kästchenzuordnung gelöst. Die Mutter bleibt erhalten.</p>') +
+        btn("apply", ru ? "Сохранить выбор" : "Auswahl speichern")
       : "") +
-    "<h3>Verlauf der Serie</h3>" +
+    (ru ? "<h3>История серии</h3>" : "<h3>Verlauf der Serie</h3>") +
     records
       .map(
         (e) =>
           '<p class="note">' +
           esc(e.text) +
           (e.photo
-            ? '<img loading="lazy" style="width:100%" alt="Standfoto" src="' +
+            ? (ru
+                ? '<img loading="lazy" style="width:100%" alt="Фото с пасеки" src="'
+                : '<img loading="lazy" style="width:100%" alt="Standfoto" src="') +
               esc(e.photo) +
               '">'
             : "") +
           "<small>" +
-          esc(new Date(e.at).toLocaleString("de-DE")) +
+          esc(new Date(e.at).toLocaleString(ru ? "ru-RU" : "de-DE")) +
           "</small></p>",
       )
       .join("");
   const value = (id) => read(root, id);
   listen(root, "meta", () => {
     for (const k of ["label", "nurse", "bar", "age"]) s[k] = value(k);
-    ctx.save("Serienangaben aktualisiert");
+    ctx.save(ru ? "Данные серии обновлены" : "Serienangaben aktualisiert");
   });
   listen(root, "addNote", async () => {
     const button = root.querySelector("#addNote");
@@ -125,7 +169,11 @@ export function fieldBook(root, ctx, s, num) {
       const file = root.querySelector("#picture").files[0];
       if (file) {
         if (!file.type.startsWith("image/") || file.size > 20000000)
-          throw Error("Bitte Bild bis 20 MB auswählen.");
+          throw Error(
+            ru
+              ? "Выберите изображение до 20 МБ."
+              : "Bitte Bild bis 20 MB auswählen.",
+          );
         const image = await createImageBitmap(file);
         const scale = Math.min(1, 768 / Math.max(image.width, image.height));
         const canvas = document.createElement("canvas");
@@ -145,12 +193,16 @@ export function fieldBook(root, ctx, s, num) {
           1000000
         )
           throw Error(
-            "Fotospeicher voll. Speichere die Beobachtung ohne Foto.",
+            ru
+              ? "Память для фото заполнена. Сохраните запись без фото."
+              : "Fotospeicher voll. Speichere die Beobachtung ohne Foto.",
           );
       }
       if (!root.isConnected) return;
       if (!value("notes") || !value("observed"))
-        throw Error("Datum und Notiz fehlen.");
+        throw Error(
+          ru ? "Укажите дату и текст наблюдения." : "Datum und Notiz fehlen.",
+        );
       ctx.save(
         (num ? queenName(s, num) + " · " : "") +
           fmt(value("observed")) +
@@ -167,15 +219,22 @@ export function fieldBook(root, ctx, s, num) {
   listen(root, "speak", () => {
     const Recognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) throw Error("Nutze die Diktierfunktion der Tastatur.");
+    if (!Recognition)
+      throw Error(
+        ru
+          ? "Используйте диктовку на клавиатуре."
+          : "Nutze die Diktierfunktion der Tastatur.",
+      );
     if (
       !confirm(
-        "Die Spracherkennung des Browsers kann Audio an seinen Anbieter übertragen. Fortfahren?",
+        ru
+          ? "Браузер может передавать звук поставщику услуг распознавания речи. Продолжить?"
+          : "Die Spracherkennung des Browsers kann Audio an seinen Anbieter übertragen. Fortfahren?",
       )
     )
       return;
     const rec = new Recognition();
-    rec.lang = "de-DE";
+    rec.lang = ru ? "ru-RU" : "de-DE";
     rec.onresult = (e) => {
       const t = root.querySelector("#notes");
       t.value = (t.value + " " + e.results[0][0].transcript)
@@ -183,20 +242,23 @@ export function fieldBook(root, ctx, s, num) {
         .slice(0, 1600);
     };
     rec.onerror = () =>
-      (root.querySelector(".issue").textContent =
-        "Diktat nicht verfügbar. Bitte tippen.");
+      (root.querySelector(".issue").textContent = ru
+        ? "Диктовка недоступна. Введите текст."
+        : "Diktat nicht verfügbar. Bitte tippen.");
     rec.start();
   });
   listen(root, "addTask", () => {
     if (!value("due") || !value("task"))
-      throw Error("Bitte Aufgabe und Datum eintragen.");
+      throw Error(
+        ru ? "Укажите задачу и дату." : "Bitte Aufgabe und Datum eintragen.",
+      );
     ctx.extra.tasks.push({
       date: value("due"),
       title: (num ? queenName(s, num) + " · " : "") + value("task"),
       id: s.id,
       done: false,
     });
-    ctx.save("Neue Aufgabe · " + value("task"));
+    ctx.save((ru ? "Новая задача · " : "Neue Aufgabe · ") + value("task"));
   });
   listen(root, "apply", () => {
     const nums = Array.from(
@@ -207,14 +269,20 @@ export function fieldBook(root, ctx, s, num) {
       ? ""
       : value("group") || null;
     if (!value("status") && group === null)
-      throw Error("Bitte Gruppe oder Verbleib wählen.");
+      throw Error(
+        ru
+          ? "Выберите группу или статус."
+          : "Bitte Gruppe oder Verbleib wählen.",
+      );
     batch(ctx, s, nums, value("status"), group, ctx.blocked);
     ctx.save(
       nums.map((n) => queenName(s, n)).join(", ") +
         " · " +
         [
           statusNames[value("status")],
-          group === null ? "" : group || "Gruppe entfernt",
+          group === null
+            ? ""
+            : group || (ru ? "Группа удалена" : "Gruppe entfernt"),
           value("dest"),
         ]
           .filter(Boolean)
@@ -226,12 +294,23 @@ export function equipment(root, ctx, i) {
   const b = ctx.extra.equipment[i] || {};
   root.innerHTML =
     error +
-    input("boxcode", "Kennung", b.code || String(i + 1).padStart(2, "0")) +
-    input("boxtype", "Typ", b.type || "Apidea") +
-    input("boxsite", "Standort", b.site) +
-    input("release", "Geplante Freigabe", b.release, "date") +
-    '<p class="notice">Das Datum allein gibt kein Kästchen frei.</p>' +
-    btn("savebox", "Kästchen speichern");
+    input(
+      "boxcode",
+      ru ? "Идентификатор" : "Kennung",
+      b.code || String(i + 1).padStart(2, "0"),
+    ) +
+    input("boxtype", ru ? "Тип" : "Typ", b.type || "Apidea") +
+    input("boxsite", ru ? "Место" : "Standort", b.site) +
+    input(
+      "release",
+      ru ? "Планируемое освобождение" : "Geplante Freigabe",
+      b.release,
+      "date",
+    ) +
+    (ru
+      ? '<p class="notice">Дата сама по себе не освобождает нуклеус.</p>'
+      : '<p class="notice">Das Datum allein gibt kein Kästchen frei.</p>') +
+    btn("savebox", ru ? "Сохранить нуклеус" : "Kästchen speichern");
   listen(root, "savebox", () => {
     const code = read(root, "boxcode"),
       type = read(root, "boxtype");
@@ -240,14 +319,22 @@ export function equipment(root, ctx, i) {
       !type ||
       ctx.boxes.some((_, j) => i !== j && ctx.boxName(j) === type + " " + code)
     )
-      throw Error("Eindeutige Kennung und Typ erforderlich.");
+      throw Error(
+        ru
+          ? "Укажите уникальный идентификатор и тип."
+          : "Eindeutige Kennung und Typ erforderlich.",
+      );
     ctx.extra.equipment[i] = {
       code,
       type,
       site: read(root, "boxsite"),
       release: read(root, "release"),
     };
-    ctx.save("Kästchen " + code + " bearbeitet");
+    ctx.save(
+      (ru ? "нуклеусов " : "Kästchen ") +
+        code +
+        (ru ? " изменён" : " bearbeitet"),
+    );
   });
 }
 export function reports(root, ctx, s) {
@@ -256,7 +343,7 @@ export function reports(root, ctx, s) {
     const { pending, open } = outcomes(r);
     const q = Array.from({ length: r.count }, (_, i) => keyFor(r, i + 1));
     return [
-      "Serie " + r.id,
+      (ru ? "Серия " : "Serie ") + r.id,
       r.m,
       r.n,
       r.accepted,
@@ -271,23 +358,26 @@ export function reports(root, ctx, s) {
     ];
   });
   const headers = [
-    "Serie",
-    "Mutter",
-    "Näpfchen",
-    "Angenommen",
-    "Abgelehnt",
-    "Ungeprüft",
-    "Beschädigt",
-    "Schlupf",
-    "Ausfall",
-    "Schlupf offen",
-    "Eilage bestätigt",
-    "Im Bestand",
+    ru ? "Серия" : "Serie",
+    ru ? "Материнская матка" : "Mutter",
+    ru ? "мисочек" : "Näpfchen",
+    ru ? "Принято" : "Angenommen",
+    ru ? "Отклонено" : "Abgelehnt",
+    ru ? "Не проверено" : "Ungeprüft",
+    ru ? "Повреждено" : "Beschädigt",
+    ru ? "Выход маток" : "Schlupf",
+    ru ? "Потери" : "Ausfall",
+    ru ? "выход не подтверждён" : "Schlupf offen",
+    ru ? "Яйцекладка подтверждена" : "Eilage bestätigt",
+    ru ? "На учёте" : "Im Bestand",
   ];
   root.innerHTML =
     error +
-    btn("print", "Drucken oder PDF sichern") +
-    btn("csv", "Tabelle herunterladen") +
+    btn(
+      "print",
+      ru ? "Печать или сохранение PDF" : "Drucken oder PDF sichern",
+    ) +
+    btn("csv", ru ? "Скачать таблицу" : "Tabelle herunterladen") +
     calc
       .map(
         (r, i) =>
@@ -314,24 +404,42 @@ export function reports(root, ctx, s) {
           "</div>",
       )
       .join("") +
-    "<h3>Abgeschlossene Kontrollen</h3>" +
-    ["colony", "starter"]
+    (ru
+      ? "<h3>Завершённые проверки</h3>"
+      : "<h3>Abgeschlossene Kontrollen</h3>") +
+    ["colony", "starter", "finisher"]
       .map((m) => {
         const sample = rows.filter((r) => (r.method || "colony") === m);
         if (!sample.length) return "";
         const dates = sample.map((r) => r.start).sort();
         return (
           '<p class="note">' +
-          (m === "starter" ? "Anbrüter" : "Weiselrichtig") +
+          (m === "finisher"
+            ? ru
+              ? "Стартер и финишер"
+              : "Starter und Finisher"
+            : m === "starter"
+              ? ru
+                ? "Стартовая семья"
+                : "Anbrüter"
+              : ru
+                ? "С маткой"
+                : "Weiselrichtig") +
           " · " +
           fmt(dates[0]) +
-          " bis " +
+          (ru ? " до " : " bis ") +
           fmt(dates.at(-1)) +
           "<br>" +
           rates(sample)
             .map(
               ([good, n], i) =>
-                (i ? "Schlupf" : "Annahme") +
+                (i
+                  ? ru
+                    ? "Выход маток"
+                    : "Schlupf"
+                  : ru
+                    ? "Приём"
+                    : "Annahme") +
                 " · " +
                 good +
                 " / " +
@@ -343,26 +451,32 @@ export function reports(root, ctx, s) {
         );
       })
       .join("") +
-    "<p>Nur bekannte Ergebnisse zählen in die Quoten.</p>" +
+    (ru
+      ? "<p>В расчёт входят только известные результаты.</p>"
+      : "<p>Nur bekannte Ergebnisse zählen in die Quoten.</p>") +
     (s
-      ? "<h3>Verlauf</h3>" +
+      ? (ru ? "<h3>История</h3>" : "<h3>Verlauf</h3>") +
         ctx.extra.events
           .filter((e) => e.id === s.id)
           .map(
             (e) =>
               "<p>" +
-              esc(new Date(e.at).toLocaleDateString("de-DE")) +
+              esc(new Date(e.at).toLocaleDateString(ru ? "ru-RU" : "de-DE")) +
               " · " +
               esc(e.text) +
               (e.photo
-                ? '<img loading="lazy" style="width:100%" alt="Standfoto" src="' +
+                ? (ru
+                    ? '<img loading="lazy" style="width:100%" alt="Фото с пасеки" src="'
+                    : '<img loading="lazy" style="width:100%" alt="Standfoto" src="') +
                   esc(e.photo) +
                   '">'
                 : "") +
               "</p>",
           )
           .join("") +
-        '<h3>Etiketten</h3><div class="labels">' +
+        (ru
+          ? '<h3>Этикетки</h3><div class="labels">'
+          : '<h3>Etiketten</h3><div class="labels">') +
         Array.from({ length: s.count }, (_, i) => {
           const code = qr(0, "M");
           code.addData(
@@ -415,7 +529,9 @@ export function reports(root, ctx, s) {
 export function weekReport(root, ctx, monday, stages) {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   root.innerHTML =
-    '<div class="week-table"><table><thead><tr><th>Serie</th>' +
+    (ru
+      ? '<div class="week-table"><table><thead><tr><th>Серия</th>'
+      : '<div class="week-table"><table><thead><tr><th>Serie</th>') +
     dates.map((d) => "<th>" + fmt(d).slice(0, 5) + "</th>").join("") +
     "</tr></thead><tbody>" +
     ctx.series

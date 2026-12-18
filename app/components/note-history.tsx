@@ -58,6 +58,8 @@ export function NoteHistory({
     if (removing !== undefined) setRemoving(undefined);
     if (searchOpen) setSearchOpen(false);
   }
+  const pullStart = useRef<number | null>(null);
+  const [pull, setPull] = useState(0);
   const names = useMemo(() => new Map(manager.visible.map(hive => [hive.id, manager.displayName(hive)])),
     [manager.visible, manager.displayName]);
   const entries = inTrash
@@ -270,7 +272,31 @@ export function NoteHistory({
         </section>
     ) : null;
   return (
-    <section className="note-history" aria-label={inTrash ? t("Корзина", "Papierkorb") : t("Журнал", "Journal")}>
+    <section className="note-history"
+      onTouchStart={event => {
+        pullStart.current = manager.account && !desktop && window.scrollY <= 0 &&
+          event.touches.length === 1 && !(event.target as Element).closest("dialog,input,textarea")
+          ? event.touches[0].clientY : null;
+      }}
+      onTouchMove={event => {
+        if (pullStart.current === null) return;
+        const dy = event.touches[0].clientY - pullStart.current;
+        if (dy < 0 || window.scrollY > 0 || event.touches.length !== 1) {
+          pullStart.current = null;
+          setPull(0);
+        } else setPull(Math.min(1, dy / 88));
+      }}
+      onTouchCancel={() => { pullStart.current = null; setPull(0); }}
+      onTouchEnd={() => {
+        if (pull === 1 && manager.phase !== "syncing") manager.sync();
+        pullStart.current = null;
+        setPull(0);
+      }}
+      aria-label={inTrash ? t("Корзина", "Papierkorb") : t("Журнал", "Journal")}>
+      {pull > 0 && <div className="journal-pull" role="status" style={{ opacity: pull }}>
+        <Icon name="repeat" size={18} />
+        {pull === 1 ? t("Отпустите для обновления", "Zum Aktualisieren loslassen") : t("Потяните вниз", "Zum Aktualisieren ziehen")}
+      </div>}
       {desktop && inTrash && <header className="desktop-title"><h1>{t("Корзина", "Papierkorb")}</h1>{desktopActions}</header>}
       {inTrash ? (
         <button className="journal-back" onClick={() => showTrash(false)}>

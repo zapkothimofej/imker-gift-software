@@ -31,6 +31,9 @@
   </main>
   <script>
     try {
+      if (!navigator.onLine && location.pathname === "/app/cloud" && localStorage.getItem("imker-verified-account")) {
+        location.replace("/app/offline");
+      }
       const links = document.links;
       if (localStorage.getItem("imker-language") === "ru") {
         document.documentElement.lang = "ru";

@@ -115,6 +115,8 @@ extension Store {
   func refresh(_ clerk: Clerk) async {
     guard let client = client(clerk) else { return }
     await sync(token: client.token)
+    guard !Task.isCancelled, clerk.user?.id == account else { return }
+    do { try checkLocalJournal() } catch { importError = String(describing: error) }
   }
 }
 
@@ -185,6 +187,21 @@ struct Home: View {
         Recovery()
       }
     }
+    .alert(t("Lokales Journal kopieren?", "Скопировать местный дневник?"),
+      isPresented: Binding(get: { store.ready && store.localOffer != nil },
+                           set: { if !$0 { store.localOffer = nil } }),
+      presenting: store.localOffer
+    ) { source in
+      Button(t("Einmalig kopieren", "Скопировать один раз")) {
+        do { try store.importLocalOnce(source) } catch { store.importError = t.problem(error) }
+      }
+      Button(t("Nicht kopieren", "Не копировать"), role: .cancel) {}
+    } message: { _ in
+      Text(t("Einträge und Fotos kopieren nach ", "Скопировать записи и фото в ")
+        + (clerk.user?.primaryEmailAddress?.emailAddress ?? ""))
+    }
+    .errorAlert(Binding(get: { store.importError == nil ? nil : t("Übernahme fehlgeschlagen. Versuche es unter Konto erneut.", "Повторите перенос в разделе аккаунта.") },
+                        set: { store.importError = $0 }), t)
     .environment(nav)
     .environment(store)
     .foregroundStyle(ink)
@@ -196,7 +213,7 @@ struct Home: View {
       while !Task.isCancelled {
         await store.refresh(clerk)
         do {
-          try await Task.sleep(for: .seconds(store.pending ? 10 : store.issue == nil ? 60 : 30))
+          try await Task.sleep(for: .seconds(store.pending ? 10 : store.issue == nil ? 15 : 30))
         } catch { break }
       }
     }

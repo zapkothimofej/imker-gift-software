@@ -61,7 +61,7 @@ async function seedPlanDraft(page) {
 }
 
 async function newPage(browser, profile = IPHONE_14_PRO, options = {}) {
-  const { mockMediaRecorder = true, mockTranscription = true } = options;
+  const { mockMediaRecorder = true, mockTranscription = true, transcript = "матка есть" } = options;
   const context = await browser.newContext({
     ...profile,
     permissions: browser.browserType() === webkit ? [] : ["microphone"],
@@ -69,7 +69,7 @@ async function newPage(browser, profile = IPHONE_14_PRO, options = {}) {
   });
 
   await context.addInitScript(
-    ({ mockMediaRecorder, mockTranscription }) => {
+    ({ mockMediaRecorder, mockTranscription, transcript }) => {
       if (!localStorage.getItem("imker-language")) localStorage.setItem("imker-language", "ru");
       if (!localStorage.getItem("imker-speech")) localStorage.setItem("imker-speech", "ru");
       const originalFetch = window.fetch.bind(window);
@@ -78,7 +78,7 @@ async function newPage(browser, profile = IPHONE_14_PRO, options = {}) {
         const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
         if (mockTranscription && url.includes("/api/transcribe")) {
           return Promise.resolve(
-            new Response(JSON.stringify({ text: "матка есть" }), {
+            new Response(JSON.stringify({ text: transcript }), {
               status: 200,
               headers: { "content-type": "application/json" }
             })
@@ -122,7 +122,7 @@ async function newPage(browser, profile = IPHONE_14_PRO, options = {}) {
 
       window.MediaRecorder = FakeMediaRecorder;
     },
-    { mockMediaRecorder, mockTranscription }
+    { mockMediaRecorder, mockTranscription, transcript }
   );
 
   const page = await context.newPage();
@@ -337,6 +337,18 @@ test("desktop layout keeps controls visible", async () => {
       await assertNoHorizontalOverflow(page);
       await assertTouchTargets(page);
       await page.screenshot({ path: `${ARTIFACT_DIR}/desktop-home.png`, fullPage: true });
+      const action = name => page.getByRole("button", {name, exact:true});
+      await action("Новая запись").click();
+      await page.fill("#done", "Heute gefüttert");
+      await action("Назад").click();
+      await action("Продолжить черновик").click();
+      assert.equal(await page.inputValue("#done"), "Heute gefüttert");
+      await page.locator("input[type=file][multiple]").setInputFiles("public/icon-512.png");
+      await action("Открыть фото 1").waitFor();
+      await assertNoHorizontalOverflow(page);
+      await action("Сохранить запись").click();
+      await page.locator("article img").waitFor();
+      await page.locator("article").getByText("Heute gefüttert").waitFor();
       assert.deepEqual(runtimeErrors, []);
     } finally {
       await context.close();
@@ -479,13 +491,14 @@ test("v1 journal edits preserve identity, other hives, drafts and the downloadab
       await page.getByLabel("Следующий осмотр").click();
       await tap("Записать план голосом");
       await page.getByRole("button", { name: /Завершить запись/ }).click();
-      await waitForValue(page.getByLabel("Следующий осмотр"), /Корм матка есть/);
+      // A present-tense observation belongs in work even when dictated from the plan.
+      await waitForValue(page.getByLabel("Сделано"), /Новая заметка матка есть/);
+      assert.equal(await page.getByLabel("Следующий осмотр").inputValue(), "Корм");
       await page.screenshot({ path: ARTIFACT_DIR + "/edit.png" });
       await tap("Сохранить изменения");
       await page.getByText("Сохранено").waitFor();
       const expected = structuredClone(original);
-      expected.notes[2].done = "Новая заметка";
-      expected.notes[2].next = "Корм матка есть";
+      expected.notes[2].done = "Новая заметка матка есть";
       assert.deepEqual(JSON.parse(await read()), expected);
       await tap("Осмотр");
       assert.equal(await page.getByLabel("Сделано").inputValue(), "Черновик");
@@ -1032,7 +1045,9 @@ for (const engine of [chromium, webkit]) {
           const card = dark ? "rgb(48, 42, 35)" : "rgb(255, 254, 250)";
           assert.equal(await field.evaluate(el => getComputedStyle(el).color), ink);
           assert.equal(await field.evaluate(el => getComputedStyle(el.closest(".entry-field")).backgroundColor), card);
-          assert.equal(await page.locator(".recorder .primary").evaluate(el => getComputedStyle(el).color), "rgb(57, 38, 22)");
+          await page.waitForFunction(() =>
+            getComputedStyle(document.querySelector(".recorder .primary")).color === "rgb(57, 38, 22)",
+            undefined, {timeout: 1500});
           assert.equal(await field.inputValue(), "Kontrolle");
         }
       } finally {
@@ -1045,7 +1060,8 @@ for (const engine of [chromium, webkit]) {
     await withServer(async () => {
       const browser = await engine.launch();
       try {
-        const { page } = await newPage(browser);
+        // A neutral phrase stays in the tapped field, even when the plan is open.
+        const { page } = await newPage(browser, IPHONE_14_PRO, { transcript: "пчёлы" });
         page.setDefaultTimeout(4500);
         await seedPlanDraft(page);
         await page.goto(BASE_URL, { waitUntil: "networkidle" });
@@ -1063,13 +1079,13 @@ for (const engine of [chromium, webkit]) {
           await page.locator("#next").blur();
           await page.locator(".bottom-nav").waitFor();
         }
-        const mics = page.locator(".field-mic");
+
         for (const index of [1, 0]) {
-          await mics.nth(index).tap();
+          await page.locator(index ? "#next + .field-footer > .field-mic" : "#done ~ .field-footer > .field-mic").tap();
           await page.locator(".recording").waitFor();
           assert.equal(await page.evaluate(() => document.activeElement.tagName === "TEXTAREA"), false);
-          await mics.nth(index).tap();
-          await waitForValue(page.locator("textarea").nth(index), index === 1 ? /^Plan матка есть$/ : /^матка есть$/);
+          await page.locator(index ? "#next + .field-footer > .field-mic" : "#done ~ .field-footer > .field-mic").tap();
+          await waitForValue(page.locator("textarea").nth(index), index === 1 ? /^Plan пчёлы$/ : /^пчёлы$/);
           if (index === 1) assert.equal(await page.locator("#done").inputValue(), "");
         }
         await page.locator(".recorder .primary").tap();
@@ -1301,7 +1317,8 @@ test("unsaved fields survive reload per hive and Ctrl+Enter stores the selected 
       const data=await page.evaluate(()=>JSON.parse(localStorage.getItem("imker-pwa-state-v1")));
       assert.equal(data.notes.length,1);
       assert.equal(data.notes[0].hiveId,"hive-3");
-      assert.equal(data.notes[0].done,"Rähmchen prüfen");
+      assert.equal(data.notes[0].done,"");
+      assert.equal(data.notes[0].next,"Rähmchen prüfen");
     }finally{await browser.close();}
   });
 });
@@ -2036,6 +2053,8 @@ test("inspection photos survive a reload, stay with their colony and open at ful
         assert.equal(await button("Eintrag speichern").isDisabled(), true);
         await choose.setInputFiles(["public/bienenwiese.webp", "public/icon-512.png"]);
         await button("Foto öffnen 2").waitFor();
+        await page.reload();
+        await button("Foto öffnen 2").waitFor();
         const select = page.locator(".picker select");
         await select.selectOption("hive-2");
         assert.equal(await button("Eintrag speichern").isDisabled(), true);
@@ -2045,6 +2064,15 @@ test("inspection photos survive a reload, stay with their colony and open at ful
         await page.reload();
         await button("Journal").click();
         await button("Foto öffnen 2").click();
+        const photo = page.locator("dialog[open] img");
+        const second = await photo.getAttribute("src");
+        await button("Vorheriges Foto").click();
+        assert.notEqual(await photo.getAttribute("src"), second);
+        await button("Vergrößern").click();
+        assert.ok((await photo.boundingBox()).width > 390);
+        await button("Verkleinern").click();
+        await button("Nächstes Foto").click();
+        assert.equal(await photo.getAttribute("src"), second);
         await page.locator("dialog[open] img").evaluate(img => img.decode());
         await page.keyboard.press("Escape");
         await page.locator("article dialog img").waitFor({state:"detached"});
@@ -2134,7 +2162,8 @@ test("desktop switches sites with delayed bee and edits a cross-hive match in co
       await page.locator("article").getByText("Volk 2").waitFor();
       await page.click("#edit-n1");
       assert.equal(await page.locator("article").count(),1);
-      assert.equal(await page.locator(".entry-workspace textarea").count(),1);
+      assert.equal(await page.locator(".entry-workspace textarea").count(),2);
+      await page.fill("#next", "Waben prüfen");
       await page.locator(".entry-workspace").getByText("Volk 2").waitFor();
       await page.fill("#done","Vorrat reicht");
       await page.keyboard.press("Escape");
@@ -2146,6 +2175,7 @@ test("desktop switches sites with delayed bee and edits a cross-hive match in co
       const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem("imker-pwa-state-v1")).notes);
       assert.equal(stored[1].hiveId,"h1");
       assert.equal(stored[1].done,"Vorrat reicht");
+      assert.equal(stored[1].next,"Waben prüfen");
       assert.equal(stored[0].done,"Drohnenrahmen");
       await page.setViewportSize({width:393,height:852});
       await page.waitForSelector(".bottom-nav");
@@ -2153,7 +2183,7 @@ test("desktop switches sites with delayed bee and edits a cross-hive match in co
       await page.fill("#done","Mobiler Entwurf");
       await page.setViewportSize(DESKTOP.viewport);
       await sidebar.waitFor();
-      assert.equal(await page.locator(".recorder").count(),0);
+      assert.equal(await page.inputValue(".desktop-inspection #done"),"Mobiler Entwurf");
       await page.setViewportSize({width:393,height:852});
       await page.waitForSelector("#done");
       assert.equal(await page.inputValue("#done"),"Mobiler Entwurf");
@@ -2212,6 +2242,9 @@ test("mobile search from an empty hive finds another hive and preserves its own 
       await page.locator("article").getByText("Volk 1").waitFor();
       await page.getByRole("button",{name:"Bearbeiten",exact:true}).click();
       assert.equal(await page.locator(".hive-name").innerText(),"Volk 1");
+      // The initial text was classified as a plan. Remove the matching plan as well.
+      assert.equal(await page.inputValue("#next"), "Futtervorrat prüfen");
+      await page.fill("#next", "");
       await page.fill("#done","Futter geprüft");
       await page.getByRole("button",{name:"Änderungen speichern"}).click();
       await page.locator(".search-updated").waitFor();
@@ -2274,7 +2307,7 @@ for (const engine of [chromium, webkit]) {
           if (existing) assert.equal(await page.locator("#next").inputValue(), "Plan 2");
           assert.equal(await page.evaluate(() => localStorage.getItem("imker-pwa-state-v1")), null);
           if (existing) {
-            assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("imker-drafts:local"))), drafts);
+            assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("imker-drafts:local"))), drafts);
           } else {
             await page.locator(".recorder > .primary").click();
             await page.waitForFunction(() => localStorage.getItem("imker-pwa-state-v1"));
@@ -2366,5 +2399,49 @@ test("dictation review keeps the notebook and controls in place", async () => {
     } finally {
       await browser.close();
     }
+  });
+});
+
+test("manual plans and draft pictures survive tab closure and can be discarded together", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const context = await browser.newContext({ viewport: {width:390,height:844} });
+      context.setDefaultTimeout(7500);
+      let page = await context.newPage();
+      const button = name => page.getByRole("button", {name,exact:true});
+      const local = BASE_URL + "?local=1";
+      await page.goto(local);
+      await page.fill("#done","Waben geprüft");
+      await button("Eintragsoptionen").click();
+      await button("Nächste Durchsicht").click();
+      await page.fill("#next","Futter wiegen");
+      await page.locator("input[type=file][multiple]").setInputFiles("public/icon-512.png");
+      await button("Foto öffnen 1").click();
+      await button("Vergrößern").click();
+      await page.getByRole("slider").press("End");
+      assert.equal(await page.getByRole("slider").inputValue(), "5");
+      assert.equal((await page.locator("dialog img").boundingBox()).width, 1950);
+      await button("Schließen").click();
+      await page.close();
+      page = await context.newPage();
+      await page.goto(local);
+      await button("Foto öffnen 1").waitFor();
+      assert.equal(await page.inputValue("#done"),"Waben geprüft");
+      assert.equal(await page.inputValue("#next"),"Futter wiegen");
+      await button("Eintragsoptionen").click();
+      await button("Entwurf verwerfen").click();
+      await button("Abbrechen").click();
+      assert.equal(await page.inputValue("#next"),"Futter wiegen");
+      await button("Eintragsoptionen").click();
+      await button("Entwurf verwerfen").click();
+      await button("Verwerfen").click();
+      await page.reload();
+      await button("Eintragsoptionen").waitFor();
+      await page.waitForFunction(()=>!document.querySelector(".entry-options").disabled);
+      assert.equal(await page.inputValue("#done"),"");
+      assert.equal(await page.locator("#next").count(),0);
+      assert.equal(await button("Foto öffnen 1").count(),0);
+    } finally { await browser.close(); }
   });
 });

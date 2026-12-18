@@ -1239,3 +1239,60 @@ html[data-keyboard] .notebook textarea { min-height: 64px; }
     margin-left: 94px;
   }
 }
+
+.journal-workspace .new-inspection {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 600;
+  border-radius: 22px;
+}
+.desktop-inspection { max-width: 620px; margin-inline: auto; }
+.desktop-inspection > header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.desktop-inspection .recorder { display: flex; }
+.journal-shell .desktop-inspection .notebook textarea { min-height: clamp(160px, 36dvh, 430px); }
+.entry-options {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin: -7px;
+  border-radius: 50%;
+}
+.entry-options:hover { background: var(--cream); }
+.recorder > .notebook-date { grid-column: 1 / -1; padding-inline: 8px; }
+.journal-pull {
+  position: fixed;
+  inset: calc(12px + env(safe-area-inset-top)) auto auto 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  padding: 10px 16px;
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 12px #39261626;
+  font-size: 14px;
+  pointer-events: none;
+  z-index: 20;
+}
+@media (min-width: 560px) and (max-height: 480px) {
+  .journal-shell .notebook .notebook-date {
+    display: flex;
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    font-size: 0;
+  }
+  .journal-shell .notebook #done { padding-right: 44px; }
+}
+@media (max-width: 350px) {
+  .journal-shell:has(.notebook) > .inspection-header { margin-bottom: 6px; }
+  .journal-shell .notebook > .entry-group > .entry-field { padding-block: 10px; gap: 6px; }
+  .journal-shell .notebook:not(.review) #done { min-height: 64px; }
+}

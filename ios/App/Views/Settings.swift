@@ -134,8 +134,8 @@ struct Account: View {
         if store.account == nil {
           Text(
             t(
-              "Nach der Anmeldung kannst du das Journal ins Konto kopieren. Das Original bleibt auf diesem iPhone.",
-              "Записи остаются на этом iPhone. После входа их можно скопировать в аккаунт в разделе «Данные и резервные копии»."
+              "Beim ersten Anmelden werden Einträge und Fotos bei eindeutiger Zuordnung ins Konto kopiert. Das Original bleibt auf diesem iPhone.",
+              "При первом входе записи и фото копируются в аккаунт, если он однозначно определён. Оригинал остаётся на iPhone."
             )
           ).foregroundStyle(muted).lineSpacing(4)
           Button {

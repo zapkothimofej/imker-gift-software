@@ -57,7 +57,7 @@ export function useHiveManager(account?: WebAccount) {
     if (!selectionLoaded.current) {
       selectionLoaded.current = true;
       try {
-        const saved = sessionStorage.getItem(selectedKey);
+        const saved = sessionStorage.getItem(selectedKey) ?? localStorage.getItem(selectedKey);
         if (saved) {
           select(saved);
           return;
@@ -65,7 +65,7 @@ export function useHiveManager(account?: WebAccount) {
       } catch { /* Selection is optional. */ }
     }
     if (!ready) return;
-    try { sessionStorage.setItem(selectedKey, hive.id); } catch { /* Selection is optional. */ }
+    try { sessionStorage.setItem(selectedKey, hive.id); localStorage.setItem(selectedKey, hive.id); } catch { /* Selection is optional. */ }
   }, [ready, selectedKey, hive.id]);
 
   // Index notes once per notes array so hive switches, history lookups, and HiveSelector are O(1).

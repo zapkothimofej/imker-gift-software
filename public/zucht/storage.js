@@ -1,3 +1,4 @@
+import { ru } from "./language.js";
 // Lokaler Speicher für Imker Zucht. Eigener Schlüssel, keine Abhängigkeiten.
 const KEY = "imker-zucht:state:v1";
 
@@ -29,7 +30,12 @@ function read(s) {
     parsed.revision < 1 ||
     !isObject(parsed.data)
   ) {
-    throw fail("corrupt", "Gespeicherter Zustand ist beschädigt");
+    throw fail(
+      "corrupt",
+      ru
+        ? "Сохранённые данные повреждены"
+        : "Gespeicherter Zustand ist beschädigt",
+    );
   }
   return { revision: parsed.revision, data: parsed.data };
 }
@@ -39,7 +45,11 @@ export function loadState() {
 }
 
 export function saveState(data, expectedRevision) {
-  if (!isObject(data)) throw fail("invalid", "data muss ein JSON-Objekt sein");
+  if (!isObject(data))
+    throw fail(
+      "invalid",
+      ru ? "Ожидается объект JSON" : "data muss ein JSON-Objekt sein",
+    );
   if (!isRevision(expectedRevision))
     throw fail("invalid", "expectedRevision muss eine ganze Zahl >= 0 sein");
   const json = JSON.stringify(data); // wirft bei zyklischen Strukturen oder BigInt
@@ -48,16 +58,22 @@ export function saveState(data, expectedRevision) {
   if (current !== expectedRevision) {
     throw fail(
       "conflict",
-      `Veralteter Stand: erwartet ${expectedRevision}, gespeichert ${current}`,
+      `${ru ? "Устаревшая версия, ожидалась " : "Veralteter Stand: erwartet "}${expectedRevision}${ru ? ", сохранена " : ", gespeichert "}${current}`,
     );
   }
   const revision = current + 1;
   try {
     s.setItem(KEY, `{"revision":${revision},"data":${json}}`);
   } catch (cause) {
-    throw Object.assign(fail("write-failed", "Speichern fehlgeschlagen"), {
-      cause,
-    });
+    throw Object.assign(
+      fail(
+        "write-failed",
+        ru ? "Не удалось сохранить" : "Speichern fehlgeschlagen",
+      ),
+      {
+        cause,
+      },
+    );
   }
   return revision;
 }

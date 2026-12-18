@@ -10,7 +10,7 @@ Die Mikrofontaste nutzt ElevenLabs für die Live-Mitschrift. Bei Verbindungsprob
 
 ## Konto und Daten
 
-Ohne Anmeldung bleibt das Journal in einer geschützten Datei auf dem Gerät. Unter Einstellungen öffnet sich die native Clerk-Anmeldung. **Mit angemeldetem Konto werden Einträge und Fotos mit dem echten Journal auf imker.thimofej.de abgeglichen.** Lokale Daten lassen sich unter Konto → Lokales Journal kopieren nach Bestätigung übernehmen. Die App speichert pro Konto eine eigene Datei, die nach dem Abmelden auf dem Gerät bleibt.
+Ohne Anmeldung bleibt das Journal in einer geschützten Datei auf dem Gerät. Unter Einstellungen öffnet sich die native Clerk-Anmeldung. **Mit angemeldetem Konto werden Einträge und Fotos mit dem echten Journal auf imker.thimofej.de abgeglichen.** Nach dem ersten erfolgreichen Abgleich übernimmt das eindeutig zugeordnete erste Konto lokale Einträge und Fotos einmalig. Bei unklarer Zuordnung oder einem anderen Konto fragt die App nach. Entwürfe bleiben lokal. Unter Konto → Lokales Journal kopieren ist die manuelle Übernahme weiterhin möglich. Die App speichert pro Konto eine eigene Datei, die nach dem Abmelden auf dem Gerät bleibt.
 
 Der erste Kontoabruf braucht Internet. Bei späteren Änderungen speichert die App zuerst lokal und sendet den Verlauf an `/api/web/journal`. Nach einem Verbindungsabbruch versucht sie den Abgleich bei Netzrückkehr und im Vordergrund regelmäßig erneut. Das Wolkensymbol öffnet den Status. Zum Aktualisieren im Journal die Liste nach unten ziehen.
 

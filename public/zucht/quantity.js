@@ -1,7 +1,10 @@
+import { ru } from "./language.js";
 // Rückwärtsplanung Königinnenzucht: Ziel -> Eilage -> Kästchen -> Zellen -> Umlarven.
 const check = (name, v, min, max = Infinity) => {
   if (!Number.isInteger(v) || v < min || v > max)
-    throw new RangeError(`${name} muss ganzzahlig ${min}..${max} sein`);
+    throw new RangeError(
+      `${name}${ru ? " требуется целое число " : " muss ganzzahlig "}${min}..${max} sein`,
+    );
 };
 // Ganzzahliges Aufrunden von n / (pct/100), ohne Gleitkommafehler.
 const up = (n, pct) => Math.floor((n * 100 + pct - 1) / pct);

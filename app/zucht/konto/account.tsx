@@ -9,6 +9,8 @@ import {
   useUser,
   useClerk,
 } from "@clerk/react";
+import { Notifications } from "./notifications";
+import { ruRU } from "@clerk/localizations/ru-RU";
 import { deDE } from "@clerk/localizations/de-DE";
 import { Transfer } from "./transfer";
 import { useState } from "react";
@@ -49,18 +51,30 @@ type Preview = {
   cloud: State;
   mode: ReturnType<typeof direction>;
 };
-const stale = "Der Stand hat sich geändert. Bitte erneut vergleichen.";
-const offline =
+const staleDE = "Der Stand hat sich geändert. Bitte erneut vergleichen.";
+const offlineDE =
   "Abgleich nicht verfügbar. Deine lokalen Daten bleiben erhalten.";
 
-function summary(data: Bestand | null) {
+function summary(data: Bestand | null, ru: boolean) {
+  if (ru && data)
+    return (
+      "Серии · " +
+      data.series.length +
+      " / Дочерние матки · " +
+      data.series.reduce((n, s) => n + s.count, 0) +
+      " / Нуклеусы · " +
+      data.boxes.length
+    );
   return data
     ? [
-        data.series.length + " Serien",
-        data.series.reduce((n, s) => n + s.count, 0) + " Töchter",
-        data.boxes.length + " Kästchen",
+        data.series.length + (ru ? " Серии" : " Serien"),
+        data.series.reduce((n, s) => n + s.count, 0) +
+          (ru ? " Дочерние матки" : " Töchter"),
+        data.boxes.length + (ru ? " нуклеусов" : " Kästchen"),
       ].join(" · ")
-    : "Noch keine Daten";
+    : ru
+      ? "Нет данных"
+      : "Noch keine Daten";
 }
 function deviceState(): State {
   const local = loadState();
@@ -70,7 +84,20 @@ function deviceState(): State {
   return { revision: local.revision, data };
 }
 
-function Compare({ owner, email }: { owner: string; email: string }) {
+type Settings = { ru: boolean; publicKey?: string };
+function unavailable(ru: boolean) {
+  return ru
+    ? "Синхронизация недоступна. Локальные данные сохранены."
+    : offlineDE;
+}
+function Compare({
+  owner,
+  email,
+  ru,
+  publicKey,
+}: Settings & { owner: string; email: string }) {
+  const offline = unavailable(ru);
+  const stale = ru ? "Данные изменились. Сравните ещё раз." : staleDE;
   const queen = new URLSearchParams(location.search).get("queen");
   const { getToken } = useAuth();
   const { signOut } = useClerk();
@@ -85,14 +112,17 @@ function Compare({ owner, email }: { owner: string; email: string }) {
     const marker = JSON.parse(raw);
     if (marker.owner !== owner)
       throw new Error(
-        "Dieser Browser ist mit einem anderen Zuchtkonto verbunden. Bitte melde dich mit diesem Konto an.",
+        ru
+          ? "Этот браузер связан с другим аккаунтом. Войдите в него."
+          : "Dieser Browser ist mit einem anderen Zuchtkonto verbunden. Bitte melde dich mit diesem Konto an.",
       );
     validate(marker.data);
     return marker.data;
   }
   async function request(body: object): Promise<State> {
     const token = await getToken();
-    if (!token) throw new Error("Bitte melde dich erneut an.");
+    if (!token)
+      throw new Error(ru ? "Войдите снова." : "Bitte melde dich erneut an.");
     const res = await fetch("/api/web/zucht", {
       method: "POST",
       cache: "no-store",
@@ -109,7 +139,9 @@ function Compare({ owner, email }: { owner: string; email: string }) {
         res.status === 409
           ? stale
           : res.status === 413
-            ? "Der Stand ist größer als 2 MB. Bitte sichere ihn als Datei."
+            ? ru
+              ? "Размер данных превышает 2 МБ. Сохраните их в файл."
+              : "Der Stand ist größer als 2 MB. Bitte sichere ihn als Datei."
             : offline,
       );
     const remote = await res.json();
@@ -162,8 +194,12 @@ function Compare({ owner, email }: { owner: string; email: string }) {
       setPreview(null);
       setMessage(
         action === "upload"
-          ? "Stand im Konto gespeichert."
-          : "Stand auf diesem Gerät übernommen.",
+          ? ru
+            ? "Данные сохранены в аккаунте."
+            : "Stand im Konto gespeichert."
+          : ru
+            ? "Данные загружены на устройство."
+            : "Stand auf diesem Gerät übernommen.",
       );
     } catch (error) {
       setPreview(null);
@@ -202,38 +238,44 @@ function Compare({ owner, email }: { owner: string; email: string }) {
     <>
       <p>{email}</p>
       {queen && /^\d+-\d+$/.test(queen) && (
-        <Transfer owner={owner} queen={queen} />
+        <Transfer ru={ru} owner={owner} queen={queen} />
       )}
       <p>
-        Vergleiche den lokalen Bestand mit deinem Konto. Änderungen werden erst
-        nach deiner Bestätigung übertragen. Der lokale Bestand bleibt nach der
-        Abmeldung auf diesem Gerät sichtbar.
+        {ru
+          ? "Сравните данные на устройстве с аккаунтом. Изменения будут переданы только после подтверждения. Локальные данные останутся видны на устройстве после выхода."
+          : "Vergleiche den lokalen Bestand mit deinem Konto. Änderungen werden erst nach deiner Bestätigung übertragen. Der lokale Bestand bleibt nach der Abmeldung auf diesem Gerät sichtbar."}
       </p>
       {preview && (
         <article>
-          <h2>Dieses Gerät</h2>
-          <p>{summary(preview.device.data)}</p>
-          <h2>Im Konto</h2>
-          <p>{summary(preview.cloud.data)}</p>
+          <h2>{ru ? "Это устройство" : "Dieses Gerät"}</h2>
+          <p>{summary(preview.device.data, ru)}</p>
+          <h2>{ru ? "В аккаунте" : "Im Konto"}</h2>
+          <p>{summary(preview.cloud.data, ru)}</p>
           {preview.cloud.updatedAt && (
             <small>
-              Gespeichert am{" "}
-              {new Date(preview.cloud.updatedAt).toLocaleString("de-DE")}
+              {ru ? "Сохранено" : "Gespeichert am"}{" "}
+              {new Date(preview.cloud.updatedAt).toLocaleString(
+                ru ? "ru-RU" : "de-DE",
+              )}
             </small>
           )}
-          {preview.mode === "same" && <p>Beide Stände stimmen überein.</p>}
+          {preview.mode === "same" && (
+            <p>{ru ? "Данные совпадают." : "Beide Stände stimmen überein."}</p>
+          )}
           {conflict && (
             <>
               <p>
-                Die Stände unterscheiden sich. Sichere beide Dateien und prüfe
-                sie, bevor du einen Stand vollständig ersetzt.
+                {ru
+                  ? "Данные различаются. Сохраните обе копии и проверьте их, прежде чем полностью заменить данные."
+                  : "Die Stände unterscheiden sich. Sichere beide Dateien und prüfe sie, bevor du einen Stand vollständig ersetzt."}
               </p>
               {preview.device.data && (
                 <button
                   className="secondary"
                   onClick={() => download("geraet", preview.device.data!)}
                 >
-                  Gerät sichern {backup.includes("geraet") ? "✓" : ""}
+                  {ru ? "Сохранить с устройства" : "Gerät sichern"}
+                  {backup.includes("geraet") ? "✓" : ""}
                 </button>
               )}
               {preview.cloud.data && (
@@ -241,7 +283,8 @@ function Compare({ owner, email }: { owner: string; email: string }) {
                   className="secondary"
                   onClick={() => download("konto", preview.cloud.data!)}
                 >
-                  Konto sichern {backup.includes("konto") ? "✓" : ""}
+                  {ru ? "Сохранить из аккаунта" : "Konto sichern"}
+                  {backup.includes("konto") ? "✓" : ""}
                 </button>
               )}
             </>
@@ -258,8 +301,12 @@ function Compare({ owner, email }: { owner: string; email: string }) {
                     onClick={() => run("upload")}
                   >
                     {conflict
-                      ? "Kontostand vollständig ersetzen"
-                      : "Im Konto speichern"}
+                      ? ru
+                        ? "Заменить данные аккаунта"
+                        : "Kontostand vollständig ersetzen"
+                      : ru
+                        ? "Сохранить в аккаунте"
+                        : "Im Konto speichern"}
                   </button>
                 )}
               {(preview.mode === "download" || conflict) &&
@@ -270,8 +317,12 @@ function Compare({ owner, email }: { owner: string; email: string }) {
                     onClick={() => run("download")}
                   >
                     {conflict
-                      ? "Lokalen Stand vollständig ersetzen"
-                      : "Auf diesem Gerät übernehmen"}
+                      ? ru
+                        ? "Заменить локальные данные"
+                        : "Lokalen Stand vollständig ersetzen"
+                      : ru
+                        ? "Загрузить на устройство"
+                        : "Auf diesem Gerät übernehmen"}
                   </button>
                 )}
             </>
@@ -285,24 +336,31 @@ function Compare({ owner, email }: { owner: string; email: string }) {
         onClick={() => run("compare")}
       >
         {busy
-          ? "Abgleich läuft …"
+          ? ru
+            ? "Синхронизация …"
+            : "Abgleich läuft …"
           : preview
-            ? "Erneut vergleichen"
-            : "Stände vergleichen"}
+            ? ru
+              ? "Сравнить снова"
+              : "Erneut vergleichen"
+            : ru
+              ? "Сравнить данные"
+              : "Stände vergleichen"}
       </button>
+      <Notifications ru={ru} publicKey={publicKey} />
       <button
         className="secondary"
         disabled={busy}
         onClick={() => signOut({ redirectUrl: HOME })}
       >
-        Vom gemeinsamen Konto abmelden
+        {ru ? "Выйти из общего аккаунта" : "Vom gemeinsamen Konto abmelden"}
       </button>
     </>
   );
 }
-function Session() {
+function Session({ ru, publicKey }: Settings) {
   const { user, isLoaded } = useUser();
-  if (!isLoaded) return <p>Wird geladen …</p>;
+  if (!isLoaded) return <p>{ru ? "Загрузка …" : "Wird geladen …"}</p>;
   if (!user)
     return (
       <SignIn
@@ -313,6 +371,8 @@ function Session() {
     );
   return (
     <Compare
+      ru={ru}
+      publicKey={publicKey}
       key={user.id}
       owner={user.id}
       email={user.primaryEmailAddress?.emailAddress ?? ""}
@@ -321,30 +381,49 @@ function Session() {
 }
 export default function Account({
   publishableKey,
-}: {
+  ru,
+  publicKey,
+}: Settings & {
   publishableKey?: string;
 }) {
+  const offline = unavailable(ru);
   return (
-    <main className={styles.page}>
-      <a href={HOME}>‹ Zurück zu Imker Zucht</a>
-      <h1>Geräte abgleichen</h1>
+    <main lang={ru ? "ru" : "de"} className={styles.page}>
+      <a href={HOME}>
+        {ru ? "‹ Назад к выводу маток" : "‹ Zurück zu Imker Zucht"}
+      </a>
+      <h1>{ru ? "Синхронизация" : "Geräte abgleichen"}</h1>
       {publishableKey ? (
         <ClerkProvider
           publishableKey={publishableKey}
-          localization={locale}
+          localization={
+            ru
+              ? {
+                  ...ruRU,
+                  signIn: {
+                    ...ruRU.signIn,
+                    start: {
+                      ...ruRU.signIn?.start,
+                      title: "Войти в приложение «Вывод маток»",
+                      subtitle: "Общий аккаунт с дневником пчеловода",
+                    },
+                  },
+                }
+              : locale
+          }
           appearance={{
             variables: { colorPrimary: "#80520c", borderRadius: "16px" },
             elements: { logoBox: { display: "none" } },
           }}
         >
           <ClerkLoading>
-            <p>Anmeldung wird geladen …</p>
+            <p>{ru ? "Загрузка входа …" : "Anmeldung wird geladen …"}</p>
           </ClerkLoading>
           <ClerkFailed>
             <p>{offline}</p>
           </ClerkFailed>
           <ClerkLoaded>
-            <Session />
+            <Session ru={ru} publicKey={publicKey} />
           </ClerkLoaded>
         </ClerkProvider>
       ) : (

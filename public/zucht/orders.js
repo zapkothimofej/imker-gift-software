@@ -1,21 +1,29 @@
+import { ru, noun } from "./language.js";
 // Imker Zucht · Kunden, Bestellungen und Verkauf. Browser-ES-Modul ohne Abhängigkeiten.
 // Daten liegen unter extra.orders = { v:1, seq, customers:[...], orders:[...] }.
 
-const PAID = { open: "Offen", partial: "Anzahlung", paid: "Bezahlt" };
-const MODE = { pickup: "Abholung", ship: "Versand" };
+const PAID = {
+  open: ru ? "К оплате" : "Offen",
+  partial: ru ? "Предоплата" : "Anzahlung",
+  paid: ru ? "Оплачено" : "Bezahlt",
+};
+const MODE = {
+  pickup: ru ? "Самовывоз" : "Abholung",
+  ship: ru ? "Отправка" : "Versand",
+};
 const SHIP = {
-  open: "Nicht verpackt",
-  packed: "Verpackt",
-  sent: "Versendet",
-  delivered: "Zugestellt",
+  open: ru ? "Не упаковано" : "Nicht verpackt",
+  packed: ru ? "Упаковано" : "Verpackt",
+  sent: ru ? "Отправлено" : "Versendet",
+  delivered: ru ? "Доставлено" : "Zugestellt",
 };
 const SHIP_BEFORE = ["open", "packed"];
 const SHIP_AFTER = ["sent", "delivered"];
 const STATE = {
-  open: "Offen",
-  reserved: "Reserviert",
-  handed: "Abgegeben",
-  cancelled: "Storniert",
+  open: ru ? "Открыто" : "Offen",
+  reserved: ru ? "Зарезервировано" : "Reserviert",
+  handed: ru ? "Передано" : "Abgegeben",
+  cancelled: ru ? "Отменено" : "Storniert",
 };
 const BLOCKED = new Set(["lost", "sold", "hive"]);
 const KEY = /^[1-9]\d*-[1-9]\d*$/;
@@ -27,10 +35,14 @@ const fail = (m) => {
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const str = (v, max, label, required = false) => {
   if (v === undefined || v === null) v = "";
-  if (typeof v !== "string") fail(`${label}: Text erwartet.`);
+  if (typeof v !== "string")
+    fail(`${label}${ru ? ": ожидается текст." : ": Text erwartet."}`);
   v = v.trim();
-  if (required && !v) fail(`${label} fehlt.`);
-  if (v.length > max) fail(`${label} ist zu lang (max. ${max} Zeichen).`);
+  if (required && !v) fail(`${label}${ru ? " не указано." : " fehlt."}`);
+  if (v.length > max)
+    fail(
+      `${label}${ru ? " слишком длинное (макс. " : " ist zu lang (max. "}${max}${ru ? " символов)." : " Zeichen)."}`,
+    );
   return v;
 };
 export const isDate = (s) =>
@@ -40,17 +52,22 @@ export const isDate = (s) =>
   new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s;
 const dateOrEmpty = (v, label) => {
   v = v ?? "";
-  if (v !== "" && !isDate(v)) fail(`${label}: ungültiges Datum.`);
+  if (v !== "" && !isDate(v))
+    fail(`${label}${ru ? ": неверная дата." : ": ungültiges Datum."}`);
   return v;
 };
 const int = (v, min, max, label) => {
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
   if (!Number.isInteger(n) || n < min || n > max)
-    fail(`${label}: ganze Zahl von ${min} bis ${max} erwartet.`);
+    fail(
+      `${label}${ru ? ": нужно целое число от " : ": ganze Zahl von "}${min}${ru ? " до " : " bis "}${max}${ru ? "." : " erwartet."}`,
+    );
   return n;
 };
 const oneOf = (v, map, label) =>
-  Object.hasOwn(map, v) ? v : fail(`${label}: ungültiger Wert.`);
+  Object.hasOwn(map, v)
+    ? v
+    : fail(`${label}${ru ? ": недопустимое значение." : ": ungültiger Wert."}`);
 
 export const money = (c) => `${(c / 100).toFixed(2).replace(".", ",")} €`;
 export function parseMoney(s) {
@@ -59,7 +76,11 @@ export function parseMoney(s) {
     .replace(",", ".");
   if (t === "") return 0;
   if (!/^\d{1,6}(\.\d{1,2})?$/.test(t))
-    fail("Betrag bitte als Zahl angeben, z. B. 45,00.");
+    fail(
+      ru
+        ? "Укажите сумму числом, например 45,00."
+        : "Betrag bitte als Zahl angeben, z. B. 45,00.",
+    );
   return Math.round(Number(t) * 100);
 }
 export const fmtDate = (s) =>
@@ -92,7 +113,7 @@ const empty = { v: 1, seq: 0, customers: [], orders: [] };
 const data = (extra) => extra?.orders || empty;
 const findOrder = (extra, id) =>
   data(extra).orders.find((o) => o.id === id) ||
-  fail("Bestellung nicht gefunden.");
+  fail(ru ? "Заказ не найден." : "Bestellung nicht gefunden.");
 const findCustomer = (extra, id) =>
   data(extra).customers.find((c) => c.id === id);
 
@@ -105,8 +126,8 @@ function keyInfo(series, key) {
 const seriesLabel = (series, key) => {
   const k = keyInfo(series, key);
   return k
-    ? `${key} · ${k.s.m} (Serie ${k.s.id}) · Tochter ${k.num}`
-    : `${key} · unbekannt`;
+    ? `${key} · ${k.s.m}${ru ? " (серия " : " (Serie "}${k.s.id}${ru ? ") · Дочь " : ") · Tochter "}${k.num}`
+    : `${key}${ru ? " · неизвестно" : " · unbekannt"}`;
 };
 
 /** Ist die Königin durch eine offene (nicht abgegebene, nicht stornierte) Bestellung gesperrt? */
@@ -149,10 +170,10 @@ export function candidates(extra, series, laying, orderId) {
 
 function customerInput(c) {
   return {
-    name: str(c.name, 100, "Name", true),
-    contact: str(c.contact, 200, "Kontakt"),
-    address: str(c.address, 300, "Adresse"),
-    note: str(c.note, 500, "Notiz"),
+    name: str(c.name, 100, ru ? "Имя" : "Name", true),
+    contact: str(c.contact, 200, ru ? "Контакт" : "Kontakt"),
+    address: str(c.address, 300, ru ? "Адрес" : "Adresse"),
+    note: str(c.note, 500, ru ? "Заметка" : "Notiz"),
   };
 }
 
@@ -165,28 +186,40 @@ export function addCustomer(extra, input) {
 }
 
 export function updateCustomer(extra, id, patch) {
-  const c = findCustomer(extra, id) || fail("Kunde nicht gefunden.");
+  const c =
+    findCustomer(extra, id) ||
+    fail(ru ? "Клиент не найден." : "Kunde nicht gefunden.");
   Object.assign(c, customerInput({ ...c, ...patch }));
   return c;
 }
 
 export function deleteCustomer(extra, id) {
   const d = data(extra);
-  if (!findCustomer(extra, id)) fail("Kunde nicht gefunden.");
+  if (!findCustomer(extra, id))
+    fail(ru ? "Клиент не найден." : "Kunde nicht gefunden.");
   if (d.orders.some((o) => o.customer === id))
-    fail("Kunde hat Bestellungen und kann nicht gelöscht werden.");
+    fail(
+      ru
+        ? "У клиента есть заказы, удалить его нельзя."
+        : "Kunde hat Bestellungen und kann nicht gelöscht werden.",
+    );
   d.customers = d.customers.filter((c) => c.id !== id);
 }
 
 export function addOrder(extra, input, today) {
-  if (!findCustomer(extra, input.customer)) fail("Bitte einen Kunden wählen.");
+  if (!findCustomer(extra, input.customer))
+    fail(ru ? "Выберите клиента." : "Bitte einen Kunden wählen.");
   const o = {
-    qty: int(input.qty ?? 1, 1, 999, "Menge"),
-    line: str(input.line, 80, "Wunschlinie"),
-    due: dateOrEmpty(input.due, "Liefertermin"),
-    unit: int(input.unit ?? 0, 0, 99999999, "Preis"),
-    delivery: oneOf(input.delivery ?? "pickup", MODE, "Lieferart"),
-    note: str(input.note, 500, "Notiz"),
+    qty: int(input.qty ?? 1, 1, 999, ru ? "Количество" : "Menge"),
+    line: str(input.line, 80, ru ? "Желаемая линия" : "Wunschlinie"),
+    due: dateOrEmpty(input.due, ru ? "Срок поставки" : "Liefertermin"),
+    unit: int(input.unit ?? 0, 0, 99999999, ru ? "Цена" : "Preis"),
+    delivery: oneOf(
+      input.delivery ?? "pickup",
+      MODE,
+      ru ? "Способ получения" : "Lieferart",
+    ),
+    note: str(input.note, 500, ru ? "Заметка" : "Notiz"),
   };
   const d = ensure(extra);
   const no = ++d.seq;
@@ -210,28 +243,47 @@ export function addOrder(extra, input, today) {
 
 export function updateOrder(extra, id, patch) {
   const o = findOrder(extra, id);
-  if (o.cancelled) fail("Stornierte Bestellung zuerst wieder öffnen.");
+  if (o.cancelled)
+    fail(
+      ru
+        ? "Сначала снова откройте отменённый заказ."
+        : "Stornierte Bestellung zuerst wieder öffnen.",
+    );
   const next = { ...o };
   for (const [k, v] of Object.entries(patch)) {
     if (o.handed && ["qty", "line", "due", "delivery"].includes(k))
-      fail("Nach der Abgabe nicht mehr änderbar.");
+      fail(
+        ru
+          ? "После передачи изменить нельзя."
+          : "Nach der Abgabe nicht mehr änderbar.",
+      );
     if (k === "qty")
       next.qty = int(
         v,
         Math.max(1, o.reserved.length),
         999,
-        "Menge (mindestens Zahl der Reservierungen)",
+        ru
+          ? "Количество (не меньше числа резервов)"
+          : "Menge (mindestens Zahl der Reservierungen)",
       );
-    else if (k === "line") next.line = str(v, 80, "Wunschlinie");
-    else if (k === "due") next.due = dateOrEmpty(v, "Liefertermin");
-    else if (k === "unit") next.unit = int(v, 0, 99999999, "Preis");
-    else if (k === "delivery") next.delivery = oneOf(v, MODE, "Lieferart");
-    else if (k === "paid") next.paid = oneOf(v, PAID, "Zahlung");
-    else if (k === "deposit") next.deposit = int(v, 0, 99999999, "Anzahlung");
-    else if (k === "ship") next.ship = oneOf(v, SHIP, "Versandstatus");
-    else if (k === "tracking") next.tracking = str(v, 100, "Sendungsnummer");
-    else if (k === "note") next.note = str(v, 500, "Notiz");
-    else fail(`Unbekanntes Feld ${k}.`);
+    else if (k === "line")
+      next.line = str(v, 80, ru ? "Желаемая линия" : "Wunschlinie");
+    else if (k === "due")
+      next.due = dateOrEmpty(v, ru ? "Срок поставки" : "Liefertermin");
+    else if (k === "unit")
+      next.unit = int(v, 0, 99999999, ru ? "Цена" : "Preis");
+    else if (k === "delivery")
+      next.delivery = oneOf(v, MODE, ru ? "Способ получения" : "Lieferart");
+    else if (k === "paid")
+      next.paid = oneOf(v, PAID, ru ? "Оплата" : "Zahlung");
+    else if (k === "deposit")
+      next.deposit = int(v, 0, 99999999, ru ? "Предоплата" : "Anzahlung");
+    else if (k === "ship")
+      next.ship = oneOf(v, SHIP, ru ? "Статус отправки" : "Versandstatus");
+    else if (k === "tracking")
+      next.tracking = str(v, 100, ru ? "Трек-номер" : "Sendungsnummer");
+    else if (k === "note") next.note = str(v, 500, ru ? "Заметка" : "Notiz");
+    else fail(`${ru ? "Неизвестное поле " : "Unbekanntes Feld "}${k}.`);
   }
   if (
     next.ship !== o.ship &&
@@ -239,46 +291,80 @@ export function updateOrder(extra, id, patch) {
   ) {
     fail(
       o.handed
-        ? "Nach der Abgabe: versendet oder zugestellt."
-        : "Vor der Abgabe: nicht verpackt oder verpackt.",
+        ? ru
+          ? "После передачи: отправлено или доставлено."
+          : "Nach der Abgabe: versendet oder zugestellt."
+        : ru
+          ? "До передачи: не упаковано или упаковано."
+          : "Vor der Abgabe: nicht verpackt oder verpackt.",
     );
   }
   if (next.paid === "partial" && next.deposit > total(next))
-    fail("Anzahlung ist höher als der Gesamtbetrag.");
+    fail(
+      ru
+        ? "Предоплата больше общей суммы."
+        : "Anzahlung ist höher als der Gesamtbetrag.",
+    );
   Object.assign(o, next);
   return o;
 }
 
 export function reserve(extra, series, orderId, key) {
   const o = findOrder(extra, orderId);
-  if (!active(o)) fail("Nur offene Bestellungen können reservieren.");
-  if (!keyInfo(series, key)) fail(`Königin ${key} existiert nicht.`);
+  if (!active(o))
+    fail(
+      ru
+        ? "Резервировать можно только для открытых заказов."
+        : "Nur offene Bestellungen können reservieren.",
+    );
+  if (!keyInfo(series, key))
+    fail(
+      `${ru ? "Матка " : "Königin "}${key}${ru ? " не существует." : " existiert nicht."}`,
+    );
   if (o.reserved.length >= o.qty)
-    fail("Bestellmenge ist bereits vollständig reserviert.");
+    fail(
+      ru
+        ? "Весь заказ уже зарезервирован."
+        : "Bestellmenge ist bereits vollständig reserviert.",
+    );
   const st = extra?.status?.[key];
   if (BLOCKED.has(st))
     fail(
-      `Königin ${key} ist nicht verfügbar (${st === "lost" ? "verloren" : st === "sold" ? "verkauft" : "im Volk"}).`,
+      `${ru ? "Матка " : "Königin "}${key}${ru ? " недоступна (" : " ist nicht verfügbar ("}${st === "lost" ? (ru ? "потеряна" : "verloren") : st === "sold" ? (ru ? "продана" : "verkauft") : ru ? "в семье" : "im Volk"}).`,
     );
   const other = data(extra).orders.find(
     (x) => !x.cancelled && x.reserved.includes(key),
   );
-  if (other) fail(`Königin ${key} ist bereits für B-${other.no} reserviert.`);
+  if (other)
+    fail(
+      `${ru ? "Матка " : "Königin "}${key}${ru ? " уже закреплена за B-" : " ist bereits für B-"}${other.no}${ru ? "." : " reserviert."}`,
+    );
   o.reserved.push(key);
 }
 
 export function release(extra, orderId, key) {
   const o = findOrder(extra, orderId);
   if (!active(o))
-    fail("Reservierung kann nur bei offenen Bestellungen gelöst werden.");
+    fail(
+      ru
+        ? "Снять резерв можно только у открытых заказов."
+        : "Reservierung kann nur bei offenen Bestellungen gelöst werden.",
+    );
   if (!o.reserved.includes(key))
-    fail(`Königin ${key} ist hier nicht reserviert.`);
+    fail(
+      `${ru ? "Матка " : "Königin "}${key}${ru ? " здесь не зарезервирована." : " ist hier nicht reserviert."}`,
+    );
   o.reserved = o.reserved.filter((k) => k !== key);
 }
 
 export function autoReserve(extra, series, laying, orderId) {
   const o = findOrder(extra, orderId);
-  if (!active(o)) fail("Nur offene Bestellungen können reservieren.");
+  if (!active(o))
+    fail(
+      ru
+        ? "Резервировать можно только для открытых заказов."
+        : "Nur offene Bestellungen können reservieren.",
+    );
   const free = candidates(extra, series, laying, orderId).filter(
     (c) => c.match,
   );
@@ -286,8 +372,10 @@ export function autoReserve(extra, series, laying, orderId) {
   if (!added.length)
     fail(
       o.line
-        ? `Keine freie Tochter der Linie „${o.line}“.`
-        : "Keine freie Tochter verfügbar.",
+        ? `${ru ? "Нет свободной дочери линии «" : "Keine freie Tochter der Linie „"}${o.line}${ru ? "»." : "“."}`
+        : ru
+          ? "Нет свободных дочерей."
+          : "Keine freie Tochter verfügbar.",
     );
   o.reserved.push(...added);
   return added;
@@ -295,15 +383,17 @@ export function autoReserve(extra, series, laying, orderId) {
 
 export function handOver(extra, boxes, orderId, today) {
   const o = findOrder(extra, orderId);
-  if (!active(o)) fail("Bestellung ist nicht offen.");
+  if (!active(o)) fail(ru ? "Заказ не открыт." : "Bestellung ist nicht offen.");
   if (o.reserved.length !== o.qty)
     fail(
-      `Erst alle ${o.qty} Königinnen reservieren (${o.reserved.length} reserviert).`,
+      `${ru ? "Сначала зарезервируйте всех маток: " : "Erst alle "}${o.qty}${ru ? " (" : " Königinnen reservieren ("}${o.reserved.length}${ru ? " в резерве)." : " reserviert)."}`,
     );
   const status = extra.status || (extra.status = {});
   for (const key of o.reserved) {
     if (BLOCKED.has(status[key]))
-      fail(`Königin ${key} ist inzwischen nicht mehr verfügbar.`);
+      fail(
+        `${ru ? "Матка " : "Königin "}${key}${ru ? " уже недоступна." : " ist inzwischen nicht mehr verfügbar."}`,
+      );
   }
   for (const key of o.reserved) {
     status[key] = "sold";
@@ -319,21 +409,37 @@ export function handOver(extra, boxes, orderId, today) {
 
 export function cancelOrder(extra, orderId) {
   const o = findOrder(extra, orderId);
-  if (!active(o)) fail("Nur offene Bestellungen können storniert werden.");
+  if (!active(o))
+    fail(
+      ru
+        ? "Отменить можно только открытые заказы."
+        : "Nur offene Bestellungen können storniert werden.",
+    );
   o.cancelled = true;
   o.reserved = [];
 }
 
 export function reopenOrder(extra, orderId) {
   const o = findOrder(extra, orderId);
-  if (!o.cancelled) fail("Bestellung ist nicht storniert.");
+  if (!o.cancelled)
+    fail(ru ? "Заказ не отменён." : "Bestellung ist nicht storniert.");
   o.cancelled = false;
 }
 
 export function deleteOrder(extra, orderId) {
   const o = findOrder(extra, orderId);
-  if (o.handed) fail("Abgegebene Bestellungen bleiben als Nachweis erhalten.");
-  if (o.reserved.length) fail("Erst Reservierungen lösen oder stornieren.");
+  if (o.handed)
+    fail(
+      ru
+        ? "Переданные заказы сохраняются как подтверждение."
+        : "Abgegebene Bestellungen bleiben als Nachweis erhalten.",
+    );
+  if (o.reserved.length)
+    fail(
+      ru
+        ? "Сначала снимите резервы или отмените заказ."
+        : "Erst Reservierungen lösen oder stornieren.",
+    );
   const d = data(extra);
   d.orders = d.orders.filter((x) => x !== o);
 }
@@ -342,12 +448,30 @@ export function deleteOrder(extra, orderId) {
 export function validateOrders(extra, series) {
   const d = extra?.orders;
   if (d === undefined) return true;
-  if (!isObj(d)) fail("Bestelldaten: Objekt erwartet.");
-  if (d.v !== undefined && d.v !== 1) fail("Bestelldaten: unbekannte Version.");
+  if (!isObj(d))
+    fail(
+      ru
+        ? "Данные заказов: ожидается объект."
+        : "Bestelldaten: Objekt erwartet.",
+    );
+  if (d.v !== undefined && d.v !== 1)
+    fail(
+      ru
+        ? "Данные заказов: неизвестная версия."
+        : "Bestelldaten: unbekannte Version.",
+    );
   if (!Number.isInteger(d.seq) || d.seq < 0)
-    fail("Bestelldaten: Zähler ungültig.");
+    fail(
+      ru
+        ? "Данные заказов: недопустимый счётчик."
+        : "Bestelldaten: Zähler ungültig.",
+    );
   if (!Array.isArray(d.customers) || !Array.isArray(d.orders))
-    fail("Bestelldaten: Listen fehlen.");
+    fail(
+      ru
+        ? "Данные заказов: отсутствуют списки."
+        : "Bestelldaten: Listen fehlen.",
+    );
   const ids = new Set();
   const num = (id) => Number(id.slice(1));
   for (const c of d.customers) {
@@ -357,9 +481,19 @@ export function validateOrders(extra, series) {
       !ID.test(c.id) ||
       c.id[0] !== "k"
     )
-      fail("Kunde: ungültige Kennung.");
-    if (ids.has(c.id)) fail(`Kunde ${c.id} doppelt.`);
-    if (num(c.id) > d.seq) fail(`Kunde ${c.id}: Kennung über Zähler.`);
+      fail(
+        ru
+          ? "Клиент: недопустимый идентификатор."
+          : "Kunde: ungültige Kennung.",
+      );
+    if (ids.has(c.id))
+      fail(
+        `${ru ? "Клиент " : "Kunde "}${c.id}${ru ? " повторяется." : " doppelt."}`,
+      );
+    if (num(c.id) > d.seq)
+      fail(
+        `${ru ? "Клиент " : "Kunde "}${c.id}${ru ? ": идентификатор больше счётчика." : ": Kennung über Zähler."}`,
+      );
     ids.add(c.id);
     customerInput(c);
   }
@@ -371,44 +505,73 @@ export function validateOrders(extra, series) {
       !ID.test(o.id) ||
       o.id[0] !== "b"
     )
-      fail("Bestellung: ungültige Kennung.");
-    const at = `Bestellung ${o.id}`;
-    if (ids.has(o.id)) fail(`${at} doppelt.`);
+      fail(
+        ru
+          ? "Заказ: недопустимый идентификатор."
+          : "Bestellung: ungültige Kennung.",
+      );
+    const at = `${ru ? "Заказ " : "Bestellung "}${o.id}`;
+    if (ids.has(o.id)) fail(`${at}${ru ? " повторяется." : " doppelt."}`);
     ids.add(o.id);
     if (o.no !== num(o.id) || o.no > d.seq)
-      fail(`${at}: Belegnummer passt nicht.`);
+      fail(
+        `${at}${ru ? ": номер не совпадает." : ": Belegnummer passt nicht."}`,
+      );
     if (!d.customers.some((c) => c.id === o.customer))
-      fail(`${at}: Kunde fehlt.`);
-    int(o.qty, 1, 999, `${at} Menge`);
+      fail(`${at}${ru ? ": клиент отсутствует." : ": Kunde fehlt."}`);
+    int(o.qty, 1, 999, `${at}${ru ? " Количество" : " Menge"}`);
     if (typeof o.line !== "string" || o.line.length > 80)
-      fail(`${at}: Wunschlinie ungültig.`);
-    if (o.due !== "" && !isDate(o.due)) fail(`${at}: Liefertermin ungültig.`);
-    int(o.unit, 0, 99999999, `${at} Preis`);
-    int(o.deposit, 0, 99999999, `${at} Anzahlung`);
-    oneOf(o.paid, PAID, `${at} Zahlung`);
-    oneOf(o.delivery, MODE, `${at} Lieferart`);
-    oneOf(o.ship, SHIP, `${at} Versandstatus`);
+      fail(
+        `${at}${ru ? ": недопустимая желаемая линия." : ": Wunschlinie ungültig."}`,
+      );
+    if (o.due !== "" && !isDate(o.due))
+      fail(
+        `${at}${ru ? ": недопустимый срок поставки." : ": Liefertermin ungültig."}`,
+      );
+    int(o.unit, 0, 99999999, `${at}${ru ? " Цена" : " Preis"}`);
+    int(o.deposit, 0, 99999999, `${at}${ru ? " Предоплата" : " Anzahlung"}`);
+    oneOf(o.paid, PAID, `${at}${ru ? " Оплата" : " Zahlung"}`);
+    oneOf(o.delivery, MODE, `${at}${ru ? " Способ получения" : " Lieferart"}`);
+    oneOf(o.ship, SHIP, `${at}${ru ? " Статус отправки" : " Versandstatus"}`);
     for (const f of ["tracking", "note"])
       if (typeof o[f] !== "string" || o[f].length > 500)
-        fail(`${at}: ${f} ungültig.`);
-    if (typeof o.cancelled !== "boolean") fail(`${at}: Stornostatus ungültig.`);
+        fail(`${at}: ${f}${ru ? " недопустимо." : " ungültig."}`);
+    if (typeof o.cancelled !== "boolean")
+      fail(
+        `${at}${ru ? ": недопустимый статус отмены." : ": Stornostatus ungültig."}`,
+      );
     if (o.handed !== null && !isDate(o.handed))
-      fail(`${at}: Abgabedatum ungültig.`);
+      fail(
+        `${at}${ru ? ": недопустимая дата передачи." : ": Abgabedatum ungültig."}`,
+      );
     if (o.handed && o.cancelled)
-      fail(`${at}: gleichzeitig abgegeben und storniert.`);
-    if (!isDate(o.created)) fail(`${at}: Anlagedatum ungültig.`);
+      fail(
+        `${at}${ru ? ": одновременно передан и отменён." : ": gleichzeitig abgegeben und storniert."}`,
+      );
+    if (!isDate(o.created))
+      fail(
+        `${at}${ru ? ": недопустимая дата создания." : ": Anlagedatum ungültig."}`,
+      );
     if (!Array.isArray(o.reserved) || o.reserved.length > o.qty)
-      fail(`${at}: Reservierungen ungültig.`);
+      fail(
+        `${at}${ru ? ": недопустимые резервы." : ": Reservierungen ungültig."}`,
+      );
     if (o.handed && o.reserved.length !== o.qty)
-      fail(`${at}: Abgabe ohne vollständige Reservierung.`);
+      fail(
+        `${at}${ru ? ": передача без полного резерва." : ": Abgabe ohne vollständige Reservierung."}`,
+      );
     if (o.cancelled && o.reserved.length)
-      fail(`${at}: storniert, aber Königinnen reserviert.`);
+      fail(
+        `${at}${ru ? ": отменён, но матки в резерве." : ": storniert, aber Königinnen reserviert."}`,
+      );
     for (const k of o.reserved) {
       if (!keyInfo(series || [], k))
-        fail(`${at}: Königin ${k} existiert nicht.`);
+        fail(
+          `${at}${ru ? ": Матка " : ": Königin "}${k}${ru ? " не существует." : " existiert nicht."}`,
+        );
       if (used.has(k))
         fail(
-          `Königin ${k} ist doppelt reserviert (${used.get(k)} und ${o.id}).`,
+          `${ru ? "Матка " : "Königin "}${k}${ru ? " зарезервирована дважды (" : " ist doppelt reserviert ("}${used.get(k)}${ru ? " и " : " und "}${o.id}).`,
         );
       used.set(k, o.id);
     }
@@ -420,7 +583,8 @@ export function validateOrders(extra, series) {
 export function orderTasks(extra) {
   const d = data(extra);
   const name = (id) =>
-    d.customers.find((c) => c.id === id)?.name || "Unbekannt";
+    d.customers.find((c) => c.id === id)?.name ||
+    (ru ? "Неизвестно" : "Unbekannt");
   const out = [];
   for (const o of d.orders) {
     if (o.cancelled) continue;
@@ -429,12 +593,12 @@ export function orderTasks(extra) {
       if (o.due)
         out.push({
           date: o.due,
-          title: `${o.delivery === "ship" ? "Versand" : "Abgabe"}: ${who}`,
+          title: `${o.delivery === "ship" ? (ru ? "Отправка" : "Versand") : ru ? "Передача" : "Abgabe"}: ${who}`,
         });
     } else if (outstanding(o) > 0) {
       out.push({
         date: o.handed,
-        title: `Zahlung offen: ${who} (${money(outstanding(o))})`,
+        title: `${ru ? "Ожидается оплата: " : "Zahlung offen: "}${who} (${money(outstanding(o))})`,
       });
     }
   }
@@ -454,7 +618,7 @@ const esc = (s) =>
 export function receiptHtml(extra, series, orderId, today) {
   const o = findOrder(extra, orderId);
   const c = findCustomer(extra, o.customer) || {
-    name: "Unbekannt",
+    name: ru ? "Неизвестно" : "Unbekannt",
     contact: "",
     address: "",
   };
@@ -465,31 +629,31 @@ export function receiptHtml(extra, series, orderId, today) {
             `<tr><td>${esc(seriesLabel(series, k))}</td><td class="r">${esc(money(o.unit))}</td></tr>`,
         )
         .join("")
-    : `<tr><td>${esc(`${o.qty}× Königin${o.line ? ` · ${o.line}` : ""} (noch nicht zugeordnet)`)}</td><td class="r">${esc(money(o.unit))} / Stück</td></tr>`;
+    : `<tr><td>${esc(`${o.qty}${ru ? "× Матка" : "× Königin"}${o.line ? ` · ${o.line}` : ""}${ru ? " (ещё не назначены)" : " (noch nicht zugeordnet)"}`)}</td><td class="r">${esc(money(o.unit))}${ru ? " / шт.</td></tr>" : " / Stück</td></tr>"}`;
   const paid =
-    o.paid === "partial" ? `Anzahlung ${money(o.deposit)}` : PAID[o.paid];
+    o.paid === "partial"
+      ? `${ru ? "Предоплата " : "Anzahlung "}${money(o.deposit)}`
+      : PAID[o.paid];
   const lines = [
-    ["Belegdatum", fmtDate(o.handed || day(today))],
-    ["Bestellt am", fmtDate(o.created)],
-    ["Liefertermin", fmtDate(o.due) || "—"],
+    [ru ? "Дата квитанции" : "Belegdatum", fmtDate(o.handed || day(today))],
+    [ru ? "Дата заказа" : "Bestellt am", fmtDate(o.created)],
+    [ru ? "Срок поставки" : "Liefertermin", fmtDate(o.due) || "—"],
     [
-      "Lieferart",
+      ru ? "Способ получения" : "Lieferart",
       MODE[o.delivery] +
         (o.delivery === "ship"
-          ? ` · ${SHIP[o.ship]}${o.tracking ? ` · Sendung ${o.tracking}` : ""}`
+          ? ` · ${SHIP[o.ship]}${o.tracking ? `${ru ? " · Отправление " : " · Sendung "}${o.tracking}` : ""}`
           : ""),
     ],
-    ["Status", STATE[orderState(o)]],
-    ["Zahlung", paid],
+    [ru ? "Статус" : "Status", STATE[orderState(o)]],
+    [ru ? "Оплата" : "Zahlung", paid],
   ];
-  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(`Beleg B-${o.no}`)}</title>
+  return `<!DOCTYPE html><html lang="${ru ? "ru" : "de"}"><head><meta charset="utf-8"><title>${esc(`${ru ? "Квитанция B-" : "Beleg B-"}${o.no}`)}</title>
 <style>body{font:14px/1.45 system-ui,sans-serif;margin:2rem;color:#222}h1{font-size:1.3rem}table{border-collapse:collapse;width:100%;margin:1rem 0}td,th{border-bottom:1px solid #ccc;padding:.35rem .2rem;text-align:left}.r{text-align:right}dl{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem}dt{color:#666}.small{color:#666;font-size:12px;margin-top:2rem}</style></head><body>
-<h1>${esc(`Abgabebeleg B-${o.no}`)}</h1>
+<h1>${esc(`${ru ? "Квитанция о передаче B-" : "Abgabebeleg B-"}${o.no}`)}</h1>
 <p><strong>${esc(c.name)}</strong><br>${esc(c.address).replace(/\n/g, "<br>")}${c.contact ? `<br>${esc(c.contact)}` : ""}</p>
-<dl>${lines.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-<table><thead><tr><th>Königin</th><th class="r">Preis</th></tr></thead><tbody>${rows}</tbody>
-<tfoot><tr><th>Summe (${esc(o.qty)} Stück)</th><th class="r">${esc(money(total(o)))}</th></tr><tr><td>Offen</td><td class="r">${esc(money(outstanding(o)))}</td></tr></tfoot></table>
-${o.note ? `<p>${esc(o.note)}</p>` : ""}<p class="small">Erstellt mit Imker Zucht. Kein Ersatz für eine Rechnung.</p></body></html>`;
+<dl>${lines.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}${ru ? '</dl>\n<table><thead><tr><th>Матка</th><th class="r">Цена</th></tr></thead><tbody>' : '</dl>\n<table><thead><tr><th>Königin</th><th class="r">Preis</th></tr></thead><tbody>'}${rows}${ru ? "</tbody>\n<tfoot><tr><th>Итого (" : "</tbody>\n<tfoot><tr><th>Summe ("}${esc(o.qty)}${ru ? ' шт.)</th><th class="r">' : ' Stück)</th><th class="r">'}${esc(money(total(o)))}${ru ? '</th></tr><tr><td>Открыто</td><td class="r">' : '</th></tr><tr><td>Offen</td><td class="r">'}${esc(money(outstanding(o)))}</td></tr></tfoot></table>
+${o.note ? `<p>${esc(o.note)}</p>` : ""}${ru ? '<p class="small">Создано в Imker Zucht. Не заменяет счёт.</p></body></html>' : '<p class="small">Erstellt mit Imker Zucht. Kein Ersatz für eine Rechnung.</p></body></html>'}`;
 }
 
 // ───────────── Oberfläche ─────────────
@@ -519,7 +683,8 @@ export function orders(root, ctx) {
   const laying = ctx.laying || new Set();
   const today = day(ctx.today);
   const d = data(extra);
-  const cname = (id) => findCustomer(extra, id)?.name || "Unbekannt";
+  const cname = (id) =>
+    findCustomer(extra, id)?.name || (ru ? "Неизвестно" : "Unbekannt");
 
   const E = (tag, props = {}, ...kids) => {
     const e = doc.createElement(tag);
@@ -575,11 +740,11 @@ export function orders(root, ctx) {
   const hero = E(
     "section",
     { class: "hero" },
-    E("h2", {}, "Kunden & Bestellungen"),
+    E("h2", {}, ru ? "Клиенты и заказы" : "Kunden & Bestellungen"),
     E(
       "p",
       {},
-      `${open.length} offene Bestellungen · ${lockedCount} Königinnen reserviert · ${money(due)} offen${late ? ` · ${late} überfällig` : ""}`,
+      `${open.length}${ru ? noun(open.length, " открытый заказ", " открытых заказа", " открытых заказов") + " · " : open.length === 1 ? " offene Bestellung · " : " offene Bestellungen · "}${lockedCount}${ru ? noun(lockedCount, " матка", " матки", " маток") + " в резерве · " : lockedCount === 1 ? " Königin reserviert · " : " Königinnen reserviert · "}${money(due)}${ru ? " к оплате" : " offen"}${late ? ` · ${late}${ru ? " просрочено" : " überfällig"}` : ""}`,
     ),
   );
 
@@ -588,23 +753,34 @@ export function orders(root, ctx) {
   const lines = [...new Set(series.map((s) => s.m).filter(Boolean))];
   const custSel = E(
     "select",
-    { "aria-label": "Kunde", value: ui.newCustomer },
-    E("option", { value: "", selected: !ui.newCustomer }, "Neuer Kunde …"),
+    { "aria-label": ru ? "Клиент" : "Kunde", value: ui.newCustomer },
+    E(
+      "option",
+      { value: "", selected: !ui.newCustomer },
+      ru ? "Новый клиент …" : "Neuer Kunde …",
+    ),
     [...d.customers]
       .sort((a, b) => a.name.localeCompare(b.name, "de"))
       .map((c) =>
         E("option", { value: c.id, selected: c.id === ui.newCustomer }, c.name),
       ),
   );
-  const nName = input({ placeholder: "Name", autocomplete: "off" });
-  const nContact = input({ placeholder: "Telefon oder E-Mail" });
-  const nAddress = input({ placeholder: "Anschrift (für Versand)" });
+  const nName = input({
+    placeholder: ru ? "Имя" : "Name",
+    autocomplete: "off",
+  });
+  const nContact = input({
+    placeholder: ru ? "Телефон или e-mail" : "Telefon oder E-Mail",
+  });
+  const nAddress = input({
+    placeholder: ru ? "Адрес (для отправки)" : "Anschrift (für Versand)",
+  });
   const newBox = E(
     "div",
     { class: "row", hidden: !!ui.newCustomer },
-    field("Name", nName),
-    field("Kontakt", nContact),
-    field("Anschrift", nAddress),
+    field(ru ? "Имя" : "Name", nName),
+    field(ru ? "Контакт" : "Kontakt", nContact),
+    field(ru ? "Адрес" : "Anschrift", nAddress),
   );
   custSel.addEventListener("change", () => {
     ui.newCustomer = custSel.value;
@@ -617,14 +793,14 @@ export function orders(root, ctx) {
     value: "1",
     inputmode: "numeric",
   });
-  const nLine = input({ list: listId, placeholder: "beliebig" });
+  const nLine = input({ list: listId, placeholder: ru ? "любая" : "beliebig" });
   const nDue = input({ type: "date" });
   const nUnit = input({ inputmode: "decimal", placeholder: "0,00" });
   const nMode = select(MODE, "pickup");
-  const nNote = input({ placeholder: "optional" });
+  const nNote = input({ placeholder: ru ? "необязательно" : "optional" });
   const create = () =>
     act(() => {
-      const qty = int(nQty.value, 1, 999, "Menge");
+      const qty = int(nQty.value, 1, 999, ru ? "Количество" : "Menge");
       const unit = parseMoney(nUnit.value);
       let customer = custSel.value;
       const seq = data(extra).seq;
@@ -656,7 +832,7 @@ export function orders(root, ctx) {
         );
         ui.open.add(o.id);
         ui.newCustomer = customer;
-        return `Bestellung B-${o.no} für ${cname(customer)} angelegt`;
+        return `${ru ? "Заказ B-" : "Bestellung B-"}${o.no}${ru ? " для клиента " : " für "}${cname(customer)}${ru ? " создан" : " angelegt"}`;
       } catch (e) {
         if (!custSel.value) {
           deleteCustomer(extra, customer);
@@ -668,43 +844,47 @@ export function orders(root, ctx) {
   const newOrder = E(
     "section",
     {},
-    E("h3", {}, "Neue Bestellung"),
-    E("div", { class: "row" }, field("Kunde", custSel)),
+    E("h3", {}, ru ? "Новый заказ" : "Neue Bestellung"),
+    E("div", { class: "row" }, field(ru ? "Клиент" : "Kunde", custSel)),
     newBox,
     E(
       "div",
       { class: "row" },
-      field("Menge", nQty),
-      field("Wunschlinie", nLine),
-      field("Liefertermin", nDue),
-      field("Preis je Königin (€)", nUnit),
-      field("Lieferart", nMode),
+      field(ru ? "Количество" : "Menge", nQty),
+      field(ru ? "Желаемая линия" : "Wunschlinie", nLine),
+      field(ru ? "Срок поставки" : "Liefertermin", nDue),
+      field(ru ? "Цена за матку (€)" : "Preis je Königin (€)", nUnit),
+      field(ru ? "Способ получения" : "Lieferart", nMode),
     ),
-    E("div", { class: "row" }, field("Notiz", nNote)),
+    E("div", { class: "row" }, field(ru ? "Заметка" : "Notiz", nNote)),
     E(
       "datalist",
       { id: listId },
       lines.map((m) => E("option", { value: m })),
     ),
-    E("div", { class: "row" }, button("Bestellung anlegen", "primary", create)),
+    E(
+      "div",
+      { class: "row" },
+      button(ru ? "Создать заказ" : "Bestellung anlegen", "primary", create),
+    ),
   );
 
   // Liste
   const filterSel = select(
     {
-      active: "Zu erledigen",
-      handed: "Abgegeben",
-      cancelled: "Storniert",
-      all: "Alle",
+      active: ru ? "В работе" : "Zu erledigen",
+      handed: ru ? "Передано" : "Abgegeben",
+      cancelled: ru ? "Отменено" : "Storniert",
+      all: ru ? "Все" : "Alle",
     },
     ui.filter,
-    { "aria-label": "Filter" },
+    { "aria-label": ru ? "Фильтр" : "Filter" },
   );
   const search = input({
     type: "search",
-    placeholder: "Kunde, Linie, Königin …",
+    placeholder: ru ? "Клиент, линия, матка …" : "Kunde, Linie, Königin …",
     value: ui.q,
-    "aria-label": "Suche",
+    "aria-label": ru ? "Поиск" : "Suche",
   });
   const list = E("div", {});
   const renderList = () => {
@@ -746,8 +926,12 @@ export function orders(root, ctx) {
               "p",
               { class: "note" },
               d.orders.length
-                ? "Keine passenden Bestellungen."
-                : "Noch keine Bestellungen.",
+                ? ru
+                  ? "Подходящих заказов нет."
+                  : "Keine passenden Bestellungen."
+                : ru
+                  ? "Заказов пока нет."
+                  : "Noch keine Bestellungen.",
             ),
           ]),
     );
@@ -769,13 +953,13 @@ export function orders(root, ctx) {
     const change = (k, parse, label) => (ev) =>
       act(() => {
         updateOrder(extra, o.id, { [k]: parse(ev.target.value) });
-        return `B-${o.no}: ${label} geändert`;
+        return `B-${o.no}: ${label}${ru ? " изменено" : " geändert"}`;
       });
     const same = (v) => v;
     const summary = E(
       "summary",
       {},
-      `B-${o.no} · ${cname(o.customer)} · ${o.qty}× ${o.line || "beliebige Linie"} · ${o.due ? `bis ${fmtDate(o.due)}` : "ohne Termin"} · ${STATE[st]}${late ? " · überfällig" : ""} · ${o.paid === "paid" ? "bezahlt" : `${money(outstanding(o))} offen`}`,
+      `B-${o.no} · ${cname(o.customer)} · ${o.qty}× ${o.line || (ru ? "любая линия" : "beliebige Linie")} · ${o.due ? `${ru ? "до " : "bis "}${fmtDate(o.due)}` : ru ? "без срока" : "ohne Termin"} · ${STATE[st]}${late ? (ru ? " · просрочено" : " · überfällig") : ""} · ${o.paid === "paid" ? (ru ? "оплачено" : "bezahlt") : `${money(outstanding(o))}${ru ? " к оплате" : " offen"}`}`,
     );
     const body = [];
     body.push(
@@ -783,48 +967,60 @@ export function orders(root, ctx) {
         "div",
         { class: "row" },
         field(
-          "Menge",
+          ru ? "Количество" : "Menge",
           input({
             type: "number",
             min: Math.max(1, o.reserved.length),
             max: 999,
             value: String(o.qty),
             disabled: !pre,
-            onchange: change("qty", Number, "Menge"),
+            onchange: change("qty", Number, ru ? "Количество" : "Menge"),
           }),
         ),
         field(
-          "Wunschlinie",
+          ru ? "Желаемая линия" : "Wunschlinie",
           input({
             value: o.line,
             list: listId,
             disabled: !pre,
-            onchange: change("line", same, "Wunschlinie"),
+            onchange: change(
+              "line",
+              same,
+              ru ? "Желаемая линия" : "Wunschlinie",
+            ),
           }),
         ),
         field(
-          "Liefertermin",
+          ru ? "Срок поставки" : "Liefertermin",
           input({
             type: "date",
             value: o.due,
             disabled: !pre,
-            onchange: change("due", same, "Liefertermin"),
+            onchange: change(
+              "due",
+              same,
+              ru ? "Срок поставки" : "Liefertermin",
+            ),
           }),
         ),
         field(
-          "Preis je Königin (€)",
+          ru ? "Цена за матку (€)" : "Preis je Königin (€)",
           input({
             inputmode: "decimal",
             value: money(o.unit).replace(" €", ""),
             disabled: !editable,
-            onchange: change("unit", parseMoney, "Preis"),
+            onchange: change("unit", parseMoney, ru ? "Цена" : "Preis"),
           }),
         ),
         field(
-          "Lieferart",
+          ru ? "Способ получения" : "Lieferart",
           select(MODE, o.delivery, {
             disabled: !pre,
-            onchange: change("delivery", same, "Lieferart"),
+            onchange: change(
+              "delivery",
+              same,
+              ru ? "Способ получения" : "Lieferart",
+            ),
           }),
         ),
       ),
@@ -834,26 +1030,30 @@ export function orders(root, ctx) {
         "div",
         { class: "row" },
         field(
-          "Zahlung",
+          ru ? "Оплата" : "Zahlung",
           select(PAID, o.paid, {
             disabled: !editable,
-            onchange: change("paid", same, "Zahlung"),
+            onchange: change("paid", same, ru ? "Оплата" : "Zahlung"),
           }),
         ),
         o.paid === "partial" &&
           field(
-            "Anzahlung (€)",
+            ru ? "Предоплата (€)" : "Anzahlung (€)",
             input({
               inputmode: "decimal",
               value: money(o.deposit).replace(" €", ""),
               disabled: !editable,
-              onchange: change("deposit", parseMoney, "Anzahlung"),
+              onchange: change(
+                "deposit",
+                parseMoney,
+                ru ? "Предоплата" : "Anzahlung",
+              ),
             }),
           ),
         E(
           "p",
           { class: "note" },
-          `Summe ${money(total(o))} · offen ${money(outstanding(o))}`,
+          `${ru ? "Итого " : "Summe "}${money(total(o))}${ru ? " · к оплате " : " · offen "}${money(outstanding(o))}`,
         ),
       ),
     );
@@ -864,23 +1064,31 @@ export function orders(root, ctx) {
           "div",
           { class: "row" },
           field(
-            "Versandstatus",
+            ru ? "Статус отправки" : "Versandstatus",
             select(
               SHIP,
               o.ship,
               {
                 disabled: !editable,
-                onchange: change("ship", same, "Versandstatus"),
+                onchange: change(
+                  "ship",
+                  same,
+                  ru ? "Статус отправки" : "Versandstatus",
+                ),
               },
               keys,
             ),
           ),
           field(
-            "Sendungsnummer",
+            ru ? "Трек-номер" : "Sendungsnummer",
             input({
               value: o.tracking,
               disabled: !editable,
-              onchange: change("tracking", same, "Sendungsnummer"),
+              onchange: change(
+                "tracking",
+                same,
+                ru ? "Трек-номер" : "Sendungsnummer",
+              ),
             }),
           ),
         ),
@@ -891,11 +1099,11 @@ export function orders(root, ctx) {
         "div",
         { class: "row" },
         field(
-          "Notiz",
+          ru ? "Заметка" : "Notiz",
           input({
             value: o.note,
             disabled: !editable,
-            onchange: change("note", same, "Notiz"),
+            onchange: change("note", same, ru ? "Заметка" : "Notiz"),
           }),
         ),
       ),
@@ -907,10 +1115,12 @@ export function orders(root, ctx) {
         "p",
         { class: "note" },
         o.handed
-          ? `Abgegeben am ${fmtDate(o.handed)}: ${o.reserved.length} Königinnen`
+          ? `${ru ? "Передано " : "Abgegeben am "}${fmtDate(o.handed)}: ${o.reserved.length}${ru ? " маток" : " Königinnen"}`
           : o.cancelled
-            ? "Storniert – keine Reservierungen."
-            : `Reserviert ${o.reserved.length} von ${o.qty}`,
+            ? ru
+              ? "Отменено – резервов нет."
+              : "Storniert – keine Reservierungen."
+            : `${ru ? "Зарезервировано " : "Reserviert "}${o.reserved.length}${ru ? " из " : " von "}${o.qty}`,
       ),
     );
     for (const key of o.reserved) {
@@ -921,18 +1131,25 @@ export function orders(root, ctx) {
           E(
             "span",
             {},
-            seriesLabel(series, key) + (laying.has(key) ? " · in Eilage" : ""),
+            seriesLabel(series, key) +
+              (laying.has(key)
+                ? ru
+                  ? " · с яйцекладкой"
+                  : " · in Eilage"
+                : ""),
           ),
           active(o) &&
             button(
-              "Lösen",
+              ru ? "Снять" : "Lösen",
               "secondary",
               () =>
                 act(() => {
                   release(extra, o.id, key);
-                  return `Reservierung ${key} gelöst`;
+                  return `${ru ? "Резерв " : "Reservierung "}${key}${ru ? " снят" : " gelöst"}`;
                 }),
-              { "aria-label": `Reservierung ${key} lösen` },
+              {
+                "aria-label": `${ru ? "Резерв " : "Reservierung "}${key}${ru ? " снять" : " lösen"}`,
+              },
             ),
         ),
       );
@@ -942,12 +1159,12 @@ export function orders(root, ctx) {
       if (free.length) {
         const pick = E(
           "select",
-          { "aria-label": "Tochter wählen" },
+          { "aria-label": ru ? "Выбрать дочь" : "Tochter wählen" },
           free.map((c) =>
             E(
               "option",
               { value: c.key },
-              `${seriesLabel(series, c.key)}${c.laying ? " · in Eilage" : ""}${c.watch ? " · beobachten" : ""}${c.match ? "" : " · andere Linie"}`,
+              `${seriesLabel(series, c.key)}${c.laying ? (ru ? " · с яйцекладкой" : " · in Eilage") : ""}${c.watch ? (ru ? " · наблюдать" : " · beobachten") : ""}${c.match ? "" : ru ? " · другая линия" : " · andere Linie"}`,
             ),
           ),
         );
@@ -955,23 +1172,32 @@ export function orders(root, ctx) {
           E(
             "div",
             { class: "row" },
-            field("Tochter", pick),
-            button("Reservieren", "secondary", () =>
+            field(ru ? "Дочь" : "Tochter", pick),
+            button(ru ? "Зарезервировать" : "Reservieren", "secondary", () =>
               act(() => {
                 reserve(extra, series, o.id, pick.value);
-                return `Königin ${pick.value} für B-${o.no} reserviert`;
+                return `${ru ? "Матка " : "Königin "}${pick.value}${ru ? " для B-" : " für B-"}${o.no}${ru ? " в резерве" : " reserviert"}`;
               }),
             ),
-            button("Automatisch auffüllen", "secondary", () =>
-              act(() => {
-                const a = autoReserve(extra, series, laying, o.id);
-                return `${a.length} Königinnen für B-${o.no} reserviert`;
-              }),
+            button(
+              ru ? "Заполнить автоматически" : "Automatisch auffüllen",
+              "secondary",
+              () =>
+                act(() => {
+                  const a = autoReserve(extra, series, laying, o.id);
+                  return `${a.length}${ru ? " маток для B-" : " Königinnen für B-"}${o.no}${ru ? " в резерве" : " reserviert"}`;
+                }),
             ),
           ),
         );
       } else
-        body.push(E("p", { class: "note" }, "Keine freie Tochter verfügbar."));
+        body.push(
+          E(
+            "p",
+            { class: "note" },
+            ru ? "Нет свободных дочерей." : "Keine freie Tochter verfügbar.",
+          ),
+        );
     }
 
     // Aktionen
@@ -979,30 +1205,38 @@ export function orders(root, ctx) {
     if (active(o)) {
       acts.push(
         button(
-          o.delivery === "ship" ? "Abgeben & versenden" : "Abgeben",
+          o.delivery === "ship"
+            ? ru
+              ? "Передать и отправить"
+              : "Abgeben & versenden"
+            : ru
+              ? "Передать"
+              : "Abgeben",
           "primary",
           () =>
             act(() => {
               if (
                 !ask(
-                  `B-${o.no}: ${o.reserved.length} Königinnen als verkauft markieren?`,
+                  `B-${o.no}: ${o.reserved.length}${ru ? " маток — отметить как проданных?" : " Königinnen als verkauft markieren?"}`,
                 )
               )
                 return null;
               handOver(extra, ctx.boxes, o.id, today);
-              return `B-${o.no} an ${cname(o.customer)} abgegeben`;
+              return `B-${o.no}${ru ? " для клиента " : " an "}${cname(o.customer)}${ru ? " передан" : " abgegeben"}`;
             }),
           { disabled: o.reserved.length !== o.qty },
         ),
       );
     }
     acts.push(
-      button("Beleg drucken", "secondary", () =>
+      button(ru ? "Печать квитанции" : "Beleg drucken", "secondary", () =>
         act(() => {
           const w = doc.defaultView?.open("", "_blank");
           if (!w)
             fail(
-              "Druckfenster blockiert. Bitte Pop-ups für den Belegdruck erlauben.",
+              ru
+                ? "Окно печати заблокировано. Разрешите всплывающие окна для печати квитанции."
+                : "Druckfenster blockiert. Bitte Pop-ups für den Belegdruck erlauben.",
             );
           w.document.open();
           w.document.write(receiptHtml(extra, series, o.id, today));
@@ -1015,31 +1249,40 @@ export function orders(root, ctx) {
     );
     if (active(o))
       acts.push(
-        button("Stornieren", "secondary", () =>
+        button(ru ? "Отменить" : "Stornieren", "secondary", () =>
           act(() => {
-            if (!ask(`B-${o.no} stornieren? Reservierungen werden frei.`))
+            if (
+              !ask(
+                `B-${o.no}${ru ? " — отменить? Резервы освободятся." : " stornieren? Reservierungen werden frei."}`,
+              )
+            )
               return null;
             cancelOrder(extra, o.id);
-            return `B-${o.no} storniert`;
+            return `B-${o.no}${ru ? " отменён" : " storniert"}`;
           }),
         ),
       );
     if (o.cancelled)
       acts.push(
-        button("Wieder öffnen", "secondary", () =>
+        button(ru ? "Открыть снова" : "Wieder öffnen", "secondary", () =>
           act(() => {
             reopenOrder(extra, o.id);
-            return `B-${o.no} wieder geöffnet`;
+            return `B-${o.no}${ru ? " снова открыт" : " wieder geöffnet"}`;
           }),
         ),
       );
     if (!o.handed && !o.reserved.length)
       acts.push(
-        button("Löschen", "secondary", () =>
+        button(ru ? "Удалить" : "Löschen", "secondary", () =>
           act(() => {
-            if (!ask(`B-${o.no} endgültig löschen?`)) return null;
+            if (
+              !ask(
+                `B-${o.no}${ru ? " — удалить окончательно?" : " endgültig löschen?"}`,
+              )
+            )
+              return null;
             deleteOrder(extra, o.id);
-            return `B-${o.no} gelöscht`;
+            return `B-${o.no}${ru ? " удалён" : " gelöscht"}`;
           }),
         ),
       );
@@ -1061,7 +1304,7 @@ export function orders(root, ctx) {
       const upd = (k, label) => (ev) =>
         act(() => {
           updateCustomer(extra, c.id, { [k]: ev.target.value });
-          return `Kunde ${c.name}: ${label} geändert`;
+          return `${ru ? "Клиент " : "Kunde "}${c.name}: ${label}${ru ? " изменено" : " geändert"}`;
         });
       return E(
         "details",
@@ -1069,26 +1312,38 @@ export function orders(root, ctx) {
         E(
           "summary",
           {},
-          `${c.name} · ${own.length} Bestellungen · ${money(own.reduce((n, o) => n + outstanding(o), 0))} offen`,
+          `${c.name} · ${own.length}${ru ? " заказов · " : " Bestellungen · "}${money(own.reduce((n, o) => n + outstanding(o), 0))}${ru ? " к оплате" : " offen"}`,
         ),
         E(
           "div",
           { class: "row" },
           field(
-            "Name",
-            input({ value: c.name, onchange: upd("name", "Name") }),
+            ru ? "Имя" : "Name",
+            input({
+              value: c.name,
+              onchange: upd("name", ru ? "Имя" : "Name"),
+            }),
           ),
           field(
-            "Kontakt",
-            input({ value: c.contact, onchange: upd("contact", "Kontakt") }),
+            ru ? "Контакт" : "Kontakt",
+            input({
+              value: c.contact,
+              onchange: upd("contact", ru ? "Контакт" : "Kontakt"),
+            }),
           ),
           field(
-            "Anschrift",
-            input({ value: c.address, onchange: upd("address", "Anschrift") }),
+            ru ? "Адрес" : "Anschrift",
+            input({
+              value: c.address,
+              onchange: upd("address", ru ? "Адрес" : "Anschrift"),
+            }),
           ),
           field(
-            "Notiz",
-            input({ value: c.note, onchange: upd("note", "Notiz") }),
+            ru ? "Заметка" : "Notiz",
+            input({
+              value: c.note,
+              onchange: upd("note", ru ? "Заметка" : "Notiz"),
+            }),
           ),
         ),
         own.length
@@ -1100,12 +1355,16 @@ export function orders(root, ctx) {
           : E(
               "div",
               { class: "row" },
-              button("Kunde löschen", "secondary", () =>
-                act(() => {
-                  if (!ask(`${c.name} löschen?`)) return null;
-                  deleteCustomer(extra, c.id);
-                  return `Kunde ${c.name} gelöscht`;
-                }),
+              button(
+                ru ? "Удалить клиента" : "Kunde löschen",
+                "secondary",
+                () =>
+                  act(() => {
+                    if (!ask(`${c.name}${ru ? " — удалить?" : " löschen?"}`))
+                      return null;
+                    deleteCustomer(extra, c.id);
+                    return `${ru ? "Клиент " : "Kunde "}${c.name}${ru ? " удалён" : " gelöscht"}`;
+                  }),
               ),
             ),
       );
@@ -1113,13 +1372,15 @@ export function orders(root, ctx) {
   const customers = E(
     "section",
     {},
-    E("h3", {}, `Kunden (${d.customers.length})`),
+    E("h3", {}, `${ru ? "Клиенты (" : "Kunden ("}${d.customers.length})`),
     cards.length
       ? cards
       : E(
           "p",
           { class: "note" },
-          "Kunden entstehen mit der ersten Bestellung.",
+          ru
+            ? "Клиенты появляются с первым заказом."
+            : "Kunden entstehen mit der ersten Bestellung.",
         ),
   );
 
@@ -1131,12 +1392,12 @@ export function orders(root, ctx) {
     E(
       "section",
       {},
-      E("h3", {}, "Bestellungen"),
+      E("h3", {}, ru ? "Заказы" : "Bestellungen"),
       E(
         "div",
         { class: "row" },
-        field("Anzeigen", filterSel),
-        field("Suche", search),
+        field(ru ? "Показать" : "Anzeigen", filterSel),
+        field(ru ? "Поиск" : "Suche", search),
       ),
       list,
     ),

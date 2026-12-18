@@ -11,7 +11,7 @@ import { EntryPhotos, SavedPhotos } from "./entry-photos";
 import type { WebAccount } from "../lib/web-sync";
 import { useDesktop } from "../hooks/use-desktop";
 import { FirstEntry } from "./first-entry";
-import { useDrafts, type Draft } from "../hooks/use-drafts";
+import { useDrafts, usePhotoDrafts, type Draft } from "../hooks/use-drafts";
 import { Sheet } from "./sheet";
 import { Icon } from "./app-icon";
 import type { liveScribe as LiveScribeFn } from "../lib/live-scribe";
@@ -40,7 +40,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const editTrigger = useRef<string | null>(null);
   const { hive, error, setError } = manager;
   type Tab = (typeof tabs)[number][0];
-  const [requestedView, setView] = useState<Tab | "settings">("record");
+  const [requestedView, setView] = useState<Tab | "settings" | "start">("start");
   const [directAccount, setDirectAccount] = useState(false);
   const [travel, setTravel] = useState(0);
   const settingsOrigin = useRef<Tab>("hives");
@@ -50,7 +50,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const draft = editing ? editDraft : (Object.hasOwn(drafts, hive.id) ? drafts[hive.id] : empty);
   const dictated = !editing && drafts[hive.id]?.dictated;
   const review = dictated && !!draft.next;
-  const [pictures, setPictures] = useState<Record<string, string[]>>({});
+  const { pictures, setPictures, photosUnavailable, photosLoaded } = usePhotoDrafts(account?.userId, manager.ready, manager.data.hives);
   const [processing, setProcessing] = useState(false);
   const photos = !editing && Object.hasOwn(pictures, hive.id) ? pictures[hive.id] : [];
   const photoLabel = t("Фото осмотра", "Foto der Durchsicht");
@@ -63,6 +63,9 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     field: keyof Draft;
     phase: "pending" | "recording" | "transcribing";
   }>();
+  const [planHive, setPlanHive] = useState("");
+  const [draftMenu, setDraftMenu] = useState<"options" | "discard">();
+  const manualPlan = !editing && planHive === hive.id;
   const [discard, setDiscard] = useState(false);
   const [saved, setSaved] = useState("");
   const [assignment, setAssignment] = useState<{ id: string; original: string; result: Draft }>();
@@ -72,7 +75,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const [seconds, setSeconds] = useState(0);
   const recording = dictation?.phase === "recording";
   const transcribing = dictation?.phase === "transcribing";
-  const busy = !!dictation || processing;
+  const busy = !!dictation || processing || !photosLoaded;
   const [saveErrorField, setSaveErrorField] = useState<keyof Draft>("done");
   const [recordError, setRecordError] = useState<{ field: keyof Draft; message: string }>();
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -120,15 +123,15 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   }, [preview, transcribing]);
   const dirty = editing && (draft.done !== editing.done || draft.next !== editing.next);
   const wide = useDesktop();
-  const desktop = wide && !(busy && !editing && requestedView === "record");
-  const view = desktop && requestedView === "record" ? "notes" : requestedView;
+  const desktop = wide && !((dictation || processing) && !editing && requestedView === "start");
+  const view = requestedView === "start" ? (desktop ? "notes" : "record") : requestedView;
   const entry = view === "record" || !!editing;
   const returnTo = useRef(0);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
       navigator.serviceWorker.register("/sw.js").then(async () => {
-        if (account) return;
+        if (account?.offline) return;
         // Warm the local tools only after the worker can cache their chunks.
         await navigator.serviceWorker.ready;
         if (!navigator.serviceWorker.controller) {
@@ -168,11 +171,11 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   }, []);
 
   useEffect(() => {
-    if (!dirty && !busy && !Object.values(pictures).some(p => p.length)) return;
+    if (!dirty && !busy && !photosUnavailable) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, busy, pictures]);
+  }, [dirty, busy, photosUnavailable]);
 
   useEffect(() => {
     if (!manager.ready && busy) cancelWait();
@@ -280,7 +283,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     const done = draft.done.trim() || (!draft.next.trim() && attachment ? photoLabel : "");
     const next = draft.next.trim();
     // Respect explicit corrections and edits. Only classify the free-form notebook.
-    const parts = !editing && !dictated && !next && done ? classifyDictation(done, "done") : undefined;
+    const parts = !editing && !manualPlan && !dictated && !next && done ? classifyDictation(done, "done") : undefined;
     const result = parts?.next ? { done: parts.done, next: parts.done ? parts.next : done } : { done, next };
     const id = manager.saveNote(result.done, result.next, editing, attachment);
     if (attachment && !id && photoApi) void photoApi.removeAlbum(account?.userId, attachment.id).catch(() => undefined);
@@ -289,6 +292,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       setSaveErrorField(lastInput.current);
       return;
     }
+    setPlanHive("");
     if (!editing) setDrafts((all) => ({ ...all, [hive.id]: empty }));
     else if (query.trim()) setEditedResult(id);
     const original = parts?.next ? done : matchesSpeech ? spoken.original : "";
@@ -563,11 +567,16 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
 
   const last = manager.hiveNotes[0];
   const today = new Date();
-  const singleField = !editing && !review && !draft.next;
+  const singleField = !editing && !review && !manualPlan && !draft.next;
   const time = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
   const editedHive = editing ? manager.visible.find(item => item.id === editing.hiveId) : hive;
   const sidebar = desktop && view !== "settings";
   const journalActions = <>
+    {desktop && view === "notes" && !inTrash && (
+      <button className="new-inspection honey" disabled={busy} onClick={() => navigate("record")}>
+        <Icon name={draftText ? "edit" : "plus"} size={18} />{entryAction}
+      </button>
+    )}
     {account && <AccountStatus manager={manager} disabled={busy} open={showAccount} />}
     <button type="button" className="gear" disabled={busy} aria-label={t("Настройки", "Einstellungen")}
       onPointerEnter={() => { void import("./settings"); }}
@@ -605,9 +614,9 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
           </header>
       )}
 
-      {account && <GuestImport manager={manager} />}
+      {account && !account.offline && <GuestImport manager={manager} />}
       {view === "settings" && <Settings initialAccount={directAccount} manager={manager} back={() => navigate(settingsOrigin.current)} />}
-      {view === "hives" && <HiveSelector desktop={desktop} manager={manager} entryAction={entryAction} navigate={navigate} />}
+      {view === "hives" && <HiveSelector manager={manager} entryAction={entryAction} navigate={navigate} />}
       {view === "notes" && (!editing || desktop) && (
           <NoteHistory
             desktop={desktop}
@@ -645,6 +654,10 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       )}
     </>
   );
+  const entryOptions = <button type="button" className="entry-options" disabled={busy}
+    aria-label={t("Параметры записи", "Eintragsoptionen")} onClick={() => setDraftMenu("options")}>
+    <img alt="" src="/bee.svg" width="30" height="30" />
+  </button>;
   function renderField(field: keyof Draft): React.ReactElement {
     const label =
       field === "done" ? t("Сделано", "Erledigt") : t("Следующий осмотр", "Nächste Durchsicht");
@@ -659,7 +672,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
         <div className={active ? "entry-field dictating" : "entry-field"}>
           {(singleField || review) && field === "done" && <div className="notebook-date" suppressHydrationWarning>
             {today.toLocaleDateString(manager.locale.language === "ru" ? "ru-RU" : "de-DE", { weekday: "long", day: "numeric", month: "long" })}
-            <img alt="" src="/bee.svg" width="30" height="30" />
+            {entryOptions}
           </div>}
           {!singleField && <label htmlFor={field}>
             <span className={field}><Icon name={field === "done" ? "check" : "next"} size={18} /></span>
@@ -784,9 +797,12 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       )}
       {entry && (
         <section className={review ? "recorder notebook review" : singleField ? "recorder notebook" : "recorder"}>
+          {!editing && !singleField && !review && <div className="notebook-date">
+            {t("Осмотр", "Durchsicht")}{entryOptions}
+          </div>}
           {renderField("done")}
-          {!singleField && !review && (!desktop || editing?.next || draft.next) && renderField("next")}
-          {unavailable && !editing && <p role="status">{t("Сохраните запись перед выходом.", "Speichere den Eintrag, bevor du die Seite verlässt.")}</p>}
+          {!singleField && !review && renderField("next")}
+          {(unavailable || photosUnavailable) && !editing && <p role="status">{t("Сохраните запись перед выходом.", "Speichere den Eintrag, bevor du die Seite verlässt.")}</p>}
           {!canSave && (
             <span id="entry-hint" hidden>
               {processing ? t("Обработка фото…", "Foto wird verarbeitet …") : busy ? t("Дождитесь окончания диктовки.", "Warte, bis das Diktat abgeschlossen ist.")
@@ -814,10 +830,44 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
         manage={handleToggleManage} disabled={!!editing || busy} />}
       {sidebar ? (
         <>
-          <div className="journal-workspace" inert={!!editing}>{journal}</div>
+          <div className="journal-workspace" inert={!!editing}>
+            {view === "record" && <div className="desktop-inspection">
+              <header>
+                <button className="gear" disabled={busy} aria-label={t("Назад", "Zurück")} onClick={() => navigate("notes")}>
+                  <Icon name="back" />
+                </button>
+                <h1>{t("Улей", "Volk")} {manager.displayName(hive)}</h1>
+              </header>
+              {composer}
+            </div>}
+            {journal}
+          </div>
           {editing && <div className="entry-workspace">{composer}</div>}
         </>
       ) : <>{journal}{composer}</>}
+      {draftMenu === "options" && <Sheet t={t} title={t("Параметры записи", "Eintragsoptionen")} close={() => setDraftMenu(undefined)}>
+        <button className="primary honey" onClick={() => {
+          setPlanHive(hive.id);
+          setDraftMenu(undefined);
+          requestAnimationFrame(() => document.getElementById("next")?.focus());
+        }}>{t("Следующий осмотр", "Nächste Durchsicht")}</button>
+        {draftText && <button className="danger" onClick={() => setDraftMenu("discard")}>
+          {t("Удалить черновик", "Entwurf verwerfen")}
+        </button>}
+      </Sheet>}
+      {draftMenu === "discard" && <Sheet t={t} title={t("Удалить черновик?", "Entwurf verwerfen?")} close={() => setDraftMenu(undefined)}>
+        <p>{t("Текст и фотографии черновика будут удалены.", "Text und Fotos dieses Entwurfs werden entfernt.")}</p>
+        <button className="secondary" onClick={() => setDraftMenu(undefined)}>{t("Отмена", "Abbrechen")}</button>
+        <button className="danger" onClick={() => {
+          setDrafts(all => ({ ...all, [hive.id]: empty }));
+          setPictures(all => ({ ...all, [hive.id]: [] }));
+          setSpoken(undefined);
+          setPlanHive("");
+          setDraftMenu(undefined);
+          setRecordError(undefined);
+          setError("");
+        }}>{t("Удалить", "Verwerfen")}</button>
+      </Sheet>}
       {discard && (
         <Sheet
           t={t}

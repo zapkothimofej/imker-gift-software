@@ -1,3 +1,4 @@
+import { ru } from "./language.js";
 import { addDays } from "./calendar.js";
 export const esc = (v) =>
   String(v ?? "").replace(
@@ -8,12 +9,12 @@ export const esc = (v) =>
       ],
   );
 export const statusNames = {
-  watch: "In Beobachtung",
-  hive: "Eingesetzt",
-  sold: "Abgegeben",
-  lost: "Verloren",
-  missing: "Keine Rückmeldung",
-  waiting: "Noch ohne Eilage",
+  watch: ru ? "Под наблюдением" : "In Beobachtung",
+  hive: ru ? "Подсажена" : "Eingesetzt",
+  sold: ru ? "Передана" : "Abgegeben",
+  lost: ru ? "Потеряна" : "Verloren",
+  missing: ru ? "Нет ответа" : "Keine Rückmeldung",
+  waiting: ru ? "Яйцекладки пока нет" : "Noch ohne Eilage",
 };
 export const active = (extra, key) =>
   !["lost", "sold", "hive"].includes(extra.status[key]);
@@ -22,7 +23,10 @@ export const queenName = (s, n) =>
   "K" + String(s.id).padStart(2, "0") + "–" + String(n).padStart(2, "0");
 export function validateField(extra, series, boxes, queens) {
   const check = (v) => {
-    if (!v) throw Error("Ungültige Betriebsdaten");
+    if (!v)
+      throw Error(
+        ru ? "Некорректные данные пасеки" : "Ungültige Betriebsdaten",
+      );
   };
   const text = (t) => typeof t === "string" && t.length <= 3000;
   const date = (d) => addDays(d, 0) === d;
@@ -98,12 +102,20 @@ export function batch(ctx, s, nums, status, group, blocked) {
     !nums.length ||
     nums.some((n) => !Number.isInteger(n) || n < 1 || n > s.count)
   )
-    throw Error("Bitte gültige Töchter wählen.");
+    throw Error(
+      ru
+        ? "Выберите существующих дочерних маток."
+        : "Bitte gültige Töchter wählen.",
+    );
   if (status && !Object.hasOwn(statusNames, status))
-    throw Error("Unbekannter Verbleib");
+    throw Error(ru ? "Неизвестный статус" : "Unbekannter Verbleib");
   const keys = nums.map((n) => keyFor(s, n));
   if (status && keys.some((k) => blocked(k)))
-    throw Error("Reservierung oder Abgabe zuerst im Auftrag klären.");
+    throw Error(
+      ru
+        ? "Сначала проверьте бронирование или передачу в заказе."
+        : "Reservierung oder Abgabe zuerst im Auftrag klären.",
+    );
   for (const k of keys) {
     if (group !== null) {
       if (group) ctx.extra.groups[k] = group;
@@ -146,15 +158,25 @@ export function outcomes(s) {
 // result from an unmentioned quantity, an ambiguous phrase or a negation.
 export function countProposal(text, acceptance) {
   const source = text.toLocaleLowerCase("de-DE");
+  if (/(?:^|\s)(?:не|нет|около|примерно|или|почти|до)(?=\s|$)/u.test(source))
+    return {};
   if (
     /\b(nicht|kein\w*|ungefähr|etwa|vielleicht|circa|knapp|fast|oder|bis)\b/u.test(
       source,
     )
   )
     return {};
-  const labels = acceptance
-    ? { yes: "angenommen", no: "abgelehnt", damaged: "beschädigt" }
-    : { yes: "geschlüpft", no: "ausgefallen", damaged: "beschädigt" };
+  const labels = /[а-яё]/u.test(source)
+    ? acceptance
+      ? { yes: "принято", no: "отклонено", damaged: "повреждено" }
+      : {
+          yes: "вышло",
+          no: "(?:погибла|погибло|погибли)",
+          damaged: "повреждено",
+        }
+    : acceptance
+      ? { yes: "angenommen", no: "abgelehnt", damaged: "beschädigt" }
+      : { yes: "geschlüpft", no: "ausgefallen", damaged: "beschädigt" };
   const result = {};
   for (const [key, label] of Object.entries(labels)) {
     const matches = [

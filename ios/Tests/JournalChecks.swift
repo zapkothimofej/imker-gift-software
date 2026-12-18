@@ -11,6 +11,25 @@ import Foundation
   }
 
   @MainActor static func main() async throws {
+    if CommandLine.arguments.contains("--search") {
+      let rows = try JSONDecoder().decode(
+        [[String]].self, from: FileHandle.standardInput.readDataToEndOfFile())
+      let today = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 12))!
+      let results = rows.map { row in
+        let note = Note(hiveId: "h", done: row[3], next: row[4], createdAt: row[2])
+        return JournalSearch(row[1], today: today).matches(note)
+      }
+      FileHandle.standardOutput.write(try JSONEncoder().encode(results))
+      return
+    }
+    if CommandLine.arguments.contains("--receive") {
+      let pair = try JSONDecoder().decode(
+        [Journal].self, from: FileHandle.standardInput.readDataToEndOfFile())
+      let received = try pair[0].validated()
+      precondition(received.containsAll(of: pair[1]))
+      FileHandle.standardOutput.write(try JSONEncoder().encode(received))
+      return
+    }
     if CommandLine.arguments.contains("--split") {
       struct Sample: Decodable { let text, selected: String }
       let samples = try JSONDecoder().decode(
@@ -28,6 +47,9 @@ import Foundation
     let incoming = try Journal.decodeBackup(FileHandle.standardInput.readDataToEndOfFile())
     precondition(incoming.hives[0].title == "Garten 1" && incoming.notes[0].work == "Brut gesehen")
     let local = Store(account: nil, directory: folder)
+    precondition(local.journal.hives.map(\.id) == (1...8).map { "hive-\($0)" })
+    let fresh = Store(account: "user_fresh", directory: folder)
+    precondition(!fresh.failed && fresh.journal.hives.count == 1)
     try local.addBackup(incoming, fromLocal: false)
     try local.changeHive(local.journal.hives[0], kind: "move")
     try local.revise(local.journal.notes[0], kind: "edit", done: "Королева", next: "")
@@ -78,10 +100,71 @@ import Foundation
     precondition(entry.assignment?.original == example)
     try entry.revise(split, kind: "edit", done: example, next: "")
     precondition(entry.journal.notes[0].work == example && entry.journal.notes[0].plan.isEmpty)
+    try colonyLifecycle(folder.appendingPathComponent("colonies"))
+    try await guestTransfer(folder.appendingPathComponent("guest"))
     try await synchronization(folder)
     try await photos(folder)
     try await failures(folder)
     FileHandle.standardOutput.write(output)
+  }
+
+  @MainActor static func colonyLifecycle(_ folder: URL) throws {
+    let store = Store(account: nil, directory: folder)
+    let id = try store.nameHive("  Obstgarten  ")
+    func colony() -> Hive { store.journal.hives.first { $0.id == id }! }
+    precondition(colony().title == "Obstgarten")
+    do {
+      try store.nameHive("Obstgarten")
+      fatalError("duplicate hive")
+    } catch JournalError.duplicate {}
+    try store.nameHive("Weide", original: colony())
+    let site = Site(name: "Lindenweg", address: "Garten 2", point: .init(lat: 51, lng: 8))
+    try store.changeHive(colony(), kind: "move", site: site)
+    try store.changeHive(colony(), kind: "archive")
+    precondition(!store.journal.activeIDs.contains(id))
+    try store.changeHive(colony(), kind: "restore")
+    precondition(store.journal.activeIDs.contains(id) && colony().site == site)
+    try store.setDraft(Draft(done: "Brut"), hive: id)
+    try store.setDraft(Draft(done: "Futter"), hive: "hive-1")
+    try store.setPhotos([jpeg, jpeg, jpeg], hive: id)
+    let reopened = Store(account: nil, directory: folder)
+    precondition(reopened.drafts[id]?.photoCount == 3 && reopened.drafts["hive-1"]?.done == "Futter")
+    try reopened.setPhotos([jpeg], hive: id)
+    _ = try reopened.saveEntry(hive: id, ru: false)
+    let target = reopened.journal.hives.first { $0.id == id }!
+    precondition(target.title == "Weide" && target.site == site)
+    let backup = try Journal.decodeBackup(JSONEncoder().encode(reopened.journal))
+    try reopened.removeLocalHive(target)
+    precondition(reopened.journal.notes.isEmpty && reopened.drafts["hive-1"]?.done == "Futter")
+    let previous = try reopened.files.backup(reopened.files.previous)
+    precondition(previous == backup)
+    try reopened.addBackup(backup, fromLocal: false)
+    try reopened.addBackup(backup, fromLocal: false)
+    precondition(reopened.journal.notes.count == 1 && reopened.journal.hives.count == 9)
+  }
+
+  @MainActor static func guestTransfer(_ folder: URL) async throws {
+    let local = Store(account: nil, directory: folder)
+    try local.setPhotos([jpeg], hive: "hive-1")
+    let id = try local.saveEntry(hive: "hive-1", ru: false)
+    try local.setDraft(Draft(done: "Privat"), hive: "hive-1")
+    let first = Store(account: "user_first", directory: folder)
+    try first.checkLocalJournal()
+    precondition(first.journal.notes.isEmpty)
+    await first.sync(send: { _ in encoded(#"{"revision":0}"#) }, token: token)
+    try first.checkLocalJournal()
+    precondition(first.journal.notes.first?.id == id && first.pending)
+    precondition(first.files.hasAlbum(id) && first.drafts.isEmpty && local.files.hasAlbum(id))
+    let other = Store(account: "user_second", directory: folder)
+    await other.sync(send: { _ in encoded(#"{"revision":0}"#) }, token: token)
+    try other.checkLocalJournal()
+    precondition(other.localOffer != nil && other.journal.notes.isEmpty && !other.files.hasAlbum(id))
+    try other.importLocalOnce(other.localOffer!)
+    precondition(other.journal.notes.count == 1 && other.files.hasAlbum(id))
+    let again = Store(account: "user_second", directory: folder)
+    await again.sync(send: { echoRequest in try echo(echoRequest, revision: 1) }, token: token)
+    try again.checkLocalJournal()
+    precondition(again.localOffer == nil && again.journal.notes.count == 1)
   }
 
   @MainActor static func synchronization(_ folder: URL) async throws {

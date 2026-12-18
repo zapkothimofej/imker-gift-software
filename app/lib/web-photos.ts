@@ -92,3 +92,17 @@ export async function syncPhotos(
   }
   if (missing) throw new Error("Missing photo");
 }
+
+// A three-part key keeps unsaved pictures separate from syncable two-part albums.
+export function draftAlbums(user: string | undefined) {
+  const prefix = [user ?? "local", "draft"];
+  return transaction<{ hive: string; images: string[] }[]>("readonly", store =>
+    store.getAll(IDBKeyRange.bound(prefix, [...prefix, []])));
+}
+
+export function storeDraftAlbum(user: string | undefined, hive: string, images: string[]) {
+  const id = [user ?? "local", "draft", hive];
+  return images.length
+    ? transaction("readwrite", store => store.put({ hive, images }, id))
+    : transaction("readwrite", store => store.delete(id));
+}

@@ -1,3 +1,4 @@
+import { ru } from "./language.js";
 // Zucht: Stammdaten, Abstammung, Anpaarung und Leistungsprüfung einzelner Königinnen.
 // Browser-ES-Modul ohne Abhängigkeiten. Daten liegen unter ctx.extra.pedigree:
 // { v: 1, queens: { [schlüssel]: Datensatz } }; Schlüssel 'serie-tochter' oder 'm:Mutter'.
@@ -13,47 +14,47 @@ const esc = (v) =>
 
 export const STATUS = {
   "": "—",
-  volk: "im Volk",
-  reserve: "Reserve/Kästchen",
-  abgegeben: "abgegeben",
-  umgeweiselt: "umgeweiselt",
-  verloren: "verloren",
-  tot: "tot",
+  volk: ru ? "в семье" : "im Volk",
+  reserve: ru ? "Резерв/нуклеус" : "Reserve/Kästchen",
+  abgegeben: ru ? "передана" : "abgegeben",
+  umgeweiselt: ru ? "заменена" : "umgeweiselt",
+  verloren: ru ? "потеряна" : "verloren",
+  tot: ru ? "погибла" : "tot",
 };
 export const MARKS = {
   "": "—",
-  plaettchen: "Opalithplättchen",
-  farbe: "Farbpunkt",
-  schnitt: "Flügelschnitt",
-  keine: "ungezeichnet",
+  plaettchen: ru ? "Опалитовая метка" : "Opalithplättchen",
+  farbe: ru ? "Цветная точка" : "Farbpunkt",
+  schnitt: ru ? "Подрезка крыла" : "Flügelschnitt",
+  keine: ru ? "Не мечена" : "ungezeichnet",
 };
 export const COLORS = {
   "": "—",
-  weiss: "weiß",
-  gelb: "gelb",
-  rot: "rot",
-  gruen: "grün",
-  blau: "blau",
+  weiss: ru ? "белый" : "weiß",
+  gelb: ru ? "жёлтый" : "gelb",
+  rot: ru ? "красный" : "rot",
+  gruen: ru ? "зелёный" : "grün",
+  blau: ru ? "синий" : "blau",
 };
 export const MATING = {
   "": "—",
-  stand: "Standbegattung",
-  beleg: "Belegstelle",
-  ki: "Künstliche Besamung",
-  unbekannt: "unbekannt",
+  stand: ru ? "Спаривание на пасеке" : "Standbegattung",
+  beleg: ru ? "Случной пункт" : "Belegstelle",
+  ki: ru ? "Инструментальное осеменение" : "Künstliche Besamung",
+  unbekannt: ru ? "неизвестно" : "unbekannt",
 };
 // Noten nach üblicher Praxis der Leistungsprüfung: 1 schlecht … 4 sehr gut.
 const SCORES = {
-  sanft: "Sanftmut",
-  wabe: "Wabensitz",
-  schwarm: "Schwarmträgheit",
-  winter: "Überwinterung",
+  sanft: ru ? "Миролюбие" : "Sanftmut",
+  wabe: ru ? "Спокойствие на сотах" : "Wabensitz",
+  schwarm: ru ? "Неройливость" : "Schwarmträgheit",
+  winter: ru ? "Зимовка" : "Überwinterung",
 };
 const MEASURES = {
-  honig: ["Honig kg", 0, 500],
-  hyg: ["Hygiene %", 0, 100],
-  varroa: ["Varroa %", 0, 100],
-  staerke: ["Volksstärke Waben", 0, 60],
+  honig: [ru ? "Мёд, кг" : "Honig kg", 0, 500],
+  hyg: [ru ? "Гигиена, %" : "Hygiene %", 0, 100],
+  varroa: [ru ? "Варроа, %" : "Varroa %", 0, 100],
+  staerke: [ru ? "Сила семьи, рамок" : "Volksstärke Waben", 0, 60],
 };
 const PERF_FIELDS = {
   ...SCORES,
@@ -93,21 +94,30 @@ const motherKeyOf = (s) =>
 /* ---------- Prüfung ---------- */
 
 function fail(path, msg) {
-  throw new Error(`Abstammung ungültig (${path}): ${msg}`);
+  throw new Error(
+    `${ru ? "Родословная недействительна (" : "Abstammung ungültig ("}${path}): ${msg}`,
+  );
 }
 function only(o, keys, path) {
-  if (!isObj(o)) fail(path, "Objekt erwartet");
+  if (!isObj(o)) fail(path, ru ? "ожидается объект" : "Objekt erwartet");
   for (const k of Object.keys(o))
-    if (!keys.includes(k)) fail(path, `unbekanntes Feld „${k}“`);
+    if (!keys.includes(k))
+      fail(
+        path,
+        `${ru ? "неизвестное поле «" : "unbekanntes Feld „"}${k}${ru ? "»" : "“"}`,
+      );
 }
 function text(v, path, max = 200) {
   if (v === undefined) return;
   if (typeof v !== "string" || v.length > max)
-    fail(path, `Text bis ${max} Zeichen erwartet`);
+    fail(
+      path,
+      `${ru ? "ожидается текст до " : "Text bis "}${max}${ru ? " символов" : " Zeichen erwartet"}`,
+    );
 }
 function oneOf(v, set, path) {
   if (v !== undefined && !Object.hasOwn(set, v))
-    fail(path, "unzulässiger Wert");
+    fail(path, ru ? "недопустимое значение" : "unzulässiger Wert");
 }
 function num(v, lo, hi, path, int = false) {
   if (v === undefined || v === null) return;
@@ -118,26 +128,35 @@ function num(v, lo, hi, path, int = false) {
     v > hi ||
     (int && !Number.isInteger(v))
   )
-    fail(path, `Zahl ${lo}–${hi} erwartet`);
+    fail(
+      path,
+      `${ru ? "ожидается число " : "Zahl "}${lo}–${hi}${ru ? "" : " erwartet"}`,
+    );
 }
 function ref(v, path, self) {
   text(v, path, 90);
-  if (v && !parseKey(v)) fail(path, "unbekannter Schlüssel");
-  if (v && v === self) fail(path, "verweist auf sich selbst");
+  if (v && !parseKey(v))
+    fail(path, ru ? "неизвестный ключ" : "unbekannter Schlüssel");
+  if (v && v === self)
+    fail(path, ru ? "ссылается сама на себя" : "verweist auf sich selbst");
 }
 function list(v, path, each) {
   if (v === undefined) return;
-  if (!Array.isArray(v) || v.length > 500) fail(path, "Liste erwartet");
+  if (!Array.isArray(v) || v.length > 500)
+    fail(path, ru ? "ожидается список" : "Liste erwartet");
   v.forEach((e, i) => each(e, `${path}[${i}]`));
 }
 
 function checkQueen(key, r, series) {
   const p = parseKey(key);
-  if (!p) fail(key, "unbekannter Schlüssel");
+  if (!p) fail(key, ru ? "неизвестный ключ" : "unbekannter Schlüssel");
   if (p.id !== undefined) {
     const s = series?.find((x) => x?.id === p.id);
     if (p.num < 1 || (s && p.num > s.count))
-      fail(key, "Tochternummer außerhalb der Serie");
+      fail(
+        key,
+        ru ? "номер дочери вне серии" : "Tochternummer außerhalb der Serie",
+      );
   }
   only(r, ["stamm", "origin", "mating", "obs", "perf", "log"], key);
   if (r.stamm !== undefined) {
@@ -174,16 +193,28 @@ function checkQueen(key, r, series) {
       r.mating.date !== "" &&
       !isDate(r.mating.date)
     )
-      fail(`${key}.mating.date`, "Datum JJJJ-MM-TT erwartet");
+      fail(
+        `${key}.mating.date`,
+        ru
+          ? "ожидается дата в формате ГГГГ-ММ-ДД"
+          : "Datum JJJJ-MM-TT erwartet",
+      );
   }
   const dated = (e, path, keys) => {
     only(e, keys, path);
-    if (!isDate(e.d)) fail(`${path}.d`, "Datum JJJJ-MM-TT erwartet");
+    if (!isDate(e.d))
+      fail(
+        `${path}.d`,
+        ru
+          ? "ожидается дата в формате ГГГГ-ММ-ДД"
+          : "Datum JJJJ-MM-TT erwartet",
+      );
   };
   list(r.obs, `${key}.obs`, (e, path) => {
     dated(e, path, ["d", "t"]);
     text(e.t, `${path}.t`, 2000);
-    if (!e.t?.trim()) fail(`${path}.t`, "Beobachtung fehlt");
+    if (!e.t?.trim())
+      fail(`${path}.t`, ru ? "нет текста наблюдения" : "Beobachtung fehlt");
   });
   list(r.log, `${key}.log`, (e, path) => {
     dated(e, path, ["d", "t"]);
@@ -196,7 +227,7 @@ function checkQueen(key, r, series) {
     for (const [f, [, lo, hi]] of Object.entries(MEASURES))
       num(e[f], lo, hi, `${path}.${f}`);
     if (!Object.keys(PERF_FIELDS).some((f) => e[f] != null))
-      fail(path, "keine Prüfwerte");
+      fail(path, ru ? "нет показателей оценки" : "keine Prüfwerte");
   });
 }
 
@@ -205,14 +236,19 @@ export function validatePedigree(extra, series = []) {
   const P = extra?.pedigree;
   if (P === undefined) return true;
   only(P, ["v", "queens"], "pedigree");
-  if (P.v !== 1) fail("pedigree.v", "Version 1 erwartet");
-  if (!isObj(P.queens)) fail("pedigree.queens", "Objekt erwartet");
+  if (P.v !== 1)
+    fail("pedigree.v", ru ? "ожидается версия 1" : "Version 1 erwartet");
+  if (!isObj(P.queens))
+    fail("pedigree.queens", ru ? "ожидается объект" : "Objekt erwartet");
   const zb = new Map();
   for (const [key, r] of Object.entries(P.queens)) {
     checkQueen(key, r, series);
     const n = r.stamm?.zb?.trim().toLowerCase();
     if (n && zb.has(n))
-      fail(`${key}.stamm.zb`, `Zuchtbuchnummer doppelt (auch ${zb.get(n)})`);
+      fail(
+        `${key}.stamm.zb`,
+        `${ru ? "номер в племенной книге повторяется (также у " : "Zuchtbuchnummer doppelt (auch "}${zb.get(n)})`,
+      );
     if (n) zb.set(n, key);
   }
   return true;
@@ -222,7 +258,12 @@ export function validatePedigree(extra, series = []) {
 export function queenLabel(extra, key) {
   const s = extra?.pedigree?.queens?.[key]?.stamm;
   if (!s) return "";
-  return [s.zb && `ZB ${s.zb}`, s.nr && `Nr. ${s.nr}`, s.name, s.race]
+  return [
+    s.zb && `${ru ? "ПК " : "ZB "}${s.zb}`,
+    s.nr && `${ru ? "№ " : "Nr. "}${s.nr}`,
+    s.name,
+    s.race,
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -232,11 +273,11 @@ export function queenLabel(extra, key) {
 export function baseLabel(key, series = []) {
   const p = parseKey(key);
   if (!p) return String(key ?? "");
-  if (p.m !== undefined) return `Mutter ${p.m}`;
+  if (p.m !== undefined) return `${ru ? "Мать " : "Mutter "}${p.m}`;
   const s = series.find((x) => x?.id === p.id);
   return s
-    ? `Serie ${s.id} · Tochter ${p.num} von ${s.m}`
-    : `Serie ${p.id} · Tochter ${p.num}`;
+    ? `${ru ? "Серия " : "Serie "}${s.id}${ru ? " · дочь " : " · Tochter "}${p.num}${ru ? " от " : " von "}${s.m}`
+    : `${ru ? "Серия " : "Serie "}${p.id}${ru ? " · дочь " : " · Tochter "}${p.num}`;
 }
 const fullLabel = (P, key, series) => {
   const extra = queenLabel({ pedigree: P }, key);
@@ -357,25 +398,32 @@ const row = (k, v) =>
 const STYLE = `<style>.pd ul{margin:.2rem 0 .2rem 1rem;padding-left:.6rem;border-left:2px solid #ddd}.pd table{border-collapse:collapse;width:100%}.pd th,.pd td{padding:.25rem .4rem;border-bottom:1px solid #eee;text-align:left;vertical-align:top}.pd .pd-scroll{overflow-x:auto}@media print{.pd button,.pd [data-pd-edit]{display:none!important}.pd details>*{display:block}}</style>`;
 
 function treeHtml(n, role) {
-  if (!n) return `<li><span>${esc(role)}:</span> <em>unbekannt</em></li>`;
+  if (!n)
+    return `<li><span>${esc(role)}${ru ? ":</span> <em>неизвестно</em></li>" : ":</span> <em>unbekannt</em></li>"}`;
   if (!n.key) return `<li><span>${esc(role)}:</span> ${esc(n.text)}</li>`;
   const bits = [
-    n.rec?.stamm?.year && `Jg. ${n.rec.stamm.year}`,
-    n.rec?.stamm?.breeder && `Züchter ${n.rec.stamm.breeder}`,
+    n.rec?.stamm?.year && `${ru ? "Год " : "Jg. "}${n.rec.stamm.year}`,
+    n.rec?.stamm?.breeder &&
+      `${ru ? "Селекционер " : "Züchter "}${n.rec.stamm.breeder}`,
     n.note,
-    n.rec?.mating && `angepaart: ${matingText(n.rec.mating)}`,
+    n.rec?.mating &&
+      `${ru ? "спаривание: " : "angepaart: "}${matingText(n.rec.mating)}`,
   ].filter(Boolean);
   const kids = n.loop
-    ? `<ul><li class="notice">Zirkelbezug in der Abstammung</li></ul>`
+    ? ru
+      ? `<ul><li class="notice">Циклическая ссылка в родословной</li></ul>`
+      : `<ul><li class="notice">Zirkelbezug in der Abstammung</li></ul>`
     : n.mother !== undefined
-      ? `<ul>${treeHtml(n.mother, "Mutter")}${treeHtml(n.sire, "Vaterseite")}</ul>`
+      ? `<ul>${treeHtml(n.mother, ru ? "Мать" : "Mutter")}${treeHtml(n.sire, ru ? "Отцовская сторона" : "Vaterseite")}</ul>`
       : "";
   return `<li><span>${esc(role)}:</span> <strong>${esc(n.label)}</strong>${bits.length ? ` <small>${esc(bits.join(" · "))}</small>` : ""}${kids}</li>`;
 }
 
 function perfTable(perf, withDelete) {
   if (!perf.length)
-    return `<p class="note">Noch keine Leistungsprüfung erfasst.</p>`;
+    return ru
+      ? `<p class="note">Оценка качеств пока не внесена.</p>`
+      : `<p class="note">Noch keine Leistungsprüfung erfasst.</p>`;
   const cols = Object.entries(PERF_FIELDS);
   const sorted = perf
     .map((r, i) => [r, i])
@@ -383,16 +431,16 @@ function perfTable(perf, withDelete) {
   const sum = perfSummary(perf);
   const line = (label, s) =>
     `<tr><th>${esc(label)} (${s.n})</th>${cols.map(([f]) => `<td>${s[f] ?? "–"}</td>`).join("")}<td></td>${withDelete ? "<td></td>" : ""}</tr>`;
-  return `<div class="pd-scroll"><table><thead><tr><th>Datum</th>${cols.map(([, l]) => `<th>${esc(l)}</th>`).join("")}<th>Notiz</th>${withDelete ? "<th></th>" : ""}</tr></thead><tbody>${sorted
+  return `${ru ? '<div class="pd-scroll"><table><thead><tr><th>Дата</th>' : '<div class="pd-scroll"><table><thead><tr><th>Datum</th>'}${cols.map(([, l]) => `<th>${esc(l)}</th>`).join("")}${ru ? "<th>Заметка</th>" : "<th>Notiz</th>"}${withDelete ? "<th></th>" : ""}</tr></thead><tbody>${sorted
     .map(
       ([r, i]) =>
-        `<tr><td>${fmt(r.d)}</td>${cols.map(([f]) => `<td>${r[f] ?? "–"}</td>`).join("")}<td>${esc(r.note)}</td>${withDelete ? `<td data-pd-edit>${button(`perf-del:${i}`, "Löschen")}</td>` : ""}</tr>`,
+        `<tr><td>${fmt(r.d)}</td>${cols.map(([f]) => `<td>${r[f] ?? "–"}</td>`).join("")}<td>${esc(r.note)}</td>${withDelete ? `<td data-pd-edit>${button(`perf-del:${i}`, ru ? "Удалить" : "Löschen")}</td>` : ""}</tr>`,
     )
     .join("")}${Object.entries(sum.years)
     .map(([y, s]) => line(`Ø ${y}`, s))
     .join(
       "",
-    )}${line("Ø gesamt", sum.all)}</tbody></table></div><p class="note">Noten 1 (schlecht) bis 4 (sehr gut). Durchschnitte sind keine Zuchtwertschätzung.</p>`;
+    )}${line(ru ? "Ø всего" : "Ø gesamt", sum.all)}${ru ? '</tbody></table></div><p class="note">Баллы от 1 (плохо) до 4 (отлично). Средние значения не являются оценкой племенной ценности.</p>' : '</tbody></table></div><p class="note">Noten 1 (schlecht) bis 4 (sehr gut). Durchschnitte sind keine Zuchtwertschätzung.</p>'}`;
 }
 
 function queenHtml(ctx, P, key) {
@@ -412,7 +460,7 @@ function queenHtml(ctx, P, key) {
   const tree = pedigreeTree(P, series, key, 3);
   const { mother, sire } = originOf(P, series, key);
   const others = Object.fromEntries([
-    ["", "— freie Angabe —"],
+    ["", ru ? "— свободный ввод —" : "— freie Angabe —"],
     ...knownQueens(P, series, true)
       .filter((k) => k !== key)
       .map((k) => [k, fullLabel(P, k, series)]),
@@ -424,48 +472,28 @@ function queenHtml(ctx, P, key) {
   const today = day(ctx.today);
   return `<section class="hero">
 <h3>${esc(baseLabel(key, series))}</h3>
-${missing ? `<p class="notice">Diese Tochter gibt es in der Serie nicht (mehr). Gespeicherte Angaben bleiben erhalten.</p>` : ""}
-${s?.archived ? `<p class="notice">Serie archiviert.</p>` : ""}
-${row("Name/Linie", st.name)}${row("Zuchtbuchnummer", st.zb)}${row("Sichtbare Nummer", st.nr)}${row("Rasse", st.race)}${row("Züchter", st.breeder)}${row("Jahrgang", st.year)}
-${row("Zeichnung", [MARKS[st.mark || ""] !== "—" && MARKS[st.mark || ""], COLORS[st.color || ""] !== "—" && COLORS[st.color || ""]].filter(Boolean).join(", "))}
-${row("Verbleib", p.id === undefined ? (STATUS[st.status || ""] !== "—" ? STATUS[st.status || ""] : "") : { watch: "In Beobachtung", lost: "Verloren", sold: "Abgegeben", hive: "Eingesetzt", missing: "Keine Rückmeldung", waiting: "Ohne Eilage" }[ctx.extra.status?.[key]] || "")}
-${row("Kästchen", boxIdx >= 0 ? `Platz ${boxIdx + 1}` : "")}${row("Eilage", ctx.laying?.has?.(key) ? "in Eilage" : "")}
-${row("Mutter", mother.key ? fullLabel(P, mother.key, series) : mother.text)}${row("Vaterseite", [sire.key && fullLabel(P, sire.key, series), sire.text].filter(Boolean).join(" · "))}
-${row("Eigene Anpaarung", [matingText(m), m.sireKey && fullLabel(P, m.sireKey, series), m.sireText, m.proof && `Nachweis ${m.proof}`].filter(Boolean).join(" · "))}
-${row("Leistungsprüfungen", r.perf?.length ? String(r.perf.length) : "")}
-<div class="row">${button("print", "Drucken")}</div>
-<p class="notice" data-pd-msg hidden></p>
-</section>
-<details open data-pd-edit><summary>Stammdaten</summary>
-${input("name", "Name/Linie", st.name)}${input("zb", "Zuchtbuchnummer", st.zb, "text", 'autocomplete="off"')}${input("nr", "Sichtbare Nummer", st.nr)}
-${input("race", "Rasse", st.race, "text", 'list="pd-races"')}<datalist id="pd-races"><option value="Carnica"><option value="Buckfast"><option value="Mellifera"><option value="Ligustica"></datalist>
-${input("breeder", "Züchter", st.breeder)}${input("year", "Jahrgang", defYear, "number", 'min="1900" max="2100" step="1"')}
-${select("mark", "Zeichnung", st.mark, MARKS)}${select("color", "Farbe", color, COLORS)}
-<p class="note">Internationale Jahresfarbe ${esc(defYear || "–")}: ${esc(COLORS[yearColor(Number(defYear))] ?? "–")}</p>
-${p.id === undefined ? select("status", "Verbleib", st.status, STATUS) : ""}${area("note", "Notiz", st.note)}
-${button("stamm", "Stammdaten speichern", "primary")}
-</details>
-<details open><summary>Abstammung (3 Generationen)</summary>
-<ul>${treeHtml(tree, "Königin")}</ul>
+${missing ? (ru ? `<p class="notice">Этой дочери в серии нет (больше нет). Сохранённые данные остаются.</p>` : `<p class="notice">Diese Tochter gibt es in der Serie nicht (mehr). Gespeicherte Angaben bleiben erhalten.</p>`) : ""}
+${s?.archived ? (ru ? `<p class="notice">Серия в архиве.</p>` : `<p class="notice">Serie archiviert.</p>`) : ""}
+${row(ru ? "Имя/линия" : "Name/Linie", st.name)}${row(ru ? "Номер в племенной книге" : "Zuchtbuchnummer", st.zb)}${row(ru ? "Номер на метке" : "Sichtbare Nummer", st.nr)}${row(ru ? "Порода" : "Rasse", st.race)}${row(ru ? "Селекционер" : "Züchter", st.breeder)}${row(ru ? "Год вывода" : "Jahrgang", st.year)}
+${row(ru ? "Мечение" : "Zeichnung", [MARKS[st.mark || ""] !== "—" && MARKS[st.mark || ""], COLORS[st.color || ""] !== "—" && COLORS[st.color || ""]].filter(Boolean).join(", "))}
+${row(ru ? "Местонахождение" : "Verbleib", p.id === undefined ? (STATUS[st.status || ""] !== "—" ? STATUS[st.status || ""] : "") : { watch: ru ? "Под наблюдением" : "In Beobachtung", lost: ru ? "Потеряна" : "Verloren", sold: ru ? "Передана" : "Abgegeben", hive: ru ? "Подсажена" : "Eingesetzt", missing: ru ? "Нет ответа" : "Keine Rückmeldung", waiting: ru ? "Без яйцекладки" : "Ohne Eilage" }[ctx.extra.status?.[key]] || "")}
+${row(ru ? "Нуклеус" : "Kästchen", boxIdx >= 0 ? `${ru ? "место " : "Platz "}${boxIdx + 1}` : "")}${row(ru ? "Яйцекладка" : "Eilage", ctx.laying?.has?.(key) ? (ru ? "с яйцекладкой" : "in Eilage") : "")}
+${row(ru ? "Мать" : "Mutter", mother.key ? fullLabel(P, mother.key, series) : mother.text)}${row(ru ? "Отцовская сторона" : "Vaterseite", [sire.key && fullLabel(P, sire.key, series), sire.text].filter(Boolean).join(" · "))}
+${row(ru ? "Спаривание этой матки" : "Eigene Anpaarung", [matingText(m), m.sireKey && fullLabel(P, m.sireKey, series), m.sireText, m.proof && `${ru ? "документ: " : "Nachweis "}${m.proof}`].filter(Boolean).join(" · "))}
+${row(ru ? "Оценки качеств" : "Leistungsprüfungen", r.perf?.length ? String(r.perf.length) : "")}
+<div class="row">${button("print", ru ? "Печать" : "Drucken")}${ru ? '</div>\n<p class="notice" data-pd-msg hidden></p>\n</section>\n<details open data-pd-edit><summary>Основные данные</summary>\n' : '</div>\n<p class="notice" data-pd-msg hidden></p>\n</section>\n<details open data-pd-edit><summary>Stammdaten</summary>\n'}${input("name", ru ? "Имя/линия" : "Name/Linie", st.name)}${input("zb", ru ? "Номер в племенной книге" : "Zuchtbuchnummer", st.zb, "text", 'autocomplete="off"')}${input("nr", ru ? "Номер на метке" : "Sichtbare Nummer", st.nr)}
+${input("race", ru ? "Порода" : "Rasse", st.race, "text", 'list="pd-races"')}<datalist id="pd-races"><option value="Carnica"><option value="Buckfast"><option value="Mellifera"><option value="Ligustica"></datalist>
+${input("breeder", ru ? "Селекционер" : "Züchter", st.breeder)}${input("year", ru ? "Год вывода" : "Jahrgang", defYear, "number", 'min="1900" max="2100" step="1"')}
+${select("mark", ru ? "Мечение" : "Zeichnung", st.mark, MARKS)}${select("color", ru ? "Цвет" : "Farbe", color, COLORS)}${ru ? '\n<p class="note">Международный цвет года ' : '\n<p class="note">Internationale Jahresfarbe '}${esc(defYear || "–")}: ${esc(COLORS[yearColor(Number(defYear))] ?? "–")}</p>
+${p.id === undefined ? select("status", ru ? "Местонахождение" : "Verbleib", st.status, STATUS) : ""}${area("note", ru ? "Заметка" : "Notiz", st.note)}
+${button("stamm", ru ? "Сохранить основные данные" : "Stammdaten speichern", "primary")}${ru ? "\n</details>\n<details open><summary>Родословная (3 поколения)</summary>\n<ul>" : "\n</details>\n<details open><summary>Abstammung (3 Generationen)</summary>\n<ul>"}${treeHtml(tree, ru ? "Матка" : "Königin")}</ul>
 <div data-pd-edit>
-${mother.fromSeries ? `<p class="note">Mutter aus der Serie: ${esc(fullLabel(P, mother.key, series))}. Die Vaterseite folgt aus deren Anpaarung, sofern hier nichts angegeben ist.</p>` : `${select("motherKey", "Mutter (eigene Königin)", r.origin?.motherKey, others)}${input("motherText", "Mutter (freie Angabe, z. B. Zuchtbuchnummer)", r.origin?.motherText)}`}
-${select("osireKey", "Vaterseite (Vatermutter/Drohnenmutter)", r.origin?.sireKey, others)}${input("osireText", "Vaterseite frei (Linie, Belegstelle, Zuchtbuchnummer)", r.origin?.sireText)}
-<p class="note">Eine Belegstelle allein belegt keinen bestimmten Vater.</p>
-${button("origin", "Abstammung speichern", "primary")}
-</div>
-</details>
-<details open data-pd-edit><summary>Eigene Anpaarung</summary>
-${select("mtype", "Art", m.type, MATING)}${input("mplace", "Ort/Belegstelle", m.place)}${input("mdate", "Datum", m.date, "date")}
-${select("msireKey", "Drohnenmutter (eigene Königin)", m.sireKey, others)}${input("msireText", "Drohnenvölker/Vaterlinie", m.sireText)}
-${input("mproof", "Nachweis (z. B. Belegstellenbescheinigung)", m.proof)}${area("mnote", "Notiz", m.note)}
-${button("mating", "Anpaarung speichern", "primary")}
-</details>
-<details open><summary>Beobachtungen</summary>
-<div data-pd-edit>${input("od", "Datum", today, "date")}${area("ot", "Beobachtung", "")}${button("obs-add", "Beobachtung hinzufügen", "primary")}</div>
-${obs.length ? `<ul>${obs.map(([o, i]) => `<li><strong>${fmt(o.d)}</strong> ${esc(o.t)} <span data-pd-edit>${button(`obs-del:${i}`, "Löschen")}</span></li>`).join("")}</ul>` : `<p class="note">Noch keine Beobachtungen.</p>`}
-</details>
-<details open><summary>Leistungsprüfung</summary>
-<div data-pd-edit>${input("pd", "Datum", today, "date")}
+${mother.fromSeries ? `${ru ? '<p class="note">Мать из серии: ' : '<p class="note">Mutter aus der Serie: '}${esc(fullLabel(P, mother.key, series))}.${ru ? " Если нет других данных, отцовская линия определяется по спариванию матери." : " Die Vaterseite folgt aus deren Anpaarung, sofern hier nichts angegeben ist."}</p>` : `${select("motherKey", ru ? "Мать (своя матка)" : "Mutter (eigene Königin)", r.origin?.motherKey, others)}${input("motherText", ru ? "Мать (свободный ввод, напр. номер в племенной книге)" : "Mutter (freie Angabe, z. B. Zuchtbuchnummer)", r.origin?.motherText)}`}
+${select("osireKey", ru ? "Отцовская сторона (мать отцов / трутневая матка)" : "Vaterseite (Vatermutter/Drohnenmutter)", r.origin?.sireKey, others)}${input("osireText", ru ? "Отцовская сторона, свободный ввод (линия, пункт спаривания, номер в племенной книге)" : "Vaterseite frei (Linie, Belegstelle, Zuchtbuchnummer)", r.origin?.sireText)}${ru ? '\n<p class="note">Один лишь пункт спаривания не подтверждает конкретное отцовство.</p>\n' : '\n<p class="note">Eine Belegstelle allein belegt keinen bestimmten Vater.</p>\n'}${button("origin", ru ? "Сохранить родословную" : "Abstammung speichern", "primary")}${ru ? "\n</div>\n</details>\n<details open data-pd-edit><summary>Спаривание этой матки</summary>\n" : "\n</div>\n</details>\n<details open data-pd-edit><summary>Eigene Anpaarung</summary>\n"}${select("mtype", ru ? "Вид" : "Art", m.type, MATING)}${input("mplace", ru ? "Место/пункт спаривания" : "Ort/Belegstelle", m.place)}${input("mdate", ru ? "Дата" : "Datum", m.date, "date")}
+${select("msireKey", ru ? "Трутневая матка (своя матка)" : "Drohnenmutter (eigene Königin)", m.sireKey, others)}${input("msireText", ru ? "Трутневые семьи/отцовская линия" : "Drohnenvölker/Vaterlinie", m.sireText)}
+${input("mproof", ru ? "Документ (напр. справка пункта спаривания)" : "Nachweis (z. B. Belegstellenbescheinigung)", m.proof)}${area("mnote", ru ? "Заметка" : "Notiz", m.note)}
+${button("mating", ru ? "Сохранить спаривание" : "Anpaarung speichern", "primary")}${ru ? "\n</details>\n<details open><summary>Наблюдения</summary>\n<div data-pd-edit>" : "\n</details>\n<details open><summary>Beobachtungen</summary>\n<div data-pd-edit>"}${input("od", ru ? "Дата" : "Datum", today, "date")}${area("ot", ru ? "Наблюдение" : "Beobachtung", "")}${button("obs-add", ru ? "Добавить наблюдение" : "Beobachtung hinzufügen", "primary")}</div>
+${obs.length ? `<ul>${obs.map(([o, i]) => `<li><strong>${fmt(o.d)}</strong> ${esc(o.t)} <span data-pd-edit>${button(`obs-del:${i}`, ru ? "Удалить" : "Löschen")}</span></li>`).join("")}</ul>` : ru ? `<p class="note">Наблюдений пока нет.</p>` : `<p class="note">Noch keine Beobachtungen.</p>`}${ru ? "\n</details>\n<details open><summary>Оценка качеств</summary>\n<div data-pd-edit>" : "\n</details>\n<details open><summary>Leistungsprüfung</summary>\n<div data-pd-edit>"}${input("pd", ru ? "Дата" : "Datum", today, "date")}
 ${Object.entries(SCORES)
   .map(([f, l]) =>
     select(`p_${f}`, `${l} (1–4)`, "", {
@@ -488,24 +516,21 @@ ${Object.entries(MEASURES)
     ),
   )
   .join("")}
-${area("pnote", "Notiz", "")}${button("perf-add", "Prüfung hinzufügen", "primary")}</div>
-${perfTable(r.perf ?? [], true)}
-</details>
-<details data-pd-edit><summary>Änderungsverlauf</summary>
-${r.log?.length ? `<ul>${r.log.map((l) => `<li>${fmt(l.d)} ${esc(l.t)}</li>`).join("")}</ul>` : `<p class="note">Noch keine Änderungen.</p>`}
+${area("pnote", ru ? "Заметка" : "Notiz", "")}${button("perf-add", ru ? "Добавить оценку" : "Prüfung hinzufügen", "primary")}</div>
+${perfTable(r.perf ?? [], true)}${ru ? "\n</details>\n<details data-pd-edit><summary>История изменений</summary>\n" : "\n</details>\n<details data-pd-edit><summary>Änderungsverlauf</summary>\n"}${r.log?.length ? `<ul>${r.log.map((l) => `<li>${fmt(l.d)} ${esc(l.t)}</li>`).join("")}</ul>` : ru ? `<p class="note">Изменений пока нет.</p>` : `<p class="note">Noch keine Änderungen.</p>`}
 </details>`;
 }
 
 const SORTS = {
-  label: "Königin",
-  year: "Jahrgang",
-  n: "Anzahl Prüfungen",
-  sanft: "Ø Sanftmut",
-  wabe: "Ø Wabensitz",
-  schwarm: "Ø Schwarmträgheit",
-  honig: "Ø Honig",
-  hyg: "Ø Hygiene",
-  varroa: "Ø Varroa (aufsteigend)",
+  label: ru ? "Матка" : "Königin",
+  year: ru ? "Год вывода" : "Jahrgang",
+  n: ru ? "Число оценок" : "Anzahl Prüfungen",
+  sanft: ru ? "Ø Миролюбие" : "Ø Sanftmut",
+  wabe: ru ? "Ø Спокойствие на сотах" : "Ø Wabensitz",
+  schwarm: ru ? "Ø Неройливость" : "Ø Schwarmträgheit",
+  honig: ru ? "Ø мёд" : "Ø Honig",
+  hyg: ru ? "Ø гигиена" : "Ø Hygiene",
+  varroa: ru ? "Ø варроа (по возрастанию)" : "Ø Varroa (aufsteigend)",
 };
 
 export function compareRows(P, series, view = {}) {
@@ -550,9 +575,12 @@ export function compareRows(P, series, view = {}) {
 
 function compareTable(P, series, view) {
   const rows = compareRows(P, series, view);
-  if (!rows.length) return `<p class="note">Keine passenden Königinnen.</p>`;
+  if (!rows.length)
+    return ru
+      ? `<p class="note">Подходящих маток нет.</p>`
+      : `<p class="note">Keine passenden Königinnen.</p>`;
   const f = (v) => v ?? "–";
-  return `<div class="pd-scroll"><table><thead><tr><th>Königin</th><th>Kennung</th><th>Jg.</th><th>Zeichnung</th><th>Anpaarung</th><th>Prüf.</th>${Object.values(
+  return `${ru ? '<div class="pd-scroll"><table><thead><tr><th>Матка</th><th>Обозначение</th><th>Год</th><th>Мечение</th><th>Спаривание</th><th>Оц.</th>' : '<div class="pd-scroll"><table><thead><tr><th>Königin</th><th>Kennung</th><th>Jg.</th><th>Zeichnung</th><th>Anpaarung</th><th>Prüf.</th>'}${Object.values(
     PERF_FIELDS,
   )
     .map((l) => `<th>Ø ${esc(l)}</th>`)
@@ -583,12 +611,8 @@ export function pedigree(root, ctx, key = "") {
   });
 
   if (!key) {
-    root.innerHTML = `${STYLE}<div class="pd"><section class="hero"><h3>Leistungsvergleich</h3>
-<p class="note">Alle Königinnen aus Serien und Abstammungsangaben mit Durchschnitten der Leistungsprüfung.</p>
-<div class="row" data-pd-edit>${input("q", "Suche", view.q, "search")}${select("sort", "Sortierung", view.sort, SORTS)}
-<label><input data-f="tested" type="checkbox"${view.tested ? " checked" : ""}> nur geprüfte</label>
-<label><input data-f="archived" type="checkbox"${view.archived ? " checked" : ""}> archivierte Serien</label>
-${button("print", "Drucken")}</div></section><div data-pd-table>${compareTable(P, series, view)}</div></div>`;
+    root.innerHTML = `${STYLE}${ru ? '<div class="pd"><section class="hero"><h3>Сравнение показателей</h3>\n<p class="note">Все матки из серий и родословных записей со средними значениями оценки качеств.</p>\n<div class="row" data-pd-edit>' : '<div class="pd"><section class="hero"><h3>Leistungsvergleich</h3>\n<p class="note">Alle Königinnen aus Serien und Abstammungsangaben mit Durchschnitten der Leistungsprüfung.</p>\n<div class="row" data-pd-edit>'}${input("q", ru ? "Поиск" : "Suche", view.q, "search")}${select("sort", ru ? "Сортировка" : "Sortierung", view.sort, SORTS)}
+<label><input data-f="tested" type="checkbox"${view.tested ? " checked" : ""}${ru ? '> только оценённые</label>\n<label><input data-f="archived" type="checkbox"' : '> nur geprüfte</label>\n<label><input data-f="archived" type="checkbox"'}${view.archived ? " checked" : ""}${ru ? "> архивные серии</label>\n" : "> archivierte Serien</label>\n"}${button("print", ru ? "Печать" : "Drucken")}</div></section><div data-pd-table>${compareTable(P, series, view)}</div></div>`;
     const el = (f) => root.querySelector(`[data-f="${f}"]`);
     const redraw = () => {
       Object.assign(view, {
@@ -613,7 +637,7 @@ ${button("print", "Drucken")}</div></section><div data-pd-table>${compareTable(P
   }
 
   if (!parseKey(key)) {
-    root.innerHTML = `<section class="hero"><h3>Königin</h3><p class="notice">Unbekannte Königin: ${esc(key)}</p></section>`;
+    root.innerHTML = `${ru ? '<section class="hero"><h3>Матка</h3><p class="notice">Неизвестная матка: ' : '<section class="hero"><h3>Königin</h3><p class="notice">Unbekannte Königin: '}${esc(key)}</p></section>`;
     return;
   }
 
@@ -627,7 +651,9 @@ ${button("print", "Drucken")}</div></section><div data-pd-table>${compareTable(P
     if (!s) return null;
     const n = Number(s);
     if (!Number.isFinite(n))
-      throw new Error(`Bitte eine Zahl eingeben (${f}).`);
+      throw new Error(
+        `${ru ? "Введите число (" : "Bitte eine Zahl eingeben ("}${f}).`,
+      );
     return n;
   };
   const clean = (o) =>
@@ -663,29 +689,36 @@ ${button("print", "Drucken")}</div></section><div data-pd-table>${compareTable(P
       globalThis.print?.();
     },
     stamm: () =>
-      commit("Stammdaten gespeichert", (r) => {
-        const year = numOrNull("year");
-        if (
-          year !== null &&
-          (!Number.isInteger(year) || year < 1900 || year > 2100)
-        )
-          throw new Error("Jahrgang bitte vierstellig angeben.");
-        const mark = v("mark");
-        r.stamm = clean({
-          name: v("name"),
-          zb: v("zb"),
-          nr: v("nr"),
-          race: v("race"),
-          breeder: v("breeder"),
-          year,
-          mark,
-          color: mark === "keine" ? "" : v("color"),
-          status: v("status"),
-          note: v("note"),
-        });
-      }),
+      commit(
+        ru ? "Основные данные сохранены" : "Stammdaten gespeichert",
+        (r) => {
+          const year = numOrNull("year");
+          if (
+            year !== null &&
+            (!Number.isInteger(year) || year < 1900 || year > 2100)
+          )
+            throw new Error(
+              ru
+                ? "Укажите год вывода четырьмя цифрами."
+                : "Jahrgang bitte vierstellig angeben.",
+            );
+          const mark = v("mark");
+          r.stamm = clean({
+            name: v("name"),
+            zb: v("zb"),
+            nr: v("nr"),
+            race: v("race"),
+            breeder: v("breeder"),
+            year,
+            mark,
+            color: mark === "keine" ? "" : v("color"),
+            status: v("status"),
+            note: v("note"),
+          });
+        },
+      ),
     origin: () =>
-      commit("Abstammung gespeichert", (r) => {
+      commit(ru ? "Родословная сохранена" : "Abstammung gespeichert", (r) => {
         r.origin = clean({
           motherKey: v("motherKey"),
           motherText: v("motherText"),
@@ -694,7 +727,7 @@ ${button("print", "Drucken")}</div></section><div data-pd-table>${compareTable(P
         });
       }),
     mating: () =>
-      commit("Anpaarung gespeichert", (r) => {
+      commit(ru ? "Спаривание сохранено" : "Anpaarung gespeichert", (r) => {
         r.mating = clean({
           type: v("mtype"),
           place: v("mplace"),
@@ -706,22 +739,32 @@ ${button("print", "Drucken")}</div></section><div data-pd-table>${compareTable(P
         });
       }),
     "obs-add": () =>
-      commit("Beobachtung hinzugefügt", (r) => {
-        if (!v("ot")) throw new Error("Bitte eine Beobachtung eingeben.");
+      commit(ru ? "Наблюдение добавлено" : "Beobachtung hinzugefügt", (r) => {
+        if (!v("ot"))
+          throw new Error(
+            ru ? "Введите наблюдение." : "Bitte eine Beobachtung eingeben.",
+          );
         r.obs = [...(r.obs ?? []), { d: v("od") || today, t: v("ot") }];
       }),
     "perf-add": () =>
-      commit("Leistungsprüfung hinzugefügt", (r) => {
-        const e = { d: v("pd") || today };
-        for (const f of Object.keys(PERF_FIELDS)) {
-          const n = numOrNull(`p_${f}`);
-          if (n !== null) e[f] = n;
-        }
-        if (v("pnote")) e.note = v("pnote");
-        if (!Object.keys(PERF_FIELDS).some((f) => f in e))
-          throw new Error("Bitte mindestens einen Prüfwert eintragen.");
-        r.perf = [...(r.perf ?? []), e];
-      }),
+      commit(
+        ru ? "Оценка качеств добавлена" : "Leistungsprüfung hinzugefügt",
+        (r) => {
+          const e = { d: v("pd") || today };
+          for (const f of Object.keys(PERF_FIELDS)) {
+            const n = numOrNull(`p_${f}`);
+            if (n !== null) e[f] = n;
+          }
+          if (v("pnote")) e.note = v("pnote");
+          if (!Object.keys(PERF_FIELDS).some((f) => f in e))
+            throw new Error(
+              ru
+                ? "Внесите хотя бы один показатель."
+                : "Bitte mindestens einen Prüfwert eintragen.",
+            );
+          r.perf = [...(r.perf ?? []), e];
+        },
+      ),
   };
   root.querySelectorAll("[data-b]").forEach((el) =>
     el.addEventListener("click", () => {
@@ -729,14 +772,20 @@ ${button("print", "Drucken")}</div></section><div data-pd-table>${compareTable(P
       if (name === "obs-del" || name === "perf-del") {
         if (
           typeof globalThis.confirm === "function" &&
-          !globalThis.confirm("Eintrag wirklich löschen?")
+          !globalThis.confirm(
+            ru ? "Действительно удалить запись?" : "Eintrag wirklich löschen?",
+          )
         )
           return;
         const list = name === "obs-del" ? "obs" : "perf";
         commit(
           name === "obs-del"
-            ? "Beobachtung gelöscht"
-            : "Leistungsprüfung gelöscht",
+            ? ru
+              ? "Наблюдение удалено"
+              : "Beobachtung gelöscht"
+            : ru
+              ? "Оценка качеств удалена"
+              : "Leistungsprüfung gelöscht",
           (r) => {
             r[list] = (r[list] ?? []).filter((_, i) => i !== Number(idx));
           },

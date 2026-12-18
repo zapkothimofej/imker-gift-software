@@ -118,11 +118,18 @@ test("email verification, account isolation, offline saves and cross-device sync
   await first.locator("#done").waitFor();
   assert.equal(await first.locator("#done").inputValue(),"Honigraum aufgesetzt");
   assert.equal(await first.locator(".picker span").innerText(),"Volk Wiese");
+  await first.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await first.waitForFunction(() => !!navigator.serviceWorker.controller);
   await first.context().setOffline(true);
+  await first.reload();
+  await first.waitForURL("**/app/offline");
+  await first.locator("#done").waitFor();
+  assert.equal(await first.inputValue("#done"), "Honigraum aufgesetzt");
   await click(first,"Eintrag speichern");
   await first.getByText("Honigraum aufgesetzt").waitFor();
   assert.equal(await first.locator(".account-status").getAttribute("data-issue"),"true");
   await first.context().setOffline(false);
+  await first.waitForURL("**/app/cloud");
   await synced(first);
   assert.equal(sql("select jsonb_array_length(journal->'notes') from beta_journals"),"1");
 
@@ -132,6 +139,18 @@ test("email verification, account isolation, offline saves and cross-device sync
   await second.locator(".picker select").selectOption({label:"Volk Wiese"});
   await click(second,"Journal");
   await second.getByText("Honigraum aufgesetzt").waitFor();
+  const list = second.locator(".note-history");
+  await list.evaluate(el => {
+    window.scrollTo(0,0);
+    for (const [type, y] of [["touchstart", 120], ["touchmove", 240]]) {
+      const touch = new Touch({identifier:1, target:el, clientX:120, clientY:y});
+      el.dispatchEvent(new TouchEvent(type, {touches:[touch],bubbles:true}));
+    }
+  });
+  await second.getByText("Zum Aktualisieren loslassen").waitFor();
+  const refresh = second.waitForRequest("**/api/web/journal", {timeout: 4000});
+  await list.dispatchEvent("touchend");
+  await refresh;
   await click(second,"Völker");
   await second.getByRole("button",{name:/^Volk Wiese, /}).click();
   await second.getByRole("dialog",{name:"Wiese",exact:true}).waitFor();
@@ -141,7 +160,9 @@ test("email verification, account isolation, offline saves and cross-device sync
   await click(second,"Einstellungen");
   await second.getByRole("button",{name:/Daten und Sicherungen/}).click();
   await second.locator(".sync-label[data-synced=true]").waitFor();
-  await first.reload();
+  // The other device stays open. A reload would hide a broken foreground refresh.
+  await first.waitForFunction(() => document.querySelectorAll(".picker option").length === 1,
+    undefined, {timeout: 26000});
   await synced(first);
   assert.equal(await first.locator(".picker option").count(),1);
   await click(first,"Völker");
@@ -162,6 +183,7 @@ test("email verification, account isolation, offline saves and cross-device sync
   await first.route("**/api/web/journal", route => route.fulfill({ status:403, json:{} }));
   await click(first,"Jetzt synchronisieren");
   await first.getByText(/Melde dich für den Abgleich erneut an/).waitFor();
+  assert.equal(await first.evaluate(() => localStorage.getItem("imker-verified-account")), null);
   let release;
   const slowReply = new Promise(resolve => { release = resolve; });
   await first.route("**/api/web/journal", async route => {
@@ -180,6 +202,7 @@ test("email verification, account isolation, offline saves and cross-device sync
   await first.locator(".sync-label[data-synced=true]").waitFor();
   await click(first,"Abmelden");
   await openEmail(first);
+  assert.equal(await first.evaluate(() => localStorage.getItem("imker-verified-account")), null);
   await enter(first,1);
   assert.equal(await first.locator(".picker option").count(),1);
   assert.equal(await first.locator("#done").inputValue(),"");
@@ -188,5 +211,17 @@ test("email verification, account isolation, offline saves and cross-device sync
   assert.equal(await first.locator("article").count(),0);
   assert.equal(sql("select count(*) from beta_accounts"),"2");
   assert.equal(sql("select count(*) from beta_journals"),"1");
+  // An offline sign-out locks the local copy immediately and completes with Clerk on reconnect.
+  await first.context().setOffline(true);
+  await first.reload();
+  await first.waitForURL("**/app/offline");
+  await first.locator(".account-status").click();
+  await click(first,"Abmelden");
+  await first.waitForURL("**/offline.html");
+  assert.equal(await first.evaluate(() => localStorage.getItem("imker-verified-account")), null);
+  await first.context().setOffline(false);
+  await first.goto(base + "/app/cloud");
+  await openEmail(first);
+  assert.equal(await first.locator(".journal-shell").count(),0);
   assert.deepEqual(errors,[]);
 });

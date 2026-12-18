@@ -226,6 +226,21 @@ test("does not match another day, month, year or digits spanning date fields", (
   }
 });
 
+test("German and Russian date words match independently of the journal language", () => {
+  const today = new Date(2026, 2, 1, 12);
+  const rows = [today, new Date(2025, 2, 1), new Date(2026, 1, 28)].map((date, i) => ({
+    ...note, id: String(i), createdAt: date.toISOString()
+  }));
+  for (const language of ["de", "ru"]) {
+    for (const query of ["HEUTE", "Сегодня", "MÄRZ", "марта"]) {
+      const expected = ["HEUTE", "Сегодня"].includes(query) ? rows.slice(0, 1) : rows.slice(0, 2);
+      assert.deepEqual(searchNotes(rows, query, language, today, 10).notes, expected);
+      assert.deepEqual(rows.filter(row =>
+        matchesNote(row, query, journalDate(row.createdAt, language, today))), expected);
+    }
+  }
+});
+
 test("indexed search matches matchesNote across text, dates, pagination and editedResult", () => {
   const today = new Date(2026, 11, 17, 0, 0, 0);
   const now = new Date(2026, 11, 17, 15, 30, 0).getTime();

@@ -1,3 +1,4 @@
+import { offlineIdentity, offlineKey, forgetOffline, pendingSignOut } from "../lib/offline-account";
 import { syncPhotos } from "../lib/web-photos";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { initialState, parseState, STORAGE_KEY, type StoredState } from "../lib/hive-state";
@@ -26,6 +27,7 @@ export function useJournalSync(account?: WebAccount) {
   const revision = useRef(0);
   const pending = useRef(false);
   const refreshed = useRef(false);
+  const running = useRef(false);
   const lastSync = useRef(0);
   const init = useRef(false);
   const sync = useCallback(() => retry(n => n + 1), []);
@@ -48,7 +50,7 @@ export function useJournalSync(account?: WebAccount) {
           saved.hives.some(h => h.changes !== undefined) ? journal(saved) : saved);
       }
       init.current = true;
-      setReady(key === STORAGE_KEY || raw.current !== null);
+      setReady(key === STORAGE_KEY || (raw.current !== null && offlineIdentity()?.userId === account?.userId));
     } catch {
       init.current = false;
       setReadFailed(true);
@@ -59,16 +61,24 @@ export function useJournalSync(account?: WebAccount) {
   useEffect(() => {
     if (!account || readFailed) return;
     const wake = () => {
-      if (!document.hidden && Date.now() - lastSync.current > 5000) sync();
+      if (!running.current && navigator.onLine && !document.hidden && Date.now() - lastSync.current > 5000) sync();
     };
     const offline = () => setPhase("offline");
-    const timer = setInterval(wake, 60000);
+    const onStorage = (event: StorageEvent) => {
+      if ((event.key === null || event.key === offlineKey) &&
+          offlineIdentity()?.userId !== account.userId) {
+        location.reload();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    const timer = setInterval(wake, 15000);
     window.addEventListener("online", sync);
     window.addEventListener("offline", offline);
     window.addEventListener("focus", wake);
     document.addEventListener("visibilitychange", wake);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", offline);
       window.removeEventListener("focus", wake);
@@ -78,7 +88,7 @@ export function useJournalSync(account?: WebAccount) {
 
   useEffect(() => {
     if (!account || !init.current) return;
-    if (!navigator.onLine) { setPhase("offline"); return; }
+    if (account.offline || !navigator.onLine) { setPhase("offline"); return; }
     const controller = new AbortController();
     const run = async () => {
       const sent = raw.current;
@@ -108,6 +118,13 @@ export function useJournalSync(account?: WebAccount) {
         revision.current = result.revision;
         pending.current = false;
       }
+      if (!raw.current) {
+        const empty = { hives: [initialState.hives[0]], notes: [] };
+        raw.current = JSON.stringify({ ...empty, revision: 0, pending: false });
+        localStorage.setItem(key, raw.current);
+      }
+      if (localStorage.getItem(pendingSignOut) === account.userId) throw new Error("401");
+      localStorage.setItem(offlineKey, JSON.stringify({ userId: account.userId, email: account.email }));
       setReady(true);
       refreshed.current = true;
       lastSync.current = Date.now();
@@ -116,19 +133,23 @@ export function useJournalSync(account?: WebAccount) {
     };
     // Coalesce rapid local writes and React's development mount probe.
     const timer = setTimeout(() => {
+      running.current = true;
       run().catch(error => {
         if (controller.signal.aborted) return;
         const next = phaseFor(error);
         if (next === "access") {
           // A denied session stays locked during retries, including offline
           // transitions. Only the next verified response can reopen it.
+          forgetOffline(account.userId);
           refreshed.current = false;
           setReady(false);
         }
         setPhase(next);
+      }).finally(() => {
+        if (!controller.signal.aborted) running.current = false;
       });
     }, pending.current ? 180 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => { clearTimeout(timer); controller.abort(); running.current = false; };
   }, [account, key, attempt]);
 
   // IndexedDB may finish after a background refresh. Never commit an older

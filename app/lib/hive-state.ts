@@ -62,7 +62,6 @@ type JournalLocaleTemplate = {
   months: string[];
   monthsLower: string[];
   dayMonthSep: string;
-  dayMonthSepLower: string;
   fullDayMonthSep: string;
   fullDayMonthSepLower: string;
   monthYearSep: string;
@@ -196,7 +195,6 @@ function getJournalTemplate(language: "de" | "ru"): JournalLocaleTemplate | null
       months,
       monthsLower,
       dayMonthSep,
-      dayMonthSepLower: dayMonthSep.toLowerCase(),
       fullDayMonthSep,
       fullDayMonthSepLower: fullDayMonthSep.toLowerCase(),
       monthYearSep,
@@ -366,7 +364,13 @@ export function matchesNote(
     );
   }
 
-  if (dateLabel.toLowerCase().includes(text)) return true;
+  const label = dateLabel.toLowerCase();
+  if (label.includes(text)) return true;
+  const relative = /^(?:heute|сегодня)(, .*)?$/.exec(label);
+  if (relative && ["heute", "сегодня"].some(word => (word + (relative[1] ?? "")).includes(text))) return true;
+  if (!NUMERIC_FORMAT_RE.test(text) && calendarDates.some(formatter =>
+    formatter.format(new Date(note.createdAt)).toLowerCase().includes(text)
+  )) return true;
   if (NUMERIC_FORMAT_RE.test(text)) return formatDate(note.createdAt).includes(text);
 
   // Only split words in note content. Date fragments must stay together.
@@ -421,25 +425,9 @@ function getEntryListCache(entries: readonly Note[]): EntrySearchCache {
   return cache;
 }
 
-function formatJournalDateLower(
-  p: DateParts,
-  tpl: JournalLocaleTemplate,
-  todayY: number,
-  todayM: number,
-  todayD: number
-): string {
-  if (p.year === todayY && p.month === todayM && p.day === todayD) {
-    return tpl.todayPrefixLower + TWO[p.hour] + ":" + TWO[p.minute];
-  }
-  if (p.year === todayY) {
-    return `${p.day}${tpl.dayMonthSepLower}${tpl.monthsLower[p.month - 1]}`;
-  }
-  return `${p.day}${tpl.fullDayMonthSepLower}${tpl.monthsLower[p.month - 1]}${tpl.monthYearSepLower}${p.year}${tpl.yearSuffixLower}`;
-}
-
 // Compile once per keystroke. A plain text query that cannot occur in a
 // localized date needs no date parsing at all.
-function dateMatcher(text: string, tpl: JournalLocaleTemplate, today: Date, sep: string) {
+function dateMatcher(text: string, formats: JournalLocaleTemplate[], today: Date, sep: string) {
   const numeric = NUMERIC_DATE_RE.exec(text);
   if (numeric) {
     const day = Number(numeric[1]);
@@ -451,10 +439,7 @@ function dateMatcher(text: string, tpl: JournalLocaleTemplate, today: Date, sep:
   const named = NAMED_DATE_RE.exec(text);
   if (named) {
     const day = Number(named[1]);
-    const prefix = day + " " + named[2];
-    const formats = [getJournalTemplate("de"), getJournalTemplate("ru")];
-    return (p: DateParts) => p.day === day && formats.some((format, index) => {
-      if (!format) return calendarDates[index].format(p.ms).toLowerCase().replace(". ", " ").startsWith(prefix);
+    return (p: DateParts) => p.day === day && formats.some(format => {
       const month = format.monthsLower[p.month - 1];
       return (month + format.monthYearSepLower + p.year + format.yearSuffixLower).startsWith(named[2]);
     });
@@ -464,10 +449,10 @@ function dateMatcher(text: string, tpl: JournalLocaleTemplate, today: Date, sep:
   const month = today.getMonth() + 1;
   const day = today.getDate();
   const numericFormat = NUMERIC_FORMAT_RE.test(text);
-  if (!DIGIT_RE.test(text) && !numericFormat &&
-      !tpl.todayPrefixLower.includes(text) && !tpl.yearSuffixLower.includes(text) &&
-      !tpl.monthsLower.some(name => (tpl.fullDayMonthSepLower + name + tpl.monthYearSepLower).includes(text)
-        || (tpl.dayMonthSepLower + name).includes(text))) return null;
+  const candidates = formats.filter(tpl => DIGIT_RE.test(text) || numericFormat ||
+    tpl.todayPrefixLower.includes(text) || tpl.yearSuffixLower.includes(text) ||
+    tpl.monthsLower.some(name => (tpl.fullDayMonthSepLower + name + tpl.monthYearSepLower).includes(text)));
+  if (!candidates.length) return null;
 
   if (EXACT_YEAR_RE.test(text)) {
     const target = Number(text);
@@ -479,8 +464,13 @@ function dateMatcher(text: string, tpl: JournalLocaleTemplate, today: Date, sep:
     const minute = Number(clock[2]);
     return (p: DateParts) => p.hour === hour && p.minute === minute;
   }
-  return (p: DateParts) => formatJournalDateLower(p, tpl, year, month, day).includes(text) ||
-    (numericFormat && formatDateFromParts(p, sep).includes(text));
+  if (numericFormat) return (p: DateParts) => formatDateFromParts(p, sep).includes(text);
+  return (p: DateParts) => candidates.some(tpl => {
+    if (p.year === year && p.month === month && p.day === day &&
+        (tpl.todayPrefixLower + TWO[p.hour] + ":" + TWO[p.minute]).includes(text)) return true;
+    const name = tpl.monthsLower[p.month - 1];
+    return `${p.day}${tpl.fullDayMonthSepLower}${name}${tpl.monthYearSepLower}${p.year}${tpl.yearSuffixLower}`.includes(text);
+  });
 }
 
 export function searchNotes(
@@ -502,8 +492,9 @@ export function searchNotes(
 
   const tpl = getJournalTemplate(language);
   const sep = getFormatDateSep();
-  const fallback = !tpl || sep === null || text.includes("\0");
-  const matchesDate = fallback ? null : dateMatcher(text, tpl, today, sep);
+  const other = getJournalTemplate(language === "de" ? "ru" : "de");
+  const fallback = !tpl || !other || sep === null || text.includes("\0");
+  const matchesDate = fallback ? null : dateMatcher(text, [tpl, other], today, sep);
   const cache = getEntryListCache(entries);
   const dates = matchesDate ? (cache.dates ??= new Array(entries.length)) : null;
   const words = WORD_QUERY_RE.test(text) && /\s/.test(text)

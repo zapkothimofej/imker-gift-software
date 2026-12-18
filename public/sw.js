@@ -1,13 +1,13 @@
 // Only the public, data-free local shell can be replayed offline. In particular,
 // never cache a Clerk callback, the cloud page, API requests or RSC payloads.
-const CACHE_NAME = "imker-pwa-v16";
+const CACHE_NAME = "imker-pwa-v17";
 const PUBLIC = [
   "/apiary.svg", "/bee.svg", "/offline.html",
   "/manifest.webmanifest", "/manifest.ru.webmanifest",
   "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"
 ];
 
-async function cacheLocalShell(cache, response) {
+async function cacheLocalShell(cache, response, path = "/app") {
   if (!response.ok || response.redirected || !response.headers.get("content-type")?.includes("text/html")) return;
   const html = await response.clone().text();
   const urls = new Set();
@@ -20,7 +20,7 @@ async function cacheLocalShell(cache, response) {
   await Promise.all([...urls].map(async url => {
     if (!await cache.match(url)) await cache.add(url);
   }));
-  await cache.put("/app", response);
+  await cache.put(path, response);
 }
 
 self.addEventListener("install", event => {
@@ -28,6 +28,7 @@ self.addEventListener("install", event => {
     const cache = await caches.open(CACHE_NAME);
     await Promise.all([
       cache.addAll(PUBLIC),
+      fetch("/app/offline", { cache: "reload" }).then(response => cacheLocalShell(cache, response, "/app/offline")),
       fetch("/app", { cache: "reload" }).then(response => cacheLocalShell(cache, response)),
     ]);
     await self.skipWaiting();
@@ -49,6 +50,10 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   const path = url.pathname;
+  if (request.mode === "navigate" && path === "/app/offline") {
+    event.respondWith(caches.open(CACHE_NAME).then(async cache => await cache.match(path) || fetch(request)));
+    return;
+  }
   if (request.mode === "navigate" && ["/", "/ru", "/medova", "/app", "/app/cloud"].includes(path)) {
     const local = path === "/app";
     const network = fetch(request);

@@ -42,6 +42,9 @@ enum SyncIssue: Equatable {
   private(set) var unreadableDrafts = Set<String>()
   private var denied = false
   private var refreshed = false
+  private var checkedLocal = false
+  var localOffer: Journal?
+  var importError: String?
   private var knownAlbums = Set<String>()
   let files: JournalFiles
   var account: String? { files.account }
@@ -55,6 +58,9 @@ enum SyncIssue: Equatable {
 
   init(account: String?, directory: URL = .applicationSupportDirectory) {
     files = JournalFiles(directory: directory, account: account)
+    if account == nil {
+      state.journal.hives = (1...8).map { Hive(id: "hive-\($0)", name: String($0)) }
+    }
     load()
   }
 
@@ -243,6 +249,35 @@ enum SyncIssue: Equatable {
       guard try encoder.encode(result.journal).count <= 3_999_000 else { throw JournalError.large }
     }
     return result
+  }
+
+  // A verified, unambiguous first account may adopt the local journal once.
+  // Never infer ownership from a later login on a shared device.
+  func checkLocalJournal() throws {
+    guard !checkedLocal, let account, refreshed, ready, issue == nil else { return }
+    checkedLocal = true
+    let owner = files.directory.appendingPathComponent("local-owner")
+    let marker = files.directory.appendingPathComponent("imported-" + account.digest)
+    let fm = FileManager.default
+    let names = try fm.contentsOfDirectory(atPath: files.directory.path)
+    if !fm.fileExists(atPath: owner.path) {
+      let other = names.contains { $0.hasPrefix("user_") && $0.hasSuffix(".json") && $0 != files.file.lastPathComponent }
+      try Data((other ? "shared" : account).utf8).write(to: owner, options: [.atomic, .completeFileProtection])
+    }
+    guard hasLocal, !fm.fileExists(atPath: marker.path) else { return }
+    let source = try localFiles.backup(localFiles.file)
+    guard try String(contentsOf: owner, encoding: .utf8) == account else {
+      localOffer = source
+      return
+    }
+    try importLocalOnce(source)
+  }
+
+  func importLocalOnce(_ source: Journal) throws {
+    guard let account, ready, refreshed else { throw JournalError.locked }
+    try addBackup(source, fromLocal: true)
+    try Data().write(to: files.directory.appendingPathComponent("imported-" + account.digest),
+                     options: [.atomic, .completeFileProtection])
   }
 
   func addBackup(_ source: Journal, fromLocal: Bool) throws {

@@ -1,3 +1,4 @@
+import { ru } from "./language.js";
 import { validateField } from "./field.js";
 import { validateStations } from "./stations.js";
 import { validateOrders } from "./orders.js";
@@ -9,7 +10,10 @@ export const motherPattern = /^[\p{L}\p{N}._/-]{1,24}$/u;
 const integer = (n, min, max = Number.MAX_SAFE_INTEGER) =>
   Number.isSafeInteger(n) && n >= min && n <= max;
 function check(value) {
-  if (!value) throw new Error("Ungültige Zuchtdaten");
+  if (!value)
+    throw new Error(
+      ru ? "Некорректные племенные данные" : "Ungültige Zuchtdaten",
+    );
 }
 export function validate({ series, boxes, laying, extra = {} }) {
   check(Array.isArray(series) && Array.isArray(boxes) && Array.isArray(laying));
@@ -17,7 +21,7 @@ export function validate({ series, boxes, laying, extra = {} }) {
     queens = new Set(),
     occupied = new Set();
   for (const s of series) {
-    check([undefined, "colony", "starter"].includes(s.method));
+    check([undefined, "colony", "starter", "finisher"].includes(s.method));
     if (s.delivery !== undefined) check(addDays(s.delivery, 0) === s.delivery);
     for (const k of ["archived", "reviewed", "checked", "manual"])
       check(s[k] === undefined || typeof s[k] === "boolean");

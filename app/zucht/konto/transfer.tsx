@@ -7,7 +7,15 @@ import { hiveName, isArchived, journal } from "../../lib/journal-sync";
 import { transferQueen } from "../../lib/zucht-transfer";
 import type { StoredState } from "../../lib/hive-state";
 
-export function Transfer({ owner, queen }: { owner: string; queen: string }) {
+export function Transfer({
+  owner,
+  queen,
+  ru,
+}: {
+  ru: boolean;
+  owner: string;
+  queen: string;
+}) {
   const { getToken } = useAuth();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -29,14 +37,21 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
     try {
       const marker = localStorage.getItem("imker-zucht:abgleich:v1");
       if (marker && JSON.parse(marker).owner !== owner)
-        throw Error("Das lokale Zuchtkonto stimmt nicht überein.");
+        throw Error(
+          ru
+            ? "Локальный аккаунт не совпадает."
+            : "Das lokale Zuchtkonto stimmt nicht überein.",
+        );
       const local = loadState();
-      if (!local) throw Error("Lokaler Bestand fehlt.");
+      if (!local)
+        throw Error(
+          ru ? "Локальные данные отсутствуют." : "Lokaler Bestand fehlt.",
+        );
       const data = local.data;
       validate(data);
       const s = data.series.find((r) => r.id === seriesId);
       if (!s || !Number.isInteger(num) || num < 1 || num > s.count)
-        throw Error("Königin nicht gefunden.");
+        throw Error(ru ? "Матка не найдена." : "Königin nicht gefunden.");
       const extra = (data.extra ??= { status: {}, events: [] });
       extra.status ??= {};
       extra.events ??= [];
@@ -46,10 +61,15 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
           (o) => !o.cancelled && o.reserved.includes(queen),
         )
       )
-        throw Error("Diese Königin ist reserviert, abgegeben oder verloren.");
+        throw Error(
+          ru
+            ? "Матка зарезервирована, передана или потеряна."
+            : "Diese Königin ist reserviert, abgegeben oder verloren.",
+        );
       async function sync(body: object) {
         const token = await getToken();
-        if (!token) throw Error("Bitte erneut anmelden.");
+        if (!token)
+          throw Error(ru ? "Войдите снова." : "Bitte erneut anmelden.");
         const res = await fetch("/api/web/journal", {
           method: "POST",
           headers: {
@@ -62,14 +82,26 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
           cache: "no-store",
         });
         if (!res.ok)
-          throw Error("Logbuch nicht verfügbar. Bitte erneut versuchen.");
+          throw Error(
+            ru
+              ? "Дневник недоступен. Повторите попытку."
+              : "Logbuch nicht verfügbar. Bitte erneut versuchen.",
+          );
         return res.json();
       }
       const result = await sync({ revision: 0 });
-      if (!result.journal) throw Error("Lege zuerst im Logbuch ein Volk an.");
+      if (!result.journal)
+        throw Error(
+          ru
+            ? "Сначала создайте семью в дневнике."
+            : "Lege zuerst im Logbuch ein Volk an.",
+        );
       const current = journal(result.journal);
       const visible = current.hives.filter((h) => !isArchived(h));
-      if (!visible.length) throw Error("Kein aktives Volk vorhanden.");
+      if (!visible.length)
+        throw Error(
+          ru ? "Нет активной семьи." : "Kein aktives Volk vorhanden.",
+        );
       if (!write) {
         setList(visible);
         return;
@@ -79,7 +111,11 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
         !hive ||
         hiveName(hive) !== hiveName(list.find((h) => h.id === target)!)
       )
-        throw Error("Volk geändert. Bitte neu laden.");
+        throw Error(
+          ru
+            ? "Семья изменилась. Обновите страницу."
+            : "Volk geändert. Bitte neu laden.",
+        );
       const seed = JSON.stringify([
         owner,
         queen,
@@ -109,7 +145,11 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
         transferId,
       });
       if (loadState()?.revision !== local.revision)
-        throw Error("Lokaler Bestand wurde geändert. Bitte erneut prüfen.");
+        throw Error(
+          ru
+            ? "Локальные данные изменились. Проверьте ещё раз."
+            : "Lokaler Bestand wurde geändert. Bitte erneut prüfen.",
+        );
       if (next !== current)
         await sync({ revision: result.revision, journal: next });
       if (extra.transfers?.[queen] !== transferId) {
@@ -118,7 +158,12 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
         extra.events.push({
           at: new Date().toISOString(),
           id: seriesId,
-          text: queenId + " am " + when + " eingesetzt · " + hiveName(hive),
+          text:
+            queenId +
+            (ru ? " от " : " am ") +
+            when +
+            (ru ? " подсажена · " : " eingesetzt · ") +
+            hiveName(hive),
         });
         data.boxes = data.boxes.map((b) =>
           b?.id === seriesId && b.num === num ? null : b,
@@ -128,17 +173,25 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
           saveState(data, local.revision);
         } catch {
           throw Error(
-            "Notiz gespeichert. Bitte lokalen Bestand prüfen und Übernahme wiederholen.",
+            ru
+              ? "Запись сохранена. Проверьте локальные данные и повторите перенос."
+              : "Notiz gespeichert. Bitte lokalen Bestand prüfen und Übernahme wiederholen.",
           );
         }
       }
       setList([]);
       setStatus(
-        "Im Logbuch und lokal erfasst. Zum Übertragen des Zuchtstands bitte Geräte abgleichen.",
+        ru
+          ? "Сохранено в дневнике и на устройстве. Для переноса данных синхронизируйте устройства."
+          : "Im Logbuch und lokal erfasst. Zum Übertragen des Zuchtstands bitte Geräte abgleichen.",
       );
     } catch (error) {
       setStatus(
-        error instanceof Error ? error.message : "Übergabe fehlgeschlagen.",
+        error instanceof Error
+          ? error.message
+          : ru
+            ? "Не удалось перенести."
+            : "Übergabe fehlgeschlagen.",
       );
     } finally {
       setBusy(false);
@@ -146,18 +199,20 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
   }
   return (
     <article>
-      <h2>{queenId} einsetzen</h2>
+      <h2>
+        {queenId} {ru ? "подсадить" : "einsetzen"}
+      </h2>
       <p>
-        Die Übernahme ergänzt eine Notiz im gewählten Volk, markiert die Königin
-        lokal als eingesetzt und löst ihr Kästchen. Prüfe vorab, ob das Volk
-        bereits eine Königin hat.
+        {ru
+          ? "В выбранную семью будет добавлена запись, а матка будет отмечена как подсаженная и отвязана от нуклеуса. Убедитесь, что в семье ещё нет матки."
+          : "Die Übernahme ergänzt eine Notiz im gewählten Volk, markiert die Königin lokal als eingesetzt und löst ihr Kästchen. Prüfe vorab, ob das Volk bereits eine Königin hat."}
       </p>
       {list.length ? (
         <>
           <label>
-            Volk
+            {ru ? "Семья" : "Volk"}
             <select value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="">Bitte wählen</option>
+              <option value="">{ru ? "Выбрать" : "Bitte wählen"}</option>
               {list.map((h) => (
                 <option key={h.id} value={h.id}>
                   {hiveName(h)}
@@ -166,7 +221,7 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
             </select>
           </label>
           <label>
-            Tag des Einsetzens
+            {ru ? "Дата подсадки" : "Tag des Einsetzens"}
             <input
               type="date"
               value={when}
@@ -178,7 +233,7 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
             disabled={busy || !target || !when}
             onClick={() => run(true)}
           >
-            Einsetzen bestätigen
+            {ru ? "Подтвердить подсадку" : "Einsetzen bestätigen"}
           </button>
         </>
       ) : (
@@ -187,7 +242,7 @@ export function Transfer({ owner, queen }: { owner: string; queen: string }) {
           disabled={busy}
           onClick={() => run(false)}
         >
-          Völker aus dem Logbuch laden
+          {ru ? "Загрузить семьи из дневника" : "Völker aus dem Logbuch laden"}
         </button>
       )}
       <p role="status">{status}</p>

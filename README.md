@@ -15,9 +15,11 @@ Nach dem Diktieren ordnet die Webapp den Text lokal den beiden Feldern zu. Bei �
 
 ## Daten und Offline-Betrieb
 
-Das Kontojournal vor der Fahrt mit Netz öffnen. Einträge werden zuerst im Browser gespeichert und bei erneuter Verbindung abgeglichen. Der erste Kontozugriff nach einem Neustart braucht Internet. Der Service Worker speichert nur die öffentliche lokale App und ihre statischen Dateien. Sitzungen, das Kontojournal und API-Antworten gehören nie in den Offline-Cache.
+Melde dich auf [iOS](ios/README.md), [Android](android/README.md) und im Web mit demselben Konto an. Gespeicherte Änderungen werden bei bestehender Verbindung direkt gesendet. Im Vordergrund prüfen die Apps bei normaler Verbindung ungefähr alle 15 Sekunden auf Änderungen anderer Geräte. Fotos können etwas später erscheinen. Entwürfe bleiben auf dem jeweiligen Gerät.
 
-Ein Entwurf bleibt pro Volk, Konto und Tab erhalten, auch beim Neuladen. Erst **Eintrag speichern** übernimmt ihn ins Journal. Änderungen an synchronisierten Völkern und Einträgen behalten die Originale. Im Journal lassen sich Einträge suchen, frühere Fassungen ansehen und gelöschte Einträge aus dem Papierkorb zurückholen. Pro Konto hält die Datenbank bis zu 20 Journalstände vor.
+Das Kontojournal vor der Fahrt mit Netz öffnen. Einträge werden zuerst im Browser gespeichert und bei erneuter Verbindung abgeglichen. Nach einem erfolgreichen Abgleich und der Einrichtung des Offline-Speichers lässt sich das zuletzt bestätigte Konto auch ohne Netz neu öffnen. Abmeldung oder verweigerter Zugriff sperren den Offline-Einstieg. Der Service Worker speichert nur die öffentlichen App-Hüllen und ihre statischen Dateien. Sitzungen, das Kontojournal und API-Antworten gehören nie in den Offline-Cache.
+
+Entwürfe bleiben pro Volk und Konto in diesem Browser erhalten, auch nach dem Schließen des Tabs. Bei ausreichend Speicherplatz gilt das auch für Fotos. Über die Biene lässt sich das Planfeld öffnen oder der Entwurf verwerfen. Am Desktop öffnet **Neuer Eintrag** die Durchsicht. Unter **Entwurf fortsetzen** kannst du weiterarbeiten. Erst **Eintrag speichern** übernimmt ihn ins Journal. Änderungen an synchronisierten Völkern und Einträgen behalten die Originale. Im Journal lassen sich Einträge suchen, frühere Fassungen ansehen und gelöschte Einträge aus dem Papierkorb zurückholen. Pro Konto hält die Datenbank bis zu 20 Journalstände vor.
 
 Unter **Völker → Einstellungen → Daten und Sicherungen** kannst du eine JSON-Datei herunterladen und wieder einlesen. Sie enthält Klartext. Beim Einlesen werden fehlende Daten ergänzt, abweichende Originale als Kopien erhalten und identische Einträge übersprungen.
 
@@ -52,6 +54,8 @@ BETA_DATABASE_URL=postgres://localhost/imker_dev npm run dev
 ```
 
 ## Verifikation und Veröffentlichung
+
+Mit Swift 6, JDK 21 und Android SDK 37 (ANDROID_HOME) prüft `sh tests/check-sync.sh` parallele Offline-Änderungen in allen drei Journalmodellen. Der Test läuft lokal mit Beispieldaten und prüft auch den wiederholten Abgleich. Bilddateien und die Anmeldung werden dabei nicht übertragen.
 
 ```sh
 npm run lint

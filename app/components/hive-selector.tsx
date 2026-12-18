@@ -13,8 +13,7 @@ const SiteEditor = dynamic(() => import("./site-editor").then((m) => m.SiteEdito
 
 type Panel = "site" | "add" | "details" | "rename" | "delete";
 
-export function HiveSelector({ manager, entryAction, navigate, desktop }: {
-  desktop: boolean;
+export function HiveSelector({ manager, entryAction, navigate }: {
   manager: HiveManager;
   entryAction: string;
   navigate: (view: "record" | "notes" | "settings") => void;
@@ -81,7 +80,7 @@ export function HiveSelector({ manager, entryAction, navigate, desktop }: {
         {plan}
       </div>}
       <div className={styles.actions}>
-        {!desktop && <button className="primary honey" onClick={() => navigate("record")}>{entryAction}</button>}
+        <button className="primary honey" onClick={() => navigate("record")}>{entryAction}</button>
         <button className="secondary" onClick={() => navigate("notes")}>{t("Журнал", "Journal")}</button>
       </div>
       <div className={styles.rows}>

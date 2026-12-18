@@ -3,6 +3,7 @@ import type { Translate } from "../hooks/use-language";
 import { journal, hasAdditions, mergeHive, mergeNote, JournalConflict, sortNotes } from "./journal-sync";
 
 export type WebAccount = {
+  offline?: boolean;
   userId: string;
   email: string;
   token: () => Promise<string | null>;

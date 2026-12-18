@@ -1,7 +1,8 @@
-const version = "imker-zucht-shell-14";
+const version = "imker-zucht-shell-17";
 const files = [
   "index.html",
   "app.js",
+  "language.js",
   "calendar.js",
   "model.js",
   "stations.js",
@@ -61,5 +62,19 @@ self.addEventListener("notificationclick", (event) => {
     self.clients.openWindow(
       new URL("index.html", self.registration.scope).href,
     ),
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let msg;
+  try {
+    msg = event.data?.json();
+  } catch {}
+  event.waitUntil(
+    self.registration.showNotification(msg?.title || "Imker Zucht", {
+      body: msg?.body || "",
+      icon: "./icon-192.png",
+      tag: "zucht-tag",
+    }),
   );
 });

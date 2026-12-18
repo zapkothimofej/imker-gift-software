@@ -12,9 +12,9 @@ export default function Home() {
       if (!field || !field.readOnly || matchMedia("(min-width: 1024px)").matches) return;
       var key = "imker-drafts:local";
       try {
-        var selected = sessionStorage.getItem("imker-selection:local");
+        var selected = sessionStorage.getItem("imker-selection:local") || localStorage.getItem("imker-selection:local");
         if (localStorage.getItem("imker-pwa-state-v1") !== null ||
-            sessionStorage.getItem(key) !== null || (selected && selected !== "hive-1")) return;
+            localStorage.getItem(key) !== null || sessionStorage.getItem(key) !== null || (selected && selected !== "hive-1")) return;
       } catch { return; }
       function capture() {
         try {

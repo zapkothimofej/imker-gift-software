@@ -7,6 +7,7 @@ import type { LocalizationResource } from "@clerk/shared/types";
 import { lazy, Suspense, useState, useMemo, useEffect, useLayoutEffect } from "react";
 import { preload } from "react-dom";
 import { cloudOrigin, legacyOrigin, transferFlag } from "../../lib/guest-import";
+import { forgetOffline, offlineIdentity, pendingSignOut } from "../../lib/offline-account";
 import { STORAGE_KEY } from "../../lib/hive-state";
 import { type AuthOptions } from "../../lib/web-auth";
 import { useLanguage } from "../../hooks/use-language";
@@ -43,10 +44,33 @@ function Session({ locale, options, extra, challenge }: {
     userId: id,
     email,
     token: getToken,
-    signOut: () => signOut({ redirectUrl: "/app/cloud" }),
+    signOut: async () => {
+      forgetOffline(id);
+      await signOut({ redirectUrl: "/app/cloud" });
+    },
   } : null, [id, email, sessionId, getToken, signOut]);
 
-  if (!isLoaded) return <AccessStatus locale={locale} />;
+  const [leaving, setLeaving] = useState(false);
+  useLayoutEffect(() => {
+    if (!isLoaded) return;
+    let pending: string | null;
+    try { pending = localStorage.getItem(pendingSignOut); } catch { return; }
+    if (!pending) return;
+    if (pending !== id) {
+      localStorage.removeItem(pendingSignOut);
+      setLeaving(false);
+      return;
+    }
+    setLeaving(true);
+    void signOut({ redirectUrl: "/app/cloud" }).catch(() => setInterrupted(true));
+  }, [isLoaded, id, signOut]);
+
+  useLayoutEffect(() => {
+    if (isLoaded && (!account || user?.primaryEmailAddress?.verification.status !== "verified" ||
+      offlineIdentity()?.userId !== id)) forgetOffline();
+  }, [isLoaded, account, id, user]);
+  if (leaving && interrupted) return <AccessStatus locale={locale} unavailable />;
+  if (!isLoaded || leaving) return <AccessStatus locale={locale} />;
   if (account && user?.primaryEmailAddress?.verification.status === "verified") {
     return <Suspense fallback={<AccessStatus locale={locale} />}>
       <JournalApp key={account.userId} account={account} />

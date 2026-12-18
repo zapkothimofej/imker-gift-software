@@ -84,3 +84,22 @@ test("Geändertes Umlarven schützt feste Termine und bestätigte Ergebnisse", (
   assert.ok(revisedPlan(s, "2027-06-19").blocked);
   assert.throws(() => revisedPlan({ ...s, reviewed: true }, "2027-06-17"));
 });
+test("Kirchhain 865 Seiten 3–5: Umhängen unterscheidet die drei Verfahren, kein doppeltes Käfigen", () => {
+  for (const [method, move] of [
+    ["starter", "2027-05-17"],
+    ["finisher", "2027-05-18"],
+    ["colony", "2027-05-20"],
+  ]) {
+    const expected = [
+      "2027-05-16",
+      "2027-05-17",
+      move,
+      "2027-05-27",
+      "2027-05-28",
+      "2027-05-29",
+      "2027-06-01",
+    ];
+    assert.deepEqual(planDates("2027-05-16", "start", method), expected);
+    assert.deepEqual(planDates("2027-06-01", "target", method), expected);
+  }
+});

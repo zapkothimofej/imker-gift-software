@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application' version '9.2.1'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.5.0'
+    id 'com.google.devtools.ksp' version '2.3.16'
+}
+android {
+    namespace = 'imker.android'
+    compileSdk = 37
+    defaultConfig {
+        applicationId = 'de.zapkothimofej.imkerjournal'
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 9
+        versionName = '0.2.5'
+    }
+    buildFeatures { compose = true }
+    def beta = new File(System.getProperty('user.home'), '.android/medova-beta')
+    if (new File(beta,'password').exists()) {
+        signingConfigs {
+            betaKey {
+                storeFile = new File(beta,'medova.p12')
+                storePassword = new File(beta,'password').text.trim()
+                keyAlias = 'medova'
+                keyPassword = storePassword
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.betaKey
+    }
+    buildTypes.debug.applicationIdSuffix = providers.gradleProperty('debugSuffix').getOrElse('.debug')
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.camera:camera-camera2:1.5.3'
+    implementation 'androidx.camera:camera-lifecycle:1.5.3'
+    implementation 'androidx.camera:camera-view:1.5.3'
+    implementation platform('androidx.compose:compose-bom:2026.06.01')
+    implementation 'org.osmdroid:osmdroid-android:6.1.20'
+    implementation 'androidx.activity:activity-compose:1.12.4'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.animation:animation'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
+    implementation 'com.clerk:clerk-android-api:1.5.2'
+    implementation 'androidx.room:room-runtime:2.8.4'
+    ksp 'androidx.room:room-compiler:2.8.4'
+    implementation 'com.squareup.okhttp3:okhttp:5.3.2'
+    implementation 'com.google.code.gson:gson:2.13.2'
+    implementation 'io.coil-kt.coil3:coil-compose:3.3.0'
+    testImplementation 'junit:junit:4.13.2'
+}

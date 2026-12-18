@@ -36,10 +36,33 @@ function Strip({
   t: Translate;
   remove?: (index: number) => void;
 }) {
-  const [large, show] = useState("");
+  const [index, show] = useState(-1);
+  const [scale, setScale] = useState(1);
+  const zoom = scale > 1;
+  const pinch = useRef(0);
+  const anchor = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const open = !!images[index];
+  function move(step: number) {
+    if (!images[index + step]) return;
+    setScale(1);
+    show(index + step);
+  }
+  useLayoutEffect(() => {
+    const box = viewport.current;
+    if (!box) return;
+    const point = anchor.current;
+    box.scrollLeft = point ? point.x * box.scrollWidth - point.left : (box.scrollWidth - box.clientWidth) / 2;
+    box.scrollTop = point ? point.y * box.scrollHeight - point.top : (box.scrollHeight - box.clientHeight) / 2;
+    anchor.current = null;
+  }, [scale, index]);
+  function distance(touches: React.TouchList) {
+    return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+  }
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
-    if (!large) return;
+    if (!open) return;
     const dialog = ref.current!;
     const top = window.scrollY;
     document.body.style.setProperty("--sheet-top", -top + "px");
@@ -49,7 +72,7 @@ function Strip({
       document.body.style.removeProperty("--sheet-top");
       window.scrollTo({ top, behavior: "instant" });
     };
-  }, [large]);
+  }, [open]);
   if (!images.length) return null;
   return (
     <div className={styles.strip}>
@@ -58,7 +81,7 @@ function Strip({
           <button
             className={styles.thumb}
             aria-label={t("Открыть фото", "Foto öffnen") + " " + (i + 1)}
-            onClick={() => show(url)}
+            onClick={() => { setScale(1); show(i); }}
           >
             <img alt="" src={url} />
           </button>
@@ -73,18 +96,72 @@ function Strip({
           )}
         </div>
       ))}
-      {large && (
+      {open && (
         <dialog
           ref={ref}
           className={styles.viewer}
           aria-label={t("Фото", "Foto")}
-          onClose={() => show("")}
-          onClick={() => ref.current?.close()}
+          onClose={() => show(-1)}
+          onKeyDown={event => {
+            if (zoom) return;
+            if (event.key === "ArrowLeft") move(-1);
+            if (event.key === "ArrowRight") move(1);
+          }}
         >
-          <button aria-label={t("Закрыть", "Schließen")}>
+          <div className={styles.viewport} ref={viewport}
+            onTouchStart={event => {
+              pinch.current = event.touches.length === 2 ? distance(event.touches) / scale : 0;
+              const touch = event.touches[0];
+              swipe.current = !zoom && event.touches.length === 1
+                ? { x: touch.clientX, y: touch.clientY } : null;
+            }}
+            onTouchMove={event => {
+              if (event.touches.length !== 2 || !pinch.current) return;
+              const box = event.currentTarget;
+              const [a, b] = [event.touches[0], event.touches[1]];
+              const left = (a.clientX + b.clientX) / 2;
+              const top = (a.clientY + b.clientY) / 2;
+              anchor.current = { left, top, x: (box.scrollLeft + left) / box.scrollWidth,
+                y: (box.scrollTop + top) / box.scrollHeight };
+              setScale(Math.max(1, Math.min(5, distance(event.touches) / pinch.current)));
+            }}
+            onTouchEnd={event => {
+              pinch.current = 0;
+              const start = swipe.current;
+              swipe.current = null;
+              if (!start) return;
+              const touch = event.changedTouches[0];
+              const dx = touch.clientX - start.x;
+              if (Math.abs(dx) > Math.max(48, Math.abs(touch.clientY - start.y))) {
+                event.preventDefault();
+                move(dx < 0 ? 1 : -1);
+              }
+            }}
+            onClick={() => zoom ? setScale(1) : ref.current?.close()}
+          >
+            <img className={zoom ? styles.enlarged : undefined} src={images[index]}
+              style={zoom ? { width: scale * 100 + "vw", height: scale * 100 + "dvh" } : undefined}
+              alt={t("Фото осмотра", "Foto der Durchsicht")} />
+          </div>
+          <button className={styles.close} onClick={() => ref.current?.close()}
+            aria-label={t("Закрыть", "Schließen")}>
             <Icon name="close" size={26} />
           </button>
-          <img src={large} alt={t("Фото осмотра", "Foto der Durchsicht")} />
+          <div className={styles.controls}>
+            {zoom && <input type="range" min="1" max="5" step="0.01" value={scale}
+              aria-label={t("Масштаб", "Vergrößerung")} onChange={event => setScale(Number(event.target.value))} />}
+            {images.length > 1 && <>
+              <button disabled={!index} onClick={() => move(-1)}
+                aria-label={t("Предыдущее фото", "Vorheriges Foto")}><Icon name="back" /></button>
+              <span aria-live="polite">{index + 1} / {images.length}</span>
+              <button disabled={index === images.length - 1} onClick={() => move(1)}
+                aria-label={t("Следующее фото", "Nächstes Foto")}><Icon name="next" /></button>
+            </>}
+            <button onClick={() => setScale(zoom ? 1 : 2.5)}
+              aria-label={zoom ? t("Уменьшить", "Verkleinern") : t("Увеличить", "Vergrößern")}>
+              {zoom ? "−" : <Icon name="plus" />}
+            </button>
+          </div>
         </dialog>
       )}
     </div>
