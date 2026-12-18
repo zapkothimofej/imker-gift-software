@@ -6,14 +6,20 @@ function words(...patterns: RegExp[]) {
   return new RegExp(String.raw`(?<!\p{L})(?:${patterns.map(p => p.source).join("|")})(?!\p{L})`, "iu");
 }
 
+const ruDay = String.raw`(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)`;
+const ruSmall = String.raw`(?:один|одну|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|(?:двадцать|тридцать|сорок|пятьдесят|шестьдесят|семьдесят|восемьдесят|девяносто)(?: (?:один|одну|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять))?)`;
+const ruInterval = String.raw`(?:(?:[0-9]{1,3}|${ruSmall}) (?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|день|сутки|неделю|месяц)`;
+const ruFuture = String.raw`в (?:следующий|следующую|следующее) ${ruDay}`;
+const ruPast = String.raw`в (?:прошлый|прошлую|прошлое) ${ruDay}`;
+
 const later = words(
   /morgen|übermorgen|später|demnächst|kommenden (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|in einem monat|in einem tag|kommende woche|nächstes mal|nächste[nr]? (?:woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)/,
   /beim nächsten (?:mal|besuch|termin|durchgang)|bei der nächsten (?:durchsicht|kontrolle)/,
   /in (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig|eine?[rm]?|ein paar) (?:tag(?:en)?|wochen?|monat(?:en)?)/,
   /завтра|послезавтра|позже|в следующий раз|при следующем осмотре|на следующей неделе|в следующем месяце/,
-  /через (?:\d+|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|пару|несколько) (?:день|дня|дней|неделю|недели|недель|месяц|месяца|месяцев)|через (?:сутки|неделю|месяц|день)/
+  new RegExp(String.raw`${ruFuture}|через ${ruInterval}|через (?:пару|несколько) (?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)`, "iu")
 );
-const now = words(/heute|gerade|soeben|gestern|vorgestern|letzte woche|vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|diesmal|сегодня|вчера|позавчера|только что|сейчас/u);
+const now = words(new RegExp(String.raw`${ruPast}|на прошлой неделе|${ruInterval} назад`, "iu"), /heute|gerade|soeben|gestern|vorgestern|letzte woche|vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|diesmal|сегодня|вчера|позавчера|только что|сейчас/u);
 const intention = words(
   /muss|müssen|müsste[n]?|möcht(?:en?)?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte/,
   /hab(?:e|en)? (?:ich |wir )?vor|steht noch an|ist noch zu|vornehmen|vorgenommen|geplant/,
@@ -23,11 +29,11 @@ const intention = words(
 const past = words(
   /hab(?:e|en)?|war(?:en)?|wurde[n]?|musste[n]?|wollte[n]?|konnte[n]?|hat(?:te)?|gemacht|gesehen|erledigt|vorbereitet/,
   /(?:über|nach)?geprüft|kontrolliert|(?:nach|ein|zu)?gefüttert|gegeben|behandelt|aufgesetzt|abgenommen|entfernt|entdeckt|gezählt|gewogen|gezeichnet|markiert|ausgetauscht|eingestellt|nachgelegt|geschleudert|eingehängt|reingehängt|rausgenommen|herausgenommen|eingesetzt|gewechselt|gefunden|gebrochen|zugesetzt|erweitert|geschwärmt|nachgesehen|geöffnet|geschaut/,
-  /(?:проверил|сделал|осмотрел|дал|подкормил|покормил|кормил|увидел|видел|поставил|снял|добавил|заменил|обработал|откачал|успел|смог|хотел|подготовил|нашёл|нашел|забыл|был|смотрел|взвесил)[аио]?/
+  /(?:установил|переставил|поменял|убрал|обнаружил|проверил|посмотрел|сделал|осмотрел|дал|подкормил|покормил|кормил|увидел|видел|поставил|снял|добавил|заменил|обработал|откачал|успел|смог|хотел|подготовил|нашёл|нашел|забыл|был|смотрел|взвесил)[аио]?/
 );
 const action = words(
   /(?:über|nach)?prüfen|kontrollieren|nachsehen|nachschauen|schauen|achten|(?:nach|ein|zu)?füttern|behandeln|aufsetzen|entfernen|geben|wechseln|mitbringen|mitnehmen|schleudern|wiegen|zählen|zeichnen|markieren|abnehmen|ausschneiden|einhängen|ersetzen|erweitern|einlegen|reinigen|nachlegen|austauschen|durchsehen|einengen|auflegen|holen|bestellen|kaufen|machen|einsetzen|umsetzen|bilden/,
-  /проверить|осмотреть|посмотреть|подкормить|кормить|обработать|поставить|снять|дать|принести|взять|добавить|взвесить|заменить|купить|откачать|сделать|заглянуть|убрать|расширить|открыть|закрыть|вынуть|привезти/
+  /поменять|проконтролировать|установить|переставить|проверить|осмотреть|посмотреть|подкормить|кормить|обработать|поставить|снять|дать|принести|взять|добавить|взвесить|заменить|купить|откачать|сделать|заглянуть|убрать|расширить|открыть|закрыть|вынуть|привезти/
 );
 const observation = words(
   /ist|sind|liegt|liegen|legt|sitzt|sitzen|sieht|wirkt|reicht|genug|ausreichend|vorhanden|ruhig|unruhig|weisellos|brutfrei|keine? (?:brut|stifte|eier|königin|futter|schwarmzellen)/,
@@ -58,7 +64,7 @@ function signal(phrase: string): Field | undefined {
 
 // A change of time can mark a boundary even when speech recognition omitted
 // punctuation. Keep "ich will morgen ..." and "für morgen ..." together.
-const newPlan = words(/(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу/);
+const newPlan = words(/(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу|я планирую|мне надо|мне нужно/);
 const timeChange = new RegExp(String.raw`\s+(?=(${later.source}|${newPlan.source})|${now.source})`, "giu");
 const dependent = /(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$/iu;
 const boundary = /(?:[,;](?!\d)\s*|(?<=[!?])\s+|(?<=\.)\s+(?!Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)|\n+|\s+(?=(?:und|и|aber|но|а)\s))(?:(?:und|и|aber|но|а)\s+)?/giu;
@@ -128,22 +134,34 @@ export function classifyDictation(text: string, selected: Field) {
   return result;
 }
 
-const counts = "null|ein eins eine einen einem einer один одну|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig".split("|").map(group => group.split(" "));
+const counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig".split("|").map(group => group.split(" "));
 const countPattern = String.raw`\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf`;
-const amountPattern = String.raw`\d+[.,]\d+|(?:${countPattern})(?: komma (?:${countPattern}))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|один|два|три|четыре|пять|шесть|семь|восемь|девять|десять`;
-const unitPattern = String.raw`milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг`;
+const ruNumber = String.raw`(?:(?:сто|двести|триста|четыреста|пятьсот|шестьсот|семьсот|восемьсот|девятьсот)(?: ${ruSmall})?|${ruSmall})`;
+const amountPattern = String.raw`\d+[.,]\d+|(?:${countPattern})(?: komma (?:${countPattern}))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|полтора|полторы|(?:ноль|${ruNumber}|\d+)(?: с половиной| запятая (?:${ruSmall}|\d+))?`;
+const unitPattern = String.raw`milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л`;
 const quantity = new RegExp(String.raw`(?<![\p{L}\d])(${amountPattern})\s*(${unitPattern})(?!\p{L})`, "giu");
-const correction = new RegExp(String.raw`(?<![\p{L}\d.,])(?<!komma )(?:${amountPattern})(?: *(?:${unitPattern}))?,? (?:nein|ich meine|besser gesagt),? (?=(?:${amountPattern}) *(?:${unitPattern})(?!\p{L}))`, "giu");
+const correction = new RegExp(String.raw`(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:${amountPattern})(?: *(?:${unitPattern}))?,? (?:nein|ich meine|besser gesagt|нет|точнее|вернее|то есть),? (?=(?:${amountPattern}) *(?:${unitPattern})(?!\p{L}))`, "giu");
 // A spoken restart can mix digits and words. Only collapse the same count
 // immediately before a unit, never the fractional part of a decimal.
 const restarts = counts.map((words, number) => {
   const count = "(?:" + [number, ...words].join("|") + ")";
   return count + "(?:,? +" + count + ")+";
 }).join("|");
-const repeatedCount = new RegExp(String.raw`(?<![\p{L}\d.,])(?<!komma )(?:${restarts})(?= *(?:${unitPattern})(?!\p{L}))`, "giu");
+const repeatedCount = new RegExp(String.raw`(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:${restarts})(?= *(?:${unitPattern})(?!\p{L}))`, "giu");
+
+const russianValues = new Map(counts.flatMap((group, n) => group.map(word => [word, n] as const)));
+"двадцать тридцать сорок пятьдесят шестьдесят семьдесят восемьдесят девяносто".split(" ").forEach((word, i) => russianValues.set(word, (i + 2) * 10));
+"сто двести триста четыреста пятьсот шестьсот семьсот восемьсот девятьсот".split(" ").forEach((word, i) => russianValues.set(word, (i + 1) * 100));
 
 function spokenNumber(amount: string): string {
   const lower = amount.toLowerCase();
+  if (lower === "полтора" || lower === "полторы") return "1,5";
+  if (lower.endsWith(" с половиной")) return spokenNumber(lower.slice(0, -" с половиной".length)) + ",5";
+  if (lower.includes(" запятая ")) return lower.split(" запятая ").map(spokenNumber).join(",");
+  if (/^[а-яё]+(?: [а-яё]+)*$/u.test(lower)) {
+    const values = lower.split(" ").map(word => russianValues.get(word));
+    if (values.every(n => n !== undefined)) return String(values.reduce((sum, n) => sum + n, 0));
+  }
   if (lower === "anderthalb") return "1,5";
   if (lower.endsWith("einhalb")) return spokenNumber(lower.slice(0, -7) || "ein") + ",5";
   return lower.split(" komma ").map(word => {
@@ -158,8 +176,10 @@ function compact(text: string, field: Field): string {
   if (text.includes(". ")) return text.split(". ").map(sentence => compact(sentence, field)).join(". ");
   const prefix = field === "done"
     ? /^(?:(?:heute|сегодня) (?!ist |sind |war |waren |hat |haben |liegt |sitzt |morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}/iu
-    : /^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}/iu;
+    : /^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?)[,:]? ){1,5}/iu;
   const note = text.replace(prefix, "")
+    .replace(/(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) /giu, "$1 ")
+    .replace(/(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я /giu, "$1 ")
     .replace(/((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
     .replace(/(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )/giu, "$1 ")
     .replace(/^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$/iu, "$1 geben")
@@ -168,7 +188,7 @@ function compact(text: string, field: Field): string {
     .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "")
     .replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "")
     .replace(quantity, (_, amount: string, unit: string) => {
-      const symbol = /^лит/iu.test(unit) ? "л" : /^к/iu.test(unit) ? "кг"
+      const symbol = /^л/iu.test(unit) ? "л" : /^к/iu.test(unit) ? "кг" : /^м/iu.test(unit) ? "мл" : /^г/iu.test(unit) ? "г"
         : /^m/i.test(unit) ? "ml" : /^l/i.test(unit) ? "l" : /^g/i.test(unit) ? "g" : "kg";
       return spokenNumber(amount) + " " + symbol;
     });
@@ -186,27 +206,29 @@ export function summarizeDictation(text: string, selected: Field, today = new Da
     .replace(correction, "")
     .replace(repeatedCount, match => match.slice(match.lastIndexOf(" ") + 1))
     .replace(/ +/giu, " ")
-    .replace(/^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+/iu, "").replace(/(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$/iu, "");
+    .replace(/^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|здравствуйте|добрый день|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+/iu, "").replace(/(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$/iu, "");
   const parts = classifyDictation(clean || text, selected);
   const dated = (value: string) => value.replace(relativeDate, phrase => resolveDate(phrase, today));
   return { done: dated(compact(parts.done, "done")), next: dated(compact(parts.next, "next")) };
 }
 
 // Match the whole expression once, so "nächste Woche am Freitag" gets just one date.
-const relativeDate = /(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|на следующей неделе|на прошлой неделе|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через (?:[0-9]{1,3} |[\p{L}]+ )?(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев))(?!\p{L}|\s*\(\d)/giu;
+const relativeDate = new RegExp(String.raw`(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|${ruFuture}|${ruPast}|на (?:следующей|прошлой) неделе во? ${ruDay}|на следующей неделе|на прошлой неделе|${ruInterval} назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через ${ruInterval})(?!\p{L}|\s*\(\d)`, "giu");
 const startsWithDate = new RegExp("^" + relativeDate.source, "iu");
-const weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag".split(" ");
+const weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".split(" ");
 const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 
 function resolveDate(phrase: string, today: Date) {
   const lower = phrase.toLowerCase();
+  const ago = lower.endsWith(" назад");
   const tokens = lower.split(" ");
+  if (ago) { tokens.pop(); tokens.unshift("vor"); }
   const unit = tokens[tokens.length - 1];
-  const weekday = weekdays.indexOf(unit);
+  const weekday = weekdays.indexOf(unit) % 7;
   const day = today.getDay() || 7;
   const date = (offset: number) => dateFormat.format(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset));
   const result = (value: string) => phrase + " (" + value + ")";
-  const previous = /^(?:letzt|на прошлой|vor )/.test(lower);
+  const previous = ago || /^(?:letzt|на прошлой|в прошл|vor )/.test(lower);
   const monday = (previous ? -6 : 8) - day;
   if (weekday >= 0) return result(date(monday + weekday));
   if (/^(?:nächste|kommende|letzte|на )/.test(lower)) return result(date(monday) + "–" + date(monday + 6));
@@ -215,7 +237,7 @@ function resolveDate(phrase: string, today: Date) {
       : /^(?:gestern|вчера)$/.test(lower) ? -1 : 1;
     return result(date(days));
   }
-  const count = tokens.length === 2 ? 1 : Number(spokenNumber(tokens[1]));
+  const count = tokens.length === 2 ? 1 : Number(spokenNumber(tokens.slice(1, -1).join(" ")));
   if (!Number.isInteger(count) || count < 1) return phrase;
   const amount = previous ? -count : count;
   if (/^(?:monat|месяц)/.test(unit)) {

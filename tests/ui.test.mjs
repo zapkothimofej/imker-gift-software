@@ -2467,3 +2467,34 @@ test("restore a compacted recording with no plan after saving", async () => {
     }
   });
 });
+
+test("Russian inspection keeps corrections and resolved dates after saving and reopening", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const transcript = "Три дня назад я дал два, нет, три литра сиропа. В следующую пятницу хочу проверить корм. Через четырнадцать дней осмотреть улей.";
+      const { page } = await newPage(browser, { ...IPHONE_14_PRO, timezoneId: "Europe/Berlin" }, { transcript });
+      await page.clock.setFixedTime(new Date("2026-12-18T12:00:00+01:00"));
+      await page.goto(BASE_URL, { waitUntil: "networkidle" });
+      await page.getByLabel("Записать выполненную работу голосом").click();
+      await page.getByLabel("Завершить запись").click();
+      const done = "Три дня назад (15.12.2026) дал 3 л сиропа";
+      const next = "В следующую пятницу (25.12.2026) проверить корм. Через четырнадцать дней (01.01.2027) осмотреть улей.";
+      await page.locator(".review #next").waitFor();
+      assert.equal(await page.locator("#done").inputValue(), done);
+      assert.equal(await page.locator("#next").inputValue(), next);
+      await assertNoHorizontalOverflow(page);
+      await mkdir(ARTIFACT_DIR, { recursive: true });
+      await page.screenshot({path: ARTIFACT_DIR + "/ru-inspection-dates.png"});
+      await page.getByRole("button", { name: "Сохранить запись", exact: true }).click();
+      await page.locator("article").filter({ hasText: done }).waitFor();
+      await page.clock.setFixedTime(new Date("2026-12-21T12:00:00+01:00"));
+      await page.reload({ waitUntil: "networkidle" });
+      await page.getByRole("button", { name: "Журнал" }).click();
+      assert.equal(await page.locator("article > p").innerText(), done);
+      assert.equal(await page.locator(".note-plan p").innerText(), next);
+    } finally {
+      await browser.close();
+    }
+  });
+});

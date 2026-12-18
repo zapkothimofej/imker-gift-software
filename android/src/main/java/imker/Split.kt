@@ -9,13 +9,19 @@ object Split {
 
     private data class Part(val sep: String, val text: String, var future: Boolean?)
 
+    private val ruDay = """(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)"""
+    private val ruSmall = """(?:один|одну|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|(?:двадцать|тридцать|сорок|пятьдесят|шестьдесят|семьдесят|восемьдесят|девяносто)(?: (?:один|одну|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять))?)"""
+    private val ruInterval = """(?:(?:[0-9]{1,3}|$ruSmall) (?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|день|сутки|неделю|месяц)"""
+    private val ruFuture = """в (?:следующий|следующую|следующее) $ruDay"""
+    private val ruPast = """в (?:прошлый|прошлую|прошлое) $ruDay"""
+
     private val later =
         pattern(
-            """(?<!\p{L})(?:morgen|übermorgen|später|demnächst|kommenden (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|in einem monat|in einem tag|kommende woche|nächstes mal|nächste[nr]? (?:woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|beim nächsten (?:mal|besuch|termin|durchgang)|bei der nächsten (?:durchsicht|kontrolle)|in (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig|eine?[rm]?|ein paar) (?:tag(?:en)?|wochen?|monat(?:en)?)|завтра|послезавтра|позже|в следующий раз|при следующем осмотре|на следующей неделе|в следующем месяце|через (?:\d+|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|пару|несколько) (?:день|дня|дней|неделю|недели|недель|месяц|месяца|месяцев)|через (?:сутки|неделю|месяц|день))(?!\p{L})"""
+            """(?<!\p{L})(?:morgen|übermorgen|später|demnächst|kommenden (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|in einem monat|in einem tag|kommende woche|nächstes mal|nächste[nr]? (?:woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|beim nächsten (?:mal|besuch|termin|durchgang)|bei der nächsten (?:durchsicht|kontrolle)|in (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig|eine?[rm]?|ein paar) (?:tag(?:en)?|wochen?|monat(?:en)?)|завтра|послезавтра|позже|в следующий раз|при следующем осмотре|на следующей неделе|в следующем месяце|$ruFuture|через $ruInterval|через (?:пару|несколько) (?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев))(?!\p{L})"""
         )
     private val now =
         pattern(
-            """(?<!\p{L})(?:heute|gerade|soeben|gestern|vorgestern|letzte woche|vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|diesmal|сегодня|вчера|позавчера|только что|сейчас)(?!\p{L})"""
+            """(?<!\p{L})(?:$ruPast|на прошлой неделе|$ruInterval назад|heute|gerade|soeben|gestern|vorgestern|letzte woche|vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|diesmal|сегодня|вчера|позавчера|только что|сейчас)(?!\p{L})"""
         )
     private val intention =
         pattern(
@@ -23,11 +29,11 @@ object Split {
         )
     private val past =
         pattern(
-            """(?<!\p{L})(?:hab(?:e|en)?|war(?:en)?|wurde[n]?|musste[n]?|wollte[n]?|konnte[n]?|hat(?:te)?|gemacht|gesehen|erledigt|vorbereitet|(?:über|nach)?geprüft|kontrolliert|(?:nach|ein|zu)?gefüttert|gegeben|behandelt|aufgesetzt|abgenommen|entfernt|entdeckt|gezählt|gewogen|gezeichnet|markiert|ausgetauscht|eingestellt|nachgelegt|geschleudert|eingehängt|reingehängt|rausgenommen|herausgenommen|eingesetzt|gewechselt|gefunden|gebrochen|zugesetzt|erweitert|geschwärmt|nachgesehen|geöffnet|geschaut|(?:проверил|сделал|осмотрел|дал|подкормил|покормил|кормил|увидел|видел|поставил|снял|добавил|заменил|обработал|откачал|успел|смог|хотел|подготовил|нашёл|нашел|забыл|был|смотрел|взвесил)[аио]?)(?!\p{L})"""
+            """(?<!\p{L})(?:hab(?:e|en)?|war(?:en)?|wurde[n]?|musste[n]?|wollte[n]?|konnte[n]?|hat(?:te)?|gemacht|gesehen|erledigt|vorbereitet|(?:über|nach)?geprüft|kontrolliert|(?:nach|ein|zu)?gefüttert|gegeben|behandelt|aufgesetzt|abgenommen|entfernt|entdeckt|gezählt|gewogen|gezeichnet|markiert|ausgetauscht|eingestellt|nachgelegt|geschleudert|eingehängt|reingehängt|rausgenommen|herausgenommen|eingesetzt|gewechselt|gefunden|gebrochen|zugesetzt|erweitert|geschwärmt|nachgesehen|geöffnet|geschaut|(?:установил|переставил|поменял|убрал|обнаружил|проверил|посмотрел|сделал|осмотрел|дал|подкормил|покормил|кормил|увидел|видел|поставил|снял|добавил|заменил|обработал|откачал|успел|смог|хотел|подготовил|нашёл|нашел|забыл|был|смотрел|взвесил)[аио]?)(?!\p{L})"""
         )
     private val action =
         pattern(
-            """(?<!\p{L})(?:(?:über|nach)?prüfen|kontrollieren|nachsehen|nachschauen|schauen|achten|(?:nach|ein|zu)?füttern|behandeln|aufsetzen|entfernen|geben|wechseln|mitbringen|mitnehmen|schleudern|wiegen|zählen|zeichnen|markieren|abnehmen|ausschneiden|einhängen|ersetzen|erweitern|einlegen|reinigen|nachlegen|austauschen|durchsehen|einengen|auflegen|holen|bestellen|kaufen|machen|einsetzen|umsetzen|bilden|проверить|осмотреть|посмотреть|подкормить|кормить|обработать|поставить|снять|дать|принести|взять|добавить|взвесить|заменить|купить|откачать|сделать|заглянуть|убрать|расширить|открыть|закрыть|вынуть|привезти)(?!\p{L})"""
+            """(?<!\p{L})(?:(?:über|nach)?prüfen|kontrollieren|nachsehen|nachschauen|schauen|achten|(?:nach|ein|zu)?füttern|behandeln|aufsetzen|entfernen|geben|wechseln|mitbringen|mitnehmen|schleudern|wiegen|zählen|zeichnen|markieren|abnehmen|ausschneiden|einhängen|ersetzen|erweitern|einlegen|reinigen|nachlegen|austauschen|durchsehen|einengen|auflegen|holen|bestellen|kaufen|machen|einsetzen|umsetzen|bilden|поменять|проконтролировать|установить|переставить|проверить|осмотреть|посмотреть|подкормить|кормить|обработать|поставить|снять|дать|принести|взять|добавить|взвесить|заменить|купить|откачать|сделать|заглянуть|убрать|расширить|открыть|закрыть|вынуть|привезти)(?!\p{L})"""
         )
     private val observation =
         pattern(
@@ -39,7 +45,7 @@ object Split {
         )
     private val newPlan =
         pattern(
-            """(?<!\p{L})(?:(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу)(?!\p{L})"""
+            """(?<!\p{L})(?:(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу|я планирую|мне надо|мне нужно)(?!\p{L})"""
         )
     private val dependent =
         pattern("""(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$""")
@@ -71,22 +77,36 @@ object Split {
         }
     }
 
-    private val counts = "null|ein eins eine einen einem einer один одну|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig".split("|").map { it.split(" ") }
+    private val counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig".split("|").map { it.split(" ") }
     private val countPattern = """\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf"""
-    private val amountPattern = """\d+[.,]\d+|(?:$countPattern)(?: komma (?:$countPattern))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|один|два|три|четыре|пять|шесть|семь|восемь|девять|десять"""
-    private val unitPattern = """milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг"""
+    private val ruNumber = """(?:(?:сто|двести|триста|четыреста|пятьсот|шестьсот|семьсот|восемьсот|девятьсот)(?: $ruSmall)?|$ruSmall)"""
+    private val amountPattern = """\d+[.,]\d+|(?:$countPattern)(?: komma (?:$countPattern))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|полтора|полторы|(?:ноль|$ruNumber|\d+)(?: с половиной| запятая (?:$ruSmall|\d+))?"""
+    private val unitPattern = """milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л"""
     private val quantity = pattern("""(?<![\p{L}\d])($amountPattern)\s*($unitPattern)(?!\p{L})""")
-    private val correction = pattern("""(?<![\p{L}\d.,])(?<!komma )(?:$amountPattern)(?: *(?:$unitPattern))?,? (?:nein|ich meine|besser gesagt),? (?=(?:$amountPattern) *(?:$unitPattern)(?!\p{L}))""")
+    private val correction = pattern("""(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:$amountPattern)(?: *(?:$unitPattern))?,? (?:nein|ich meine|besser gesagt|нет|точнее|вернее|то есть),? (?=(?:$amountPattern) *(?:$unitPattern)(?!\p{L}))""")
     private val restarts = counts.mapIndexed { number, words ->
         val count = "(?:" + number + "|" + words.joinToString("|") + ")"
         count + "(?:,? +" + count + ")+"
     }.joinToString("|")
-    private val repeatedCount = pattern("""(?<![\p{L}\d.,])(?<!komma )(?:$restarts)(?= *(?:$unitPattern)(?!\p{L}))""")
+    private val repeatedCount = pattern("""(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:$restarts)(?= *(?:$unitPattern)(?!\p{L}))""")
     private val workPrefix = pattern("""^(?:(?:heute|сегодня) (?!ist |sind |war |waren |hat |haben |liegt |sitzt |morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}""")
-    private val planPrefix = pattern("""^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}""")
+    private val planPrefix = pattern("""^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?)[,:]? ){1,5}""")
+
+    private val russianValues = buildMap {
+        counts.forEachIndexed { n, group -> group.forEach { put(it, n) } }
+        "двадцать тридцать сорок пятьдесят шестьдесят семьдесят восемьдесят девяносто".split(" ").forEachIndexed { i, word -> put(word, (i + 2) * 10) }
+        "сто двести триста четыреста пятьсот шестьсот семьсот восемьсот девятьсот".split(" ").forEachIndexed { i, word -> put(word, (i + 1) * 100) }
+    }
 
     private fun spokenNumber(amount: String): String {
         val lower = amount.lowercase()
+        if (lower == "полтора" || lower == "полторы") return "1,5"
+        if (lower.endsWith(" с половиной")) return spokenNumber(lower.removeSuffix(" с половиной")) + ",5"
+        if (" запятая " in lower) return lower.split(" запятая ").joinToString(",") { spokenNumber(it) }
+        if (lower.isNotEmpty() && lower.first() in 'а'..'я') {
+            val words = lower.split(" ")
+            if (words.all { it in russianValues }) return words.sumOf { russianValues.getValue(it) }.toString()
+        }
         if (lower == "anderthalb") return "1,5"
         if (lower.endsWith("einhalb")) return spokenNumber(lower.dropLast(7).ifEmpty { "ein" }) + ",5"
         return lower.split(" komma ").joinToString(",") { word ->
@@ -100,6 +120,8 @@ object Split {
     private fun compact(text: String, future: Boolean): String {
         if (". " in text) return text.split(". ").joinToString(". ") { compact(it, future) }
         val note = text.replace(if (future) planPrefix else workPrefix, "")
+            .replace(pattern("""(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) """), "$1 ")
+            .replace(pattern("""(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я """), "$1 ")
             .replace(pattern("""((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) """), "$1 ")
             .replace(pattern("""(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )"""), "$1 ")
             .replace(pattern("""^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$"""), "$1 geben")
@@ -112,6 +134,8 @@ object Split {
                 val symbol = when (unit.lowercase().first()) {
                     'л' -> "л"
                     'к' -> "кг"
+                    'м' -> "мл"
+                    'г' -> "г"
                     'm' -> "ml"
                     'l' -> "l"
                     'g' -> "g"
@@ -132,23 +156,24 @@ object Split {
             .replace(correction, "")
             .replace(repeatedCount) { it.value.substringAfterLast(' ') }
             .replace(pattern(""" +"""), " ")
-            .replace(pattern("""^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"""), "")
+            .replace(pattern("""^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|здравствуйте|добрый день|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"""), "")
             .replace(pattern("""(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"""), "")
         val (work, plan) = split(clean.ifEmpty { text }, selected)
         fun dated(value: String) = value.replace(relativeDate) { resolveDate(it.value, today) }
         return dated(compact(work, false)) to dated(compact(plan, true))
     }
 
-    private val relativeDate = pattern("""(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|на следующей неделе|на прошлой неделе|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через (?:[0-9]{1,3} |[\p{L}]+ )?(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев))(?!\p{L}|\s*\(\d)""")
-    private val weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag".split(" ")
+    private val relativeDate = pattern("""(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|$ruFuture|$ruPast|на (?:следующей|прошлой) неделе во? $ruDay|на следующей неделе|на прошлой неделе|$ruInterval назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через $ruInterval)(?!\p{L}|\s*\(\d)""")
+    private val weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".split(" ")
     private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
     private fun resolveDate(phrase: String, today: LocalDate): String {
         val lower = phrase.lowercase()
-        val words = lower.split(" ")
+        val ago = lower.endsWith(" назад")
+        val words = (if (ago) "vor " + lower.removeSuffix(" назад") else lower).split(" ")
         val unit = words.last()
-        val weekday = weekdays.indexOf(unit)
-        val previous = lower.startsWith("letzt") || lower.startsWith("на прошлой") || lower.startsWith("vor ")
+        val weekday = weekdays.indexOf(unit) % 7
+        val previous = ago || lower.startsWith("в прошл") || lower.startsWith("letzt") || lower.startsWith("на прошлой") || lower.startsWith("vor ")
         val monday = today.plusDays((if (previous) -6L else 8L) - today.dayOfWeek.value)
         fun result(date: LocalDate) = "$phrase (${date.format(dateFormat)})"
         if (weekday >= 0) return result(monday.plusDays(weekday.toLong()))
@@ -160,7 +185,7 @@ object Split {
             "gestern", "вчера" -> -1L
             else -> 1L
         }))
-        val count = if (words.size == 2) 1L else spokenNumber(words[1]).toLongOrNull() ?: return phrase
+        val count = if (words.size == 2) 1L else spokenNumber(words.drop(1).dropLast(1).joinToString(" ")).toLongOrNull() ?: return phrase
         if (count < 1) return phrase
         val amount = if (previous) -count else count
         return result(when {

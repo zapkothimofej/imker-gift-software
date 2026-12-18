@@ -19,15 +19,21 @@ enum DictationSplit {
     regex(#"(?<!\p{L})(?:"# + alternatives.joined(separator: "|") + #")(?!\p{L})"#)
   }
 
+  private static let ruDay = #"(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)"#
+  private static let ruSmall = #"(?:один|одну|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|(?:двадцать|тридцать|сорок|пятьдесят|шестьдесят|семьдесят|восемьдесят|девяносто)(?: (?:один|одну|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять))?)"#
+  private static let ruInterval = #"(?:(?:[0-9]{1,3}|\#(ruSmall)) (?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|день|сутки|неделю|месяц)"#
+  private static let ruFuture = #"в (?:следующий|следующую|следующее) \#(ruDay)"#
+  private static let ruPast = #"в (?:прошлый|прошлую|прошлое) \#(ruDay)"#
+
   private static let later = words(
     #"morgen|übermorgen|später|demnächst|kommenden (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|in einem monat|in einem tag|kommende woche|nächstes mal|nächste[nr]? (?:woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)"#,
     #"beim nächsten (?:mal|besuch|termin|durchgang)|bei der nächsten (?:durchsicht|kontrolle)"#,
     #"in (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig|eine?[rm]?|ein paar) (?:tag(?:en)?|wochen?|monat(?:en)?)"#,
     #"завтра|послезавтра|позже|в следующий раз|при следующем осмотре|на следующей неделе|в следующем месяце"#,
-    #"через (?:\d+|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|пару|несколько) (?:день|дня|дней|неделю|недели|недель|месяц|месяца|месяцев)|через (?:сутки|неделю|месяц|день)"#
+    #"\#(ruFuture)|через \#(ruInterval)|через (?:пару|несколько) (?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)"#
   )
   private static let now = words(
-    #"heute|gerade|soeben|gestern|vorgestern|letzte woche|vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|diesmal|сегодня|вчера|позавчера|только что|сейчас"#
+    #"\#(ruPast)|на прошлой неделе|\#(ruInterval) назад|heute|gerade|soeben|gestern|vorgestern|letzte woche|vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|diesmal|сегодня|вчера|позавчера|только что|сейчас"#
   )
   private static let intention = words(
     #"muss|müssen|müsste[n]?|möcht(?:en?)?|will|wollen|soll(?:te)?[nt]?|werde[n]? wir|werde|noch zu tun|nicht vergessen|bitte"#,
@@ -38,11 +44,11 @@ enum DictationSplit {
   private static let past = words(
     #"hab(?:e|en)?|war(?:en)?|wurde[n]?|musste[n]?|wollte[n]?|konnte[n]?|hat(?:te)?|gemacht|gesehen|erledigt|vorbereitet"#,
     #"(?:über|nach)?geprüft|kontrolliert|(?:nach|ein|zu)?gefüttert|gegeben|behandelt|aufgesetzt|abgenommen|entfernt|entdeckt|gezählt|gewogen|gezeichnet|markiert|ausgetauscht|eingestellt|nachgelegt|geschleudert|eingehängt|reingehängt|rausgenommen|herausgenommen|eingesetzt|gewechselt|gefunden|gebrochen|zugesetzt|erweitert|geschwärmt|nachgesehen|geöffnet|geschaut"#,
-    #"(?:проверил|сделал|осмотрел|дал|подкормил|покормил|кормил|увидел|видел|поставил|снял|добавил|заменил|обработал|откачал|успел|смог|хотел|подготовил|нашёл|нашел|забыл|был|смотрел|взвесил)[аио]?"#
+    #"(?:установил|переставил|поменял|убрал|обнаружил|проверил|посмотрел|сделал|осмотрел|дал|подкормил|покормил|кормил|увидел|видел|поставил|снял|добавил|заменил|обработал|откачал|успел|смог|хотел|подготовил|нашёл|нашел|забыл|был|смотрел|взвесил)[аио]?"#
   )
   private static let action = words(
     #"(?:über|nach)?prüfen|kontrollieren|nachsehen|nachschauen|schauen|achten|(?:nach|ein|zu)?füttern|behandeln|aufsetzen|entfernen|geben|wechseln|mitbringen|mitnehmen|schleudern|wiegen|zählen|zeichnen|markieren|abnehmen|ausschneiden|einhängen|ersetzen|erweitern|einlegen|reinigen|nachlegen|austauschen|durchsehen|einengen|auflegen|holen|bestellen|kaufen|machen|einsetzen|umsetzen|bilden"#,
-    #"проверить|осмотреть|посмотреть|подкормить|кормить|обработать|поставить|снять|дать|принести|взять|добавить|взвесить|заменить|купить|откачать|сделать|заглянуть|убрать|расширить|открыть|закрыть|вынуть|привезти"#
+    #"поменять|проконтролировать|установить|переставить|проверить|осмотреть|посмотреть|подкормить|кормить|обработать|поставить|снять|дать|принести|взять|добавить|взвесить|заменить|купить|откачать|сделать|заглянуть|убрать|расширить|открыть|закрыть|вынуть|привезти"#
   )
   private static let observation = words(
     #"ist|sind|liegt|liegen|legt|sitzt|sitzen|sieht|wirkt|reicht|genug|ausreichend|vorhanden|ruhig|unruhig|weisellos|brutfrei|keine? (?:brut|stifte|eier|königin|futter|schwarmzellen)"#,
@@ -55,7 +61,7 @@ enum DictationSplit {
     #"не надо|не нужно|не придётся"#
   )
   private static let newPlan = words(
-    #"(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу"#
+    #"(?:ich|wir) (?:muss|müssen|will|wollen|werde|möcht(?:en?)?|sollten)|надо|нужно|я буду|я хочу|я планирую|мне надо|мне нужно"#
   )
   private static let dependent = regex(
     #"(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$"#)
@@ -111,20 +117,37 @@ enum DictationSplit {
     if !rest.isEmpty { parts.append(Part(separator: separator, text: rest, field: signal(rest))) }
   }
 
-  private static let counts = "null|ein eins eine einen einem einer один одну|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|einundzwanzig".split(separator: "|").map { $0.split(separator: " ") }
+  private static let counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig".split(separator: "|").map { $0.split(separator: " ") }
   private static let countPattern = #"\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf"#
-  private static let amountPattern = #"\d+[.,]\d+|(?:\#(countPattern))(?: komma (?:\#(countPattern)))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|один|два|три|четыре|пять|шесть|семь|восемь|девять|десять"#
-  private static let unitPattern = #"milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг"#
+  private static let ruNumber = #"(?:(?:сто|двести|триста|четыреста|пятьсот|шестьсот|семьсот|восемьсот|девятьсот)(?: \#(ruSmall))?|\#(ruSmall))"#
+  private static let amountPattern = #"\d+[.,]\d+|(?:\#(countPattern))(?: komma (?:\#(countPattern)))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|полтора|полторы|(?:ноль|\#(ruNumber)|\d+)(?: с половиной| запятая (?:\#(ruSmall)|\d+))?"#
+  private static let unitPattern = #"milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л"#
   private static let quantity = regex(#"(?<![\p{L}\d])(\#(amountPattern))\s*(\#(unitPattern))(?!\p{L})"#)
-  private static let correction = regex(#"(?<![\p{L}\d.,])(?<!komma )(?:\#(amountPattern))(?: *(?:\#(unitPattern)))?,? (?:nein|ich meine|besser gesagt),? (?=(?:\#(amountPattern)) *(?:\#(unitPattern))(?!\p{L}))"#)
+  private static let correction = regex(#"(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:\#(amountPattern))(?: *(?:\#(unitPattern)))?,? (?:nein|ich meine|besser gesagt|нет|точнее|вернее|то есть),? (?=(?:\#(amountPattern)) *(?:\#(unitPattern))(?!\p{L}))"#)
   private static let restarts = counts.enumerated().map { number, words in
     let count = "(?:" + String(number) + "|" + words.joined(separator: "|") + ")"
     return count + "(?:,? +" + count + ")+"
   }.joined(separator: "|")
-  private static let repeatedCount = regex(#"(?<![\p{L}\d.,])(?<!komma )(?:\#(restarts))(?= *(?:\#(unitPattern))(?!\p{L}))"#)
+  private static let repeatedCount = regex(#"(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:\#(restarts))(?= *(?:\#(unitPattern))(?!\p{L}))"#)
+
+  private static let russianValues: [String: Int] = {
+    var values: [String: Int] = [:]
+    for (n, group) in counts.enumerated() {
+      for word in group { values[String(word)] = n }
+    }
+    for (i, word) in "двадцать тридцать сорок пятьдесят шестьдесят семьдесят восемьдесят девяносто".split(separator: " ").enumerated() { values[String(word)] = (i + 2) * 10 }
+    for (i, word) in "сто двести триста четыреста пятьсот шестьсот семьсот восемьсот девятьсот".split(separator: " ").enumerated() { values[String(word)] = (i + 1) * 100 }
+    return values
+  }()
 
   private static func spokenNumber(_ amount: String) -> String {
     let lower = amount.lowercased()
+    if lower == "полтора" || lower == "полторы" { return "1,5" }
+    if lower.hasSuffix(" с половиной") { return spokenNumber(String(lower.dropLast(" с половиной".count))) + ",5" }
+    if lower.contains(" запятая ") { return lower.components(separatedBy: " запятая ").map(spokenNumber).joined(separator: ",") }
+    let tokens = lower.components(separatedBy: " ")
+    let values = tokens.compactMap { russianValues[$0] }
+    if values.count == tokens.count { return String(values.reduce(0, +)) }
     if lower == "anderthalb" { return "1,5" }
     if lower.hasSuffix("einhalb") {
       let whole = String(lower.dropLast(7))
@@ -143,8 +166,10 @@ enum DictationSplit {
     }
     let prefix = field == .done
       ? #"^(?:(?:heute|сегодня) (?!ist |sind |war |waren |hat |haben |liegt |sitzt |morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}"#
-      : #"^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}"#
+      : #"^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?)[,:]? ){1,5}"#
     var note = text.replacingOccurrences(of: prefix, with: "", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )"#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$"#, with: "$1 geben", options: [.regularExpression, .caseInsensitive])
@@ -157,7 +182,8 @@ enum DictationSplit {
       let amount = source.substring(with: match.range(at: 1))
       let unit = source.substring(with: match.range(at: 2)).lowercased()
       let number = spokenNumber(amount)
-      let symbol = unit.hasPrefix("лит") ? "л" : unit.hasPrefix("к") ? "кг"
+      let symbol = unit.hasPrefix("л") ? "л" : unit.hasPrefix("к") ? "кг"
+        : unit.hasPrefix("м") ? "мл" : unit.hasPrefix("г") ? "г"
         : unit.hasPrefix("m") ? "ml" : unit.hasPrefix("l") ? "l" : unit.hasPrefix("g") ? "g" : "kg"
       note = (note as NSString).replacingCharacters(in: match.range, with: number + " " + symbol)
     }
@@ -177,7 +203,7 @@ enum DictationSplit {
       .replacingOccurrences(of: #"[, ]+ähm?[, ]+"#, with: " ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: correction.pattern, with: "", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #" +"#, with: " ", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|здравствуйте|добрый день|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"#, with: "", options: [.regularExpression, .caseInsensitive])
     for match in repeatedCount.matches(in: clean, range: clean.fullRange).reversed() {
       let value = (clean as NSString).substring(with: match.range)
@@ -197,15 +223,17 @@ enum DictationSplit {
     return (dated(compact(parts.done, .done)), dated(compact(parts.next, .next)))
   }
 
-  private static let relativeDate = regex(#"(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|на следующей неделе|на прошлой неделе|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через (?:[0-9]{1,3} |[\p{L}]+ )?(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев))(?!\p{L}|\s*\(\d)"#)
-  private static let weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag".components(separatedBy: " ")
+  private static let relativeDate = regex(#"(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|\#(ruFuture)|\#(ruPast)|на (?:следующей|прошлой) неделе во? \#(ruDay)|на следующей неделе|на прошлой неделе|\#(ruInterval) назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через \#(ruInterval))(?!\p{L}|\s*\(\d)"#)
+  private static let weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".components(separatedBy: " ")
 
   private static func resolveDate(_ phrase: String, _ today: Date) -> String {
     let calendar = Calendar(identifier: .gregorian)
     let lower = phrase.lowercased()
-    let words = lower.components(separatedBy: " ")
+    let ago = lower.hasSuffix(" назад")
+    var words = lower.components(separatedBy: " ")
+    if ago { words.removeLast(); words.insert("vor", at: 0) }
     let unit = words.last!
-    let previous = lower.hasPrefix("letzt") || lower.hasPrefix("на прошлой") || lower.hasPrefix("vor ")
+    let previous = ago || lower.hasPrefix("в прошл") || lower.hasPrefix("letzt") || lower.hasPrefix("на прошлой") || lower.hasPrefix("vor ")
     let monday = (previous ? -7 : 7) - (calendar.component(.weekday, from: today) + 5) % 7
     func date(_ offset: Int, _ component: Calendar.Component = .day) -> String {
       let target = calendar.date(byAdding: component, value: offset, to: today)!
@@ -213,7 +241,7 @@ enum DictationSplit {
       return String(format: "%02d.%02d.%04d", day.day!, day.month!, day.year!)
     }
     func result(_ date: String) -> String { phrase + " (" + date + ")" }
-    if let weekday = weekdays.firstIndex(of: unit) { return result(date(monday + weekday)) }
+    if let weekday = weekdays.firstIndex(of: unit) { return result(date(monday + weekday % 7)) }
     if ["nächste", "kommende", "letzte", "на"].contains(words[0]) {
       return result(date(monday) + "–" + date(monday + 6))
     }
@@ -225,7 +253,7 @@ enum DictationSplit {
       default: return result(date(1))
       }
     }
-    guard let count = words.count == 2 ? 1 : Int(spokenNumber(words[1])), count > 0 else { return phrase }
+    guard let count = words.count == 2 ? 1 : Int(spokenNumber(words.dropFirst().dropLast().joined(separator: " "))), count > 0 else { return phrase }
     let amount = previous ? -count : count
     if unit.hasPrefix("monat") || unit.hasPrefix("месяц") { return result(date(amount, .month)) }
     return result(date(amount * (unit.hasPrefix("woche") || unit.hasPrefix("недел") ? 7 : 1)))

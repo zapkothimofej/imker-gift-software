@@ -171,3 +171,13 @@ test("relative dates stay local through daylight saving, leap days and month end
     assert.equal(done || next, when + " (" + date + ") Kontrolle");
   }
 });
+
+test("Russian weekday forms resolve to the requested calendar week across New Year", () => {
+  const days = ["ий понедельник", "ий вторник", "ую среду", "ий четверг", "ую пятницу", "ую субботу", "ее воскресенье"];
+  const expected = ["28.12.2026", "29.12.2026", "30.12.2026", "31.12.2026", "01.01.2027", "02.01.2027", "03.01.2027"];
+  for (const [i, suffix] of days.entries()) {
+    const when = "В следующ" + suffix;
+    assert.deepEqual(summarizeDictation(when + " осмотр.", "done", new Date(2026, 11, 27)),
+      { done: "", next: when + " (" + expected[i] + ") осмотр." });
+  }
+});
