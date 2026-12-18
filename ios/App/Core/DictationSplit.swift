@@ -117,11 +117,11 @@ enum DictationSplit {
     if !rest.isEmpty { parts.append(Part(separator: separator, text: rest, field: signal(rest))) }
   }
 
-  private static let counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig".split(separator: "|").map { $0.split(separator: " ") }
-  private static let countPattern = #"\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf"#
+  private static let counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig|zweiundzwanzig|dreiundzwanzig|vierundzwanzig|fünfundzwanzig|sechsundzwanzig|siebenundzwanzig|achtundzwanzig|neunundzwanzig|dreißig".split(separator: "|").map { $0.split(separator: " ") }
+  private static let countPattern = #"\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)undzwanzig|dreißig"#
   private static let ruNumber = #"(?:(?:сто|двести|триста|четыреста|пятьсот|шестьсот|семьсот|восемьсот|девятьсот)(?: \#(ruSmall))?|\#(ruSmall))"#
   private static let amountPattern = #"\d+[.,]\d+|(?:\#(countPattern))(?: komma (?:\#(countPattern)))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|полтора|полторы|(?:ноль|\#(ruNumber)|\d+)(?: с половиной| запятая (?:\#(ruSmall)|\d+))?"#
-  private static let unitPattern = #"milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л"#
+  private static let unitPattern = #"(?:brut|futter|honig|leer|drohnen)?waben?|rähmchen|zargen?|weiselzellen?|schwarmzellen?|milben?|mittelwand|mittelwände|honigraum|honigräume|uhr|stunden?|minuten?|prozent|grad(?: celsius| fahrenheit)?|рам(?:ка|ки|ку|ок)|маточн(?:ая ячейка|ые ячейки|ых ячеек)|сот(?:а|ы|ов)?|маточни(?:к|ка|ков)|клещ(?:а|ей)?|корпус(?:а|ов)?|час(?:а|ов)?|минут(?:а|ы|у)?|процент(?:а|ов)?|градус(?:а|ов)?(?: цельсия| по цельсию| по фаренгейту)?|milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л"#
   private static let quantity = regex(#"(?<![\p{L}\d])(\#(amountPattern))\s*(\#(unitPattern))(?!\p{L})"#)
   private static let correction = regex(#"(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:\#(amountPattern))(?: *(?:\#(unitPattern)))?,? (?:nein|ich meine|besser gesagt|нет|точнее|вернее|то есть),? (?=(?:\#(amountPattern)) *(?:\#(unitPattern))(?!\p{L}))"#)
   private static let restarts = counts.enumerated().map { number, words in
@@ -160,6 +160,23 @@ enum DictationSplit {
 
   private static let nextWeek = regex(#"(?<!\p{L})(nächste woche|на следующей неделе)(?!\p{L}|\s*\(\d)"#)
 
+  private static func unitSymbol(_ unit: String) -> String {
+    let lower = unit.lowercased()
+    if lower.contains("celsius") || lower.contains("цельси") { return "°C" }
+    if lower.contains("fahrenheit") || lower.contains("фаренгейту") { return "°F" }
+    if lower.hasPrefix("grad") || lower.hasPrefix("градус") { return "°" }
+    if lower.hasPrefix("prozent") || lower.hasPrefix("процент") { return "%" }
+    if lower.hasPrefix("кило") { return "кг" }
+    if lower.hasPrefix("грамм") { return "г" }
+    if lower.hasPrefix("литр") { return "л" }
+    if lower.hasPrefix("миллилитр") { return "мл" }
+    if lower.hasPrefix("kilo") { return "kg" }
+    if lower.hasPrefix("liter") { return "l" }
+    if lower == "gramm" { return "g" }
+    if lower == "milliliter" { return "ml" }
+    return unit
+  }
+
   private static func compact(_ text: String, _ field: EntryField) -> String {
     if text.contains(". ") {
       return text.components(separatedBy: ". ").map { compact($0, field) }.joined(separator: ". ")
@@ -180,11 +197,9 @@ enum DictationSplit {
     let source = note as NSString
     for match in quantity.matches(in: note, range: note.fullRange).reversed() {
       let amount = source.substring(with: match.range(at: 1))
-      let unit = source.substring(with: match.range(at: 2)).lowercased()
+      let unit = source.substring(with: match.range(at: 2))
       let number = spokenNumber(amount)
-      let symbol = unit.hasPrefix("л") ? "л" : unit.hasPrefix("к") ? "кг"
-        : unit.hasPrefix("м") ? "мл" : unit.hasPrefix("г") ? "г"
-        : unit.hasPrefix("m") ? "ml" : unit.hasPrefix("l") ? "l" : unit.hasPrefix("g") ? "g" : "kg"
+      let symbol = unitSymbol(unit)
       note = (note as NSString).replacingCharacters(in: match.range, with: number + " " + symbol)
     }
     guard !note.isEmpty else { return text }

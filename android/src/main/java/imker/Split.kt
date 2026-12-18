@@ -77,11 +77,11 @@ object Split {
         }
     }
 
-    private val counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig".split("|").map { it.split(" ") }
-    private val countPattern = """\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf"""
+    private val counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig|zweiundzwanzig|dreiundzwanzig|vierundzwanzig|fünfundzwanzig|sechsundzwanzig|siebenundzwanzig|achtundzwanzig|neunundzwanzig|dreißig".split("|").map { it.split(" ") }
+    private val countPattern = """\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)undzwanzig|dreißig"""
     private val ruNumber = """(?:(?:сто|двести|триста|четыреста|пятьсот|шестьсот|семьсот|восемьсот|девятьсот)(?: $ruSmall)?|$ruSmall)"""
     private val amountPattern = """\d+[.,]\d+|(?:$countPattern)(?: komma (?:$countPattern))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|полтора|полторы|(?:ноль|$ruNumber|\d+)(?: с половиной| запятая (?:$ruSmall|\d+))?"""
-    private val unitPattern = """milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л"""
+    private val unitPattern = """(?:brut|futter|honig|leer|drohnen)?waben?|rähmchen|zargen?|weiselzellen?|schwarmzellen?|milben?|mittelwand|mittelwände|honigraum|honigräume|uhr|stunden?|minuten?|prozent|grad(?: celsius| fahrenheit)?|рам(?:ка|ки|ку|ок)|маточн(?:ая ячейка|ые ячейки|ых ячеек)|сот(?:а|ы|ов)?|маточни(?:к|ка|ков)|клещ(?:а|ей)?|корпус(?:а|ов)?|час(?:а|ов)?|минут(?:а|ы|у)?|процент(?:а|ов)?|градус(?:а|ов)?(?: цельсия| по цельсию| по фаренгейту)?|milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л"""
     private val quantity = pattern("""(?<![\p{L}\d])($amountPattern)\s*($unitPattern)(?!\p{L})""")
     private val correction = pattern("""(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:$amountPattern)(?: *(?:$unitPattern))?,? (?:nein|ich meine|besser gesagt|нет|точнее|вернее|то есть),? (?=(?:$amountPattern) *(?:$unitPattern)(?!\p{L}))""")
     private val restarts = counts.mapIndexed { number, words ->
@@ -131,15 +131,21 @@ object Split {
             .replace(pattern("""(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"""), "")
             .replace(quantity) { match ->
                 val (amount, unit) = match.destructured
-                val symbol = when (unit.lowercase().first()) {
-                    'л' -> "л"
-                    'к' -> "кг"
-                    'м' -> "мл"
-                    'г' -> "г"
-                    'm' -> "ml"
-                    'l' -> "l"
-                    'g' -> "g"
-                    else -> "kg"
+                val lower = unit.lowercase()
+                val symbol = when {
+                    "celsius" in lower || "цельси" in lower -> "°C"
+                    "fahrenheit" in lower || "фаренгейту" in lower -> "°F"
+                    lower.startsWith("grad") || lower.startsWith("градус") -> "°"
+                    lower.startsWith("prozent") || lower.startsWith("процент") -> "%"
+                    lower.startsWith("кило") -> "кг"
+                    lower.startsWith("грамм") -> "г"
+                    lower.startsWith("литр") -> "л"
+                    lower.startsWith("миллилитр") -> "мл"
+                    lower.startsWith("kilo") -> "kg"
+                    lower.startsWith("liter") -> "l"
+                    lower == "gramm" -> "g"
+                    lower == "milliliter" -> "ml"
+                    else -> unit
                 }
                 spokenNumber(amount) + " " + symbol
             }

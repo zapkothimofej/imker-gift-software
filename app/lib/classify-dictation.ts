@@ -134,11 +134,11 @@ export function classifyDictation(text: string, selected: Field) {
   return result;
 }
 
-const counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig".split("|").map(group => group.split(" "));
-const countPattern = String.raw`\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf`;
+const counts = "null ноль|ein eins eine einen einem einer один одну одна|zwei два две|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf одиннадцать|zwölf двенадцать|dreizehn тринадцать|vierzehn четырнадцать|fünfzehn пятнадцать|sechzehn шестнадцать|siebzehn семнадцать|achtzehn восемнадцать|neunzehn девятнадцать|zwanzig двадцать|einundzwanzig|zweiundzwanzig|dreiundzwanzig|vierundzwanzig|fünfundzwanzig|sechsundzwanzig|siebenundzwanzig|achtundzwanzig|neunundzwanzig|dreißig".split("|").map(group => group.split(" "));
+const countPattern = String.raw`\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig|(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)undzwanzig|dreißig`;
 const ruNumber = String.raw`(?:(?:сто|двести|триста|четыреста|пятьсот|шестьсот|семьсот|восемьсот|девятьсот)(?: ${ruSmall})?|${ruSmall})`;
 const amountPattern = String.raw`\d+[.,]\d+|(?:${countPattern})(?: komma (?:${countPattern}))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|полтора|полторы|(?:ноль|${ruNumber}|\d+)(?: с половиной| запятая (?:${ruSmall}|\d+))?`;
-const unitPattern = String.raw`milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л`;
+const unitPattern = String.raw`(?:brut|futter|honig|leer|drohnen)?waben?|rähmchen|zargen?|weiselzellen?|schwarmzellen?|milben?|mittelwand|mittelwände|honigraum|honigräume|uhr|stunden?|minuten?|prozent|grad(?: celsius| fahrenheit)?|рам(?:ка|ки|ку|ок)|маточн(?:ая ячейка|ые ячейки|ых ячеек)|сот(?:а|ы|ов)?|маточни(?:к|ка|ков)|клещ(?:а|ей)?|корпус(?:а|ов)?|час(?:а|ов)?|минут(?:а|ы|у)?|процент(?:а|ов)?|градус(?:а|ов)?(?: цельсия| по цельсию| по фаренгейту)?|milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|(?:килограмм|грамм|миллилитр|литр)(?:а|ов)?|кило|кг|мл|г|л`;
 const quantity = new RegExp(String.raw`(?<![\p{L}\d])(${amountPattern})\s*(${unitPattern})(?!\p{L})`, "giu");
 const correction = new RegExp(String.raw`(?<![\p{L}\d.,])(?<!komma )(?<!запятая )(?:${amountPattern})(?: *(?:${unitPattern}))?,? (?:nein|ich meine|besser gesagt|нет|точнее|вернее|то есть),? (?=(?:${amountPattern}) *(?:${unitPattern})(?!\p{L}))`, "giu");
 // A spoken restart can mix digits and words. Only collapse the same count
@@ -172,6 +172,26 @@ function spokenNumber(amount: string): string {
 
 const nextWeek = /(?<!\p{L})(nächste woche|на следующей неделе)(?!\p{L}|\s*\(\d)/iu;
 
+// Only abbreviate units we recognize. Keep the inflection of counted items.
+function unitSymbol(unit: string) {
+  const lower = unit.toLowerCase();
+  if (/^(grad|градус)/u.test(lower)) {
+    if (/celsius|цельси/u.test(lower)) return "°C";
+    if (/fahrenheit|фаренгейту/u.test(lower)) return "°F";
+    return "°";
+  }
+  if (/^(prozent|процент)/u.test(lower)) return "%";
+  if (/^кило/u.test(lower)) return "кг";
+  if (/^грамм/u.test(lower)) return "г";
+  if (/^литр/u.test(lower)) return "л";
+  if (/^миллилитр/u.test(lower)) return "мл";
+  if (/^kilo/.test(lower)) return "kg";
+  if (/^liter/.test(lower)) return "l";
+  if (lower === "gramm") return "g";
+  if (lower === "milliliter") return "ml";
+  return unit;
+}
+
 function compact(text: string, field: Field): string {
   if (text.includes(". ")) return text.split(". ").map(sentence => compact(sentence, field)).join(". ");
   const prefix = field === "done"
@@ -188,8 +208,7 @@ function compact(text: string, field: Field): string {
     .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "")
     .replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "")
     .replace(quantity, (_, amount: string, unit: string) => {
-      const symbol = /^л/iu.test(unit) ? "л" : /^к/iu.test(unit) ? "кг" : /^м/iu.test(unit) ? "мл" : /^г/iu.test(unit) ? "г"
-        : /^m/i.test(unit) ? "ml" : /^l/i.test(unit) ? "l" : /^g/i.test(unit) ? "g" : "kg";
+      const symbol = unitSymbol(unit);
       return spokenNumber(amount) + " " + symbol;
     });
   if (!note) return text;

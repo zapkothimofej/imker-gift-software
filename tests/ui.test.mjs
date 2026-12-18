@@ -2390,7 +2390,7 @@ test("dictation review keeps the notebook and controls in place", async () => {
       await assertNoHorizontalOverflow(page);
       await page.screenshot({path: ARTIFACT_DIR + "/review-de.png"});
       assert.deepEqual(await anchors(), before);
-      assert.equal(await page.locator("#done").inputValue(), "Königin gesehen. Zwei Waben eingehängt.");
+      assert.equal(await page.locator("#done").inputValue(), "Königin gesehen. 2 Waben eingehängt");
       assert.match(await page.locator("#next").inputValue(), /^In drei Tagen \(\d{2}\.\d{2}\.\d{4}\) Futter prüfen\.$/);
       await page.locator("#next").fill("Morgen Futter prüfen.");
       await page.reload({waitUntil:"networkidle"});
