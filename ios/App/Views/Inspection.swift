@@ -71,7 +71,7 @@ struct Inspection: View {
               + t.date(note.date)
           )
           .journalText(15, 600).foregroundStyle(ochre).frame(minHeight: 22)
-          Text(note.plan.isEmpty ? note.work : note.plan).journalText(17).lineLimit(
+          Text(note.plan.isEmpty ? note.work : DictationSplit.visitReminder(note.plan, anchor: note.date, ru: t.ru)).journalText(17).lineLimit(
             expanded ? nil : 1
           ).frame(minHeight: 25)
           if expanded && !note.plan.isEmpty && !note.work.isEmpty {

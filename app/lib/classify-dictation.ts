@@ -206,15 +206,12 @@ function compact(text: string, field: Field): string {
     .replace(/^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$/iu, "$1 ausschneiden")
     .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
     .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "")
-    .replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "")
-    .replace(quantity, (_, amount: string, unit: string) => {
-      const symbol = unitSymbol(unit);
-      return spokenNumber(amount) + " " + symbol;
-    });
+    .replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "");
+  const measured = formatQuantities(note);
   if (!note) return text;
-  if (note === text) return startsWithDate.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  if (measured === text) return startsWithDate.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
   const week = nextWeek.exec(text)?.[0];
-  const summary = week && !nextWeek.test(note) ? week + " " + note : note;
+  const summary = week && !nextWeek.test(measured) ? week + " " + measured : measured;
   return summary.charAt(0).toUpperCase() + summary.slice(1).replace(/\.$/, "");
 }
 
@@ -227,12 +224,13 @@ export function summarizeDictation(text: string, selected: Field, today = new Da
     .replace(/ +/giu, " ")
     .replace(/^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|здравствуйте|добрый день|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+/iu, "").replace(/(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$/iu, "");
   const parts = classifyDictation(clean || text, selected);
-  const dated = (value: string) => value.replace(relativeDate, phrase => resolveDate(phrase, today));
+  const dated = (value: string) => dateReferences(value, today);
   return { done: dated(compact(parts.done, "done")), next: dated(compact(parts.next, "next")) };
 }
 
 // Match the whole expression once, so "nächste Woche am Freitag" gets just one date.
-const relativeDate = new RegExp(String.raw`(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|${ruFuture}|${ruPast}|на (?:следующей|прошлой) неделе во? ${ruDay}|на следующей неделе|на прошлой неделе|${ruInterval} назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через ${ruInterval})(?!\p{L}|\s*\(\d)`, "giu");
+const relativePhrase = String.raw`(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|${ruFuture}|${ruPast}|на (?:следующей|прошлой) неделе во? ${ruDay}|на следующей неделе|на прошлой неделе|${ruInterval} назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через ${ruInterval})`;
+const relativeDate = new RegExp(relativePhrase + String.raw`(?!\p{L}|\s*\(\d)`, "giu");
 const startsWithDate = new RegExp("^" + relativeDate.source, "iu");
 const weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".split(" ");
 const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -266,4 +264,71 @@ function resolveDate(phrase: string, today: Date) {
     return result(dateFormat.format(last));
   }
   return result(date(amount * (/^(?:woche|недел)/.test(unit) ? 7 : 1)));
+}
+
+
+function formatQuantities(text: string) {
+  return text.replace(quantity, (_, amount: string, unit: string) =>
+    spokenNumber(amount) + " " + unitSymbol(unit));
+}
+
+export function dateReferences(text: string, anchor: Date) {
+  if (!Number.isFinite(anchor.getTime())) return text;
+  return text.replace(relativeDate, phrase => resolveDate(phrase, anchor));
+}
+
+// The stored wording belongs to the original inspection. On a later visit,
+// anchor the reminder to that visit, never to the day the app was reopened.
+const datedReference = new RegExp(relativePhrase + String.raw` \((\d{2}\.\d{2}\.\d{4})(?:–(\d{2}\.\d{2}\.\d{4}))?\)`, "giu");
+
+export function historicalDates(text: string, anchor: Date) {
+  const resolved = dateReferences(text, anchor);
+  if (resolved === text) return "";
+  return [...new Set(Array.from(resolved.matchAll(datedReference), m => m[2] ? m[1] + "–" + m[2] : m[1]))].join(" · ");
+}
+
+export function visitReminder(text: string, anchor: Date, today: Date, language: "de" | "ru") {
+  const dated = dateReferences(text, anchor);
+  if (!Number.isFinite(anchor.getTime())) return text;
+  const current = dateFormat.format(today);
+  if (dateFormat.format(anchor) === current) return dated;
+  const tomorrow = dateFormat.format(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+  return dated.replace(datedReference, (_, start: string, end?: string) => {
+    if (end) return start + "–" + end;
+    const label = start === current ? (language === "ru" ? "Сегодня" : "Heute")
+      : start === tomorrow ? (language === "ru" ? "Завтра" : "Morgen") : "";
+    return label ? label + " (" + start + ")" : start;
+  });
+}
+
+const searchCache = new WeakMap<object, string>();
+type JournalText = { done: string; next: string; createdAt: string };
+function normalized(text: string) {
+  return formatQuantities(text.toLowerCase().replace(/ё/g, "е")).toLowerCase()
+    .replace(/(\d)\.(?=\d+ (?:kg|g|l|ml|кг|г|л|мл|°|%))/g, "$1,").replace(/(\d)\s*(?=%|°)/g, "$1 ");
+}
+
+// Compile once per search, and only expand old entries for a relevant query.
+export function extraJournalMatch(query: string, today: Date) {
+  const raw = query.trim().toLowerCase();
+  if (!raw) return;
+  const when = dateReferences(raw, today);
+  const isToday = /^(heute|сегодня)$/.test(raw);
+  const date = isToday ? dateFormat.format(today) : when.startsWith(raw + " (") ? when.slice(raw.length + 2, -1) : "";
+  const needle = normalized(raw);
+  const fullMeasure = new RegExp("^(?:" + quantity.source + "|\\d+(?:[.,]\\d+)? *(?:%|°[cf]?))$", "iu").test(raw);
+  if (!date && !fullMeasure && !/\d[.]\d|[её]/iu.test(raw) && needle === raw) return;
+  const exact = fullMeasure ? new RegExp(String.raw`(?<![\d.,])` + needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + String.raw`(?![\p{L}\d])`, "iu") : null;
+  return (note: JournalText): boolean | undefined => {
+    let content = searchCache.get(note);
+    if (content === undefined) {
+      const anchor = new Date(note.createdAt);
+      content = normalized(dateReferences(note.done + "\0" + note.next, anchor));
+      searchCache.set(note, content);
+    }
+    if (exact) return exact.test(content);
+    if (date && !isToday) return content.includes(date);
+    if (date && content.includes(date)) return true;
+    return content.includes(needle) || undefined;
+  };
 }

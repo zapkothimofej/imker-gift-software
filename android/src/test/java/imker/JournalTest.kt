@@ -106,6 +106,18 @@ class JournalTest {
     }
 
     @Test
+    fun planSearchAndReminder() {
+        val today = java.time.LocalDate.of(2026, 12, 19)
+        val note = Note("h", "Drei Kilogramm Zucker", "Завтра проверить корм", createdAt = "2026-12-18T12:00:00Z")
+        assertTrue(JournalQuery("3 kg", today).matches(note))
+        assertFalse(JournalQuery("3 kg", today).matches(note.copy(done = "13 kg")))
+        assertTrue(JournalQuery("heute", today).matches(note))
+        assertFalse(JournalQuery("завтра", today).matches(note))
+        assertEquals("Сегодня (19.12.2026) проверить корм",
+            Split.visitReminder(note.plan, today.minusDays(1), today, "Сегодня", "Завтра"))
+    }
+
+    @Test
     fun dictation() {
         val summaries = File("../tests/dictation-summaries.json")
         for (row in json.fromJson(summaries.readText(), Array<Array<String>>::class.java)) {

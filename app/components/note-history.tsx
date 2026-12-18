@@ -1,4 +1,5 @@
 import "./note-history.css";
+import { historicalDates, extraJournalMatch } from "../lib/classify-dictation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { HiveManager } from "../hooks/use-hive-manager";
 import { previousTexts } from "../lib/journal-sync";
@@ -76,7 +77,7 @@ export function NoteHistory({
     }
     // Keep an edited result in place until the next search, even if the edit
     // removed the matching word. This also keeps its keyboard focus target.
-    return searchNotes(entries, query, language, today, limit, editedResult);
+    return searchNotes(entries, query, language, today, limit, editedResult, extraJournalMatch(query, today));
   }, [entries, query, editedResult, inTrash, language, today, limit]);
   const prevNotesRef = useRef<Note[]>([]);
   const notes = useMemo(() => {
@@ -125,6 +126,7 @@ export function NoteHistory({
   const accountUserId = manager.account?.userId;
   const trashRemaining = inTrash ? entries.length : 0;
   const articleList = useMemo(() => notes.map((note) => {
+    const planDates = note.next && historicalDates(note.next, new Date(note.createdAt));
     const history = note.changes?.length
       ? previousTexts(originals.get(note.id) ?? note)
       : [];
@@ -174,6 +176,7 @@ export function NoteHistory({
                 <section className="note-plan">
                   <h3 className="next"><Icon name="next" size={16} />{t("Следующий осмотр", "Nächste Durchsicht")}</h3>
                   <p>{note.next}</p>
+                  {planDates && <small>{planDates}</small>}
                   {next && <p className="translated" role="status" lang="de">{next}</p>}
                 </section>
               )}

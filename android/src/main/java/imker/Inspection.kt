@@ -328,7 +328,10 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
                             color = colors.ochre,
                         )
                         Text(
-                            last.plan.ifBlank { last.work },
+                            if (last.plan.isBlank()) last.work else Split.visitReminder(
+                                last.plan, journalInstant(last.createdAt).atZone(ZoneId.systemDefault()).toLocalDate(),
+                                LocalDate.now(), t("Heute", "Сегодня"), t("Morgen", "Завтра"),
+                            ),
                             maxLines = if (expanded) Int.MAX_VALUE else 1,
                         )
                         if (expanded && last.plan.isNotBlank() && last.work.isNotBlank())

@@ -479,7 +479,8 @@ export function searchNotes(
   language: "de" | "ru",
   today: Date,
   limit: number,
-  editedResult = ""
+  editedResult = "",
+  extraMatch?: (note: Note) => boolean | undefined
 ): { notes: Note[]; hasMore: boolean; outside: string } {
   const text = query.trim().toLowerCase();
   if (!text) {
@@ -506,7 +507,10 @@ export function searchNotes(
   for (let i = 0; i < entries.length; i++) {
     const note = entries[i];
     let matched: boolean;
-    if (fallback) {
+    const enhanced = extraMatch?.(note);
+    if (enhanced !== undefined) {
+      matched = enhanced;
+    } else if (fallback) {
       matched = matchesNote(note, text, journalDate(note.createdAt, language, today));
     } else {
       const content = cache.texts[i] ??= getNoteSearchText(note);

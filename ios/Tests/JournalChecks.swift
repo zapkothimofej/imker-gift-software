@@ -45,6 +45,13 @@ import Foundation
       FileHandle.standardOutput.write(try JSONEncoder().encode(result))
       return
     }
+    let saved = Note(hiveId: "h", done: "Drei Kilogramm Zucker", next: "Завтра проверить корм", createdAt: "2026-12-18T12:00:00Z")
+    let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: saved.date)!
+    precondition(JournalSearch("3 kg").matches(saved))
+    precondition(!JournalSearch("3 kg").matches(Note(hiveId: "h", done: "13 kg", next: "")))
+    precondition(JournalSearch("heute", today: tomorrow).matches(saved))
+    precondition(!JournalSearch("завтра", today: tomorrow).matches(saved))
+    precondition(DictationSplit.visitReminder(saved.plan, anchor: saved.date, today: tomorrow, ru: true) == "Сегодня (19.12.2026) проверить корм")
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let incoming = try Journal.decodeBackup(FileHandle.standardInput.readDataToEndOfFile())

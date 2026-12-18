@@ -119,7 +119,7 @@ object Split {
 
     private fun compact(text: String, future: Boolean): String {
         if (". " in text) return text.split(". ").joinToString(". ") { compact(it, future) }
-        val note = text.replace(if (future) planPrefix else workPrefix, "")
+        val note = measured(text.replace(if (future) planPrefix else workPrefix, "")
             .replace(pattern("""(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) """), "$1 ")
             .replace(pattern("""(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я """), "$1 ")
             .replace(pattern("""((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) """), "$1 ")
@@ -129,26 +129,7 @@ object Split {
             .replace(pattern(""" und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) """), " und ")
             .replace(pattern("""^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)"""), "")
             .replace(pattern("""(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"""), "")
-            .replace(quantity) { match ->
-                val (amount, unit) = match.destructured
-                val lower = unit.lowercase()
-                val symbol = when {
-                    "celsius" in lower || "цельси" in lower -> "°C"
-                    "fahrenheit" in lower || "фаренгейту" in lower -> "°F"
-                    lower.startsWith("grad") || lower.startsWith("градус") -> "°"
-                    lower.startsWith("prozent") || lower.startsWith("процент") -> "%"
-                    lower.startsWith("кило") -> "кг"
-                    lower.startsWith("грамм") -> "г"
-                    lower.startsWith("литр") -> "л"
-                    lower.startsWith("миллилитр") -> "мл"
-                    lower.startsWith("kilo") -> "kg"
-                    lower.startsWith("liter") -> "l"
-                    lower == "gramm" -> "g"
-                    lower == "milliliter" -> "ml"
-                    else -> unit
-                }
-                spokenNumber(amount) + " " + symbol
-            }
+        )
         if (note.isEmpty()) return text
         if (note == text) return if (relativeDate.find(note)?.range?.first == 0) text.replaceFirstChar { it.uppercase() } else text
         val week = nextWeek.find(text)?.value
@@ -165,11 +146,52 @@ object Split {
             .replace(pattern("""^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|здравствуйте|добрый день|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"""), "")
             .replace(pattern("""(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"""), "")
         val (work, plan) = split(clean.ifEmpty { text }, selected)
-        fun dated(value: String) = value.replace(relativeDate) { resolveDate(it.value, today) }
-        return dated(compact(work, false)) to dated(compact(plan, true))
+        return dated(compact(work, false), today) to dated(compact(plan, true), today)
     }
 
-    private val relativeDate = pattern("""(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|$ruFuture|$ruPast|на (?:следующей|прошлой) неделе во? $ruDay|на следующей неделе|на прошлой неделе|$ruInterval назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через $ruInterval)(?!\p{L}|\s*\(\d)""")
+    fun isMeasurement(text: String) = quantity.matches(text)
+
+    fun measured(text: String) = text.replace(quantity) { match ->
+        val (amount, unit) = match.destructured
+        val lower = unit.lowercase()
+        val symbol = when {
+            "celsius" in lower || "цельси" in lower -> "°C"
+            "fahrenheit" in lower || "фаренгейту" in lower -> "°F"
+            lower.startsWith("grad") || lower.startsWith("градус") -> "°"
+            lower.startsWith("prozent") || lower.startsWith("процент") -> "%"
+            lower.startsWith("кило") -> "кг"
+            lower.startsWith("грамм") -> "г"
+            lower.startsWith("литр") -> "л"
+            lower.startsWith("миллилитр") -> "мл"
+            lower.startsWith("kilo") -> "kg"
+            lower.startsWith("liter") -> "l"
+            lower == "gramm" -> "g"
+            lower == "milliliter" -> "ml"
+            else -> unit
+        }
+        spokenNumber(amount) + " " + symbol
+    }
+
+    fun dated(value: String, today: LocalDate) = value.replace(relativeDate) { resolveDate(it.value, today) }
+
+    private val relativePhrase = """(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|$ruFuture|$ruPast|на (?:следующей|прошлой) неделе во? $ruDay|на следующей неделе|на прошлой неделе|$ruInterval назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через $ruInterval)"""
+    private val relativeDate = pattern("""$relativePhrase(?!\p{L}|\s*\(\d)""")
+    private val reminder = pattern("""$relativePhrase \((\d{2}\.\d{2}\.\d{4})(?:–(\d{2}\.\d{2}\.\d{4}))?\)""")
+
+    fun visitReminder(text: String, anchor: LocalDate, today: LocalDate, now: String, tomorrow: String): String {
+        val source = dated(text, anchor)
+        if (anchor == today) return source
+        return source.replace(reminder) { match ->
+            val (start, end) = match.destructured
+            when {
+                end.isNotEmpty() -> "$start–$end"
+                start == today.format(dateFormat) -> "$now ($start)"
+                start == today.plusDays(1).format(dateFormat) -> "$tomorrow ($start)"
+                else -> start
+            }
+        }
+    }
+
     private val weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".split(" ")
     private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 

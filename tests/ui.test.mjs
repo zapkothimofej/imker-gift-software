@@ -2498,3 +2498,36 @@ test("Russian inspection keeps corrections and resolved dates after saving and r
     }
   });
 });
+
+test("earlier plans show their target day and remain searchable without changing the note", async () => {
+  await withServer(async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 375, height: 812 }, timezoneId: "Europe/Berlin" });
+      page.setDefaultTimeout(6000);
+      await page.clock.setFixedTime(new Date("2026-12-19T12:00:00+01:00"));
+      await page.goto(BASE_URL, { waitUntil: "networkidle" });
+      const stored = JSON.stringify({ hives: [{ id: "1", name: "1" }], notes: [
+        { id: "1", hiveId: "1", done: "Drei Kilogramm Zucker", next: "Morgen Futter prüfen.", createdAt: "2026-12-18T13:00:00Z" },
+        { id: "2", hiveId: "1", done: "13 kg Zucker", next: "", createdAt: "2026-12-16T13:00:00Z" },
+      ] });
+      await page.evaluate(data => localStorage.setItem("imker-pwa-state-v1", data), stored);
+      await page.reload({ waitUntil: "networkidle" });
+      assert.equal(await page.locator(".last-plan span").innerText(), "Heute (19.12.2026) Futter prüfen.");
+      await assertNoHorizontalOverflow(page);
+      await mkdir(ARTIFACT_DIR, { recursive: true });
+      await page.screenshot({path: ARTIFACT_DIR + "/plan-today.png"});
+      await page.getByRole("button", { name: "Journal", exact: true }).click();
+      await page.getByRole("button", { name: "Einträge durchsuchen" }).click();
+      for (const q of ["3 kg", "19.12.2026", "heute"]) {
+        await page.getByRole("searchbox").fill(q);
+        assert.equal(await page.locator("article").count(), 1);
+        assert.equal(await page.locator(".note-plan small").innerText(), "19.12.2026");
+      }
+      await page.screenshot({path: ARTIFACT_DIR + "/search-today.png"});
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("imker-pwa-state-v1")).notes), JSON.parse(stored).notes);
+    } finally {
+      await browser.close();
+    }
+  });
+});

@@ -6,6 +6,14 @@ import java.util.Locale
 
 internal class JournalQuery(query: String, private val today: LocalDate) {
     private val text = query.trim().lowercase()
+    private fun normalized(value: String) = Split.measured(value.replace('ё', 'е'))
+    private val measure = normalized(text)
+    private val isToday = text == "heute" || text == "сегодня"
+    private val reference = if (isToday) today.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+        else Split.dated(text, today).takeIf { it.startsWith("$text (") }?.substringAfterLast("(")?.removeSuffix(")")
+    private val exact = if (Split.isMeasurement(text))
+        Regex("""(?<![\d.,])${Regex.escape(measure)}(?![\p{L}\d])""", RegexOption.IGNORE_CASE) else null
+    private val searchDetails = measure != text || text.any { it.isDigit() || it == 'е' || it == 'ё' }
     private val words =
         if (text.matches(Regex("""[\p{L}\p{M}\s]+"""))) text.split(Regex("""\s+"""))
         else emptyList()
@@ -18,9 +26,16 @@ internal class JournalQuery(query: String, private val today: LocalDate) {
     fun matches(note: Note): Boolean {
         if (text.isEmpty()) return true
         val content = note.work.lowercase() + "\u0000" + note.plan.lowercase()
+        if (exact != null) return exact.containsMatchIn(normalized(content))
+        if (reference != null) {
+            val anchor = journalInstant(note.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
+            if (reference in Split.dated(content, anchor)) return true
+            if (!isToday) return false
+        }
         if (text in content || (words.isNotEmpty() && words.all { it in content })) return true
         val stamp = journalInstant(note.createdAt).atZone(ZoneId.systemDefault())
         val date = stamp.toLocalDate()
+        if (searchDetails && measure in normalized(Split.dated(content, date))) return true
         numeric?.let {
             return date.dayOfMonth == it[1].toInt() &&
                 date.monthValue == it[2].toInt() &&

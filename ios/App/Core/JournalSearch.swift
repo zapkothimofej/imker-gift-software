@@ -47,6 +47,13 @@ struct Words: Equatable, Sendable {
 struct JournalSearch {
   private let text: String
   private let words: [String]
+  private let measure: String?
+  private let exact: String?
+  private let reference: String?
+  private let isToday: Bool
+  private static func normalized(_ value: String) -> String {
+    DictationSplit.measured(value.replacingOccurrences(of: "ё", with: "е"))
+  }
   private let dateParts: [Int]?
   private let namedDate: String?
   private let today: Date
@@ -55,6 +62,18 @@ struct JournalSearch {
     self.today = today
     let text = query.trimmed.lowercased()
     self.text = text
+    isToday = ["heute", "сегодня"].contains(text)
+    let resolved = DictationSplit.dated(text, today)
+    if isToday {
+      let day = Calendar(identifier: .gregorian).dateComponents([.day, .month, .year], from: today)
+      reference = String(format: "%02d.%02d.%04d", day.day!, day.month!, day.year!)
+    } else {
+      reference = resolved.hasPrefix(text + " (") ? String(resolved.dropFirst(text.count + 2).dropLast()) : nil
+    }
+    let normalized = Self.normalized(text)
+    exact = DictationSplit.isMeasurement(text)
+      ? #"(?<![\d.,])"# + NSRegularExpression.escapedPattern(for: normalized) + #"(?![\p{L}\d])"# : nil
+    measure = normalized != text || text.contains(where: { $0.isNumber || $0 == "е" || $0 == "ё" }) ? normalized : nil
     words =
       text.allSatisfy({ $0.isLetter || $0.isWhitespace })
       ? text.split(whereSeparator: \.isWhitespace).map(String.init) : []
@@ -74,11 +93,19 @@ struct JournalSearch {
     guard !text.isEmpty else { return true }
     let work = note.work.lowercased()
     let plan = note.plan.lowercased()
+    if let exact {
+      return Self.normalized(work + "\0" + plan).range(of: exact, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    if let reference {
+      if DictationSplit.dated(work + "\0" + plan, note.date).contains(reference) { return true }
+      if !isToday { return false }
+    }
     if work.contains(text) || plan.contains(text) { return true }
     if !words.isEmpty && words.allSatisfy({ work.contains($0) || plan.contains($0) }) {
       return true
     }
     let date = note.date
+    if let measure, Self.normalized(DictationSplit.dated(work + "\0" + plan, date)).contains(measure) { return true }
     let cal = Calendar.current
     let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
     if let p = dateParts {

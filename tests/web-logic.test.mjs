@@ -305,3 +305,21 @@ test("dictation separates completed work and plans without rewriting quantities"
     ["", "done", "", ""],
   ]) assert.deepEqual(classifyDictation(text, selected), { done, next }, text);
 });
+
+test("inspection search finds spoken quantities and dates without moving an old reminder", async () => {
+  const { extraJournalMatch, visitReminder, historicalDates } = await import("../app/lib/classify-dictation.ts");
+  const anchor = new Date(2026, 11, 18, 12);
+  const today = new Date(2026, 11, 19, 9);
+  const notes = ["Drei Kilogramm Zucker", "13 kg Zucker", "3,5 kg Zucker", "3 kg Zucker", "Три литра сиропа"].map((done, id) =>
+    Object.freeze({ id: String(id), done, next: id ? "" : "Morgen wiegen. In zwei Wochen prüfen.", createdAt: anchor.toISOString() }));
+  const find = query => searchNotes(notes, query, "de", today, 10, "", extraJournalMatch(query, today)).notes.map(n => n.id);
+  for (const q of ["drei Kilo", "3kg", "3 kg"]) assert.deepEqual(find(q), ["0", "3"]);
+  assert.deepEqual(find("3.5 kg"), ["2"]);
+  assert.deepEqual(find("3 л"), ["4"]);
+  for (const q of ["19.12.2026", "01.01.2027", "heute", "сегодня"]) assert.deepEqual(find(q), ["0"]);
+  assert.deepEqual(find("morgen"), []);
+  assert.equal(visitReminder(notes[0].next, anchor, today, "de"), "Heute (19.12.2026) wiegen. 01.01.2027 prüfen.");
+  assert.equal(visitReminder("Завтра (19.12.2026) корм", anchor, today, "ru"), "Сегодня (19.12.2026) корм");
+  assert.equal(historicalDates(notes[0].next, anchor), "19.12.2026 · 01.01.2027");
+  assert.equal(historicalDates("Morgen (19.12.2026) wiegen", anchor), "");
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { classifyDictation, summarizeDictation } from "../lib/classify-dictation";
+import { classifyDictation, summarizeDictation, visitReminder } from "../lib/classify-dictation";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { JournalSidebar } from "./journal-sidebar";
@@ -790,7 +790,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
         <details className="last-plan" key={hive.id}>
           <summary>
             <strong>{last.next ? t("План с прошлого осмотра", "Beim letzten Mal geplant") : t("Последний осмотр", "Letzter Besuch")} · {journalDate(last.createdAt, manager.locale.language, today)}</strong>
-            <span>{last.next || last.done}</span>
+            <span>{last.next ? visitReminder(last.next, new Date(last.createdAt), today, manager.locale.language) : last.done}</span>
             <Icon name="down" size={18} />
           </summary>
         </details>

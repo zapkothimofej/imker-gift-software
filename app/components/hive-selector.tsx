@@ -1,3 +1,4 @@
+import { visitReminder } from "../lib/classify-dictation";
 import dynamic from "next/dynamic";
 import { currentNote, hiveName } from "../lib/journal-sync";
 import { useRef, useState } from "react";
@@ -77,7 +78,7 @@ export function HiveSelector({ manager, entryAction, navigate }: {
       </div>
       {plan && <div className={styles.plan}>
         <h3><Icon name="next" size={16} />{t("Следующий осмотр", "Nächste Durchsicht")}</h3>
-        {plan}
+        {visitReminder(plan, new Date(last.createdAt), today, language)}
       </div>}
       <div className={styles.actions}>
         <button className="primary honey" onClick={() => navigate("record")}>{entryAction}</button>

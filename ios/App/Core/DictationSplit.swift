@@ -194,14 +194,7 @@ enum DictationSplit {
       .replacingOccurrences(of: #" und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) "#, with: " und ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)"#, with: "", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"#, with: "", options: [.regularExpression, .caseInsensitive])
-    let source = note as NSString
-    for match in quantity.matches(in: note, range: note.fullRange).reversed() {
-      let amount = source.substring(with: match.range(at: 1))
-      let unit = source.substring(with: match.range(at: 2))
-      let number = spokenNumber(amount)
-      let symbol = unitSymbol(unit)
-      note = (note as NSString).replacingCharacters(in: match.range, with: number + " " + symbol)
-    }
+    note = measured(note)
     guard !note.isEmpty else { return text }
     if note == text {
       return relativeDate.first(in: note)?.range.location == 0 ? text.prefix(1).uppercased() + text.dropFirst() : text
@@ -227,18 +220,63 @@ enum DictationSplit {
       }
     }
     let parts = split(clean.isEmpty ? text : clean, selected: selected)
-    func dated(_ value: String) -> String {
-      var result = value
-      for match in relativeDate.matches(in: value, range: value.fullRange).reversed() {
-        let phrase = (value as NSString).substring(with: match.range)
-        result = (result as NSString).replacingCharacters(in: match.range, with: resolveDate(phrase, today))
-      }
-      return result
-    }
-    return (dated(compact(parts.done, .done)), dated(compact(parts.next, .next)))
+    return (dated(compact(parts.done, .done), today), dated(compact(parts.next, .next), today))
   }
 
-  private static let relativeDate = regex(#"(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|\#(ruFuture)|\#(ruPast)|на (?:следующей|прошлой) неделе во? \#(ruDay)|на следующей неделе|на прошлой неделе|\#(ruInterval) назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через \#(ruInterval))(?!\p{L}|\s*\(\d)"#)
+  static func isMeasurement(_ text: String) -> Bool {
+    quantity.first(in: text)?.range == text.fullRange
+  }
+
+  static func measured(_ text: String) -> String {
+    var note = text
+    let source = note as NSString
+    for match in quantity.matches(in: note, range: note.fullRange).reversed() {
+      let amount = source.substring(with: match.range(at: 1))
+      let unit = source.substring(with: match.range(at: 2))
+      let number = spokenNumber(amount)
+      let symbol = unitSymbol(unit)
+      note = (note as NSString).replacingCharacters(in: match.range, with: number + " " + symbol)
+    }
+    return note
+  }
+
+  static func dated(_ value: String, _ today: Date) -> String {
+    var result = value
+    for match in relativeDate.matches(in: value, range: value.fullRange).reversed() {
+      let phrase = (value as NSString).substring(with: match.range)
+      result = (result as NSString).replacingCharacters(in: match.range, with: resolveDate(phrase, today))
+    }
+    return result
+  }
+
+  private static let relativePhrase = #"(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|\#(ruFuture)|\#(ruPast)|на (?:следующей|прошлой) неделе во? \#(ruDay)|на следующей неделе|на прошлой неделе|\#(ruInterval) назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через \#(ruInterval))"#
+  private static let relativeDate = regex(relativePhrase + #"(?!\p{L}|\s*\(\d)"#)
+  private static let reminder = regex(relativePhrase + #" \((\d{2}\.\d{2}\.\d{4})(?:–(\d{2}\.\d{2}\.\d{4}))?\)"#)
+
+  static func visitReminder(_ text: String, anchor: Date, today: Date = .now, ru: Bool) -> String {
+    let source = dated(text, anchor)
+    let calendar = Calendar(identifier: .gregorian)
+    if calendar.isDate(anchor, inSameDayAs: today) { return source }
+    var result = source
+    for hit in reminder.matches(in: source, range: source.fullRange).reversed() {
+      let start = (source as NSString).substring(with: hit.range(at: 1))
+      var label = start
+      if hit.range(at: 2).location != NSNotFound {
+        label += "–" + (source as NSString).substring(with: hit.range(at: 2))
+      } else {
+        for offset in 0...1 {
+          let day = calendar.dateComponents([.day, .month, .year], from: calendar.date(byAdding: .day, value: offset, to: today)!)
+          if start == String(format: "%02d.%02d.%04d", day.day!, day.month!, day.year!) {
+            let when = offset == 0 ? (ru ? "Сегодня" : "Heute") : (ru ? "Завтра" : "Morgen")
+            label = when + " (" + start + ")"
+          }
+        }
+      }
+      result = (result as NSString).replacingCharacters(in: hit.range, with: label)
+    }
+    return result
+  }
+
   private static let weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".components(separatedBy: " ")
 
   private static func resolveDate(_ phrase: String, _ today: Date) -> String {
