@@ -716,7 +716,7 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       assert.ok(await page.getByText("Сохранить запись").isDisabled());
       await stop.click();
       await waitForValue(field, /^Завтра Проверил рамки\.$/);
-      await waitForValue(page.locator("#next"), /^Завтра дать сироп\.$/);
+      await waitForValue(page.locator("#next"), /^Завтра \(\d{2}\.\d{2}\.\d{4}\) дать сироп\.$/);
       assert.equal(batch, 0);
       await dictate.click();
       await page.getByText("Текст появится после остановки").waitFor();
@@ -740,13 +740,13 @@ test("Scribe Live replaces partials, commits once and falls back on disconnect",
       await page.getByText("Текст появится после остановки").waitFor();
       await stop.click();
       await waitForValue(field, /Запасной текст Запасной текст\.$/);
-      await waitForValue(page.locator("#next"), /^Завтра дать сироп\. Morgen Futter prüfen\.$/);
+      await waitForValue(page.locator("#next"), /^Завтра \(\d{2}\.\d{2}\.\d{4}\) дать сироп\. Morgen \(\d{2}\.\d{2}\.\d{4}\) Futter prüfen\.$/);
       assert.equal(batch, 2);
       await assertNoHorizontalOverflow(page);
       await page.screenshot({path: ARTIFACT_DIR + "/dictation-split.png"});
       await assertNotCoveredByBottomNav(page.locator(".recorder > .primary"));
       await page.getByText("Сохранить запись", { exact: true }).click();
-      await page.locator("article").filter({ hasText: "Проверил рамки." }).filter({ hasText: "Завтра дать сироп. Morgen Futter prüfen." }).waitFor();
+      await page.locator("article").filter({ hasText: "Проверил рамки." }).filter({ hasText: /Завтра \([\d.]+\) дать сироп\. Morgen \([\d.]+\) Futter prüfen\./ }).waitFor();
     } finally {
       await browser.close();
     }

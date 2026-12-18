@@ -146,3 +146,14 @@ test("Gestern uses the previous local calendar day across year, leap day and clo
     assert.equal(summarizeDictation("Gestern gefüttert.", "done", today).done, `Gestern (${date}) gefüttert.`);
   }
 });
+
+test("next week runs from Monday to Sunday across the year boundary", () => {
+  for (const [today, tomorrow, week] of [
+    [new Date(2026, 11, 27), "28.12.2026", "28.12.2026–03.01.2027"],
+    [new Date(2026, 11, 28), "29.12.2026", "04.01.2027–10.01.2027"],
+    [new Date(2026, 11, 31), "01.01.2027", "04.01.2027–10.01.2027"],
+  ]) {
+    const { next } = summarizeDictation("Morgen wiegen. Nächste Woche prüfen.", "done", today);
+    assert.equal(next, `Morgen (${tomorrow}) wiegen. Nächste Woche (${week}) prüfen`);
+  }
+});

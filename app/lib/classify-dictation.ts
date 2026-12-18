@@ -152,11 +152,13 @@ function spokenNumber(amount: string): string {
   }).join(",");
 }
 
+const nextWeek = /(?<!\p{L})(nächste woche|на следующей неделе)(?!\p{L}|\s*\(\d)/iu;
+
 function compact(text: string, field: Field): string {
   if (text.includes(". ")) return text.split(". ").map(sentence => compact(sentence, field)).join(". ");
   const prefix = field === "done"
     ? /^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}/iu
-    : /^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}/iu;
+    : /^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}/iu;
   const note = text.replace(prefix, "")
     .replace(/^(gestern) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
     .replace(/^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) /giu, "$1 ")
@@ -171,7 +173,9 @@ function compact(text: string, field: Field): string {
       return spokenNumber(amount) + " " + symbol;
     });
   if (!note || note === text) return text;
-  return note.charAt(0).toUpperCase() + note.slice(1).replace(/\.$/, "");
+  const week = nextWeek.exec(text)?.[0];
+  const summary = week && !nextWeek.test(note) ? week + " " + note : note;
+  return summary.charAt(0).toUpperCase() + summary.slice(1).replace(/\.$/, "");
 }
 
 // Only compact speech. Typed notes use the lossless classifier directly.
@@ -184,8 +188,12 @@ export function summarizeDictation(text: string, selected: Field, today = new Da
     .replace(/^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+/iu, "").replace(/(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$/iu, "");
   const parts = classifyDictation(clean || text, selected);
   // Resolve once in local calendar time so reopening a note never moves the date.
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  const date = yesterday.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const dated = (value: string) => value.replace(/(?<!\p{L})(?:gestern|вчера)(?!\p{L}|\s*\(\d)/giu, "$& (" + date + ")");
+  const date = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
+    .toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const monday = 8 - (today.getDay() || 7);
+  const dated = (value: string) => value
+    .replace(/(?<!heute )(?<!gestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )(?<!\p{L})(morgen|завтра)(?!\p{L}|\s*\(\d)/giu, match => match + " (" + date(1) + ")")
+    .replace(/(?<!\p{L})(gestern|вчера)(?!\p{L}|\s*\(\d)/giu, match => match + " (" + date(-1) + ")")
+    .replace(new RegExp(nextWeek.source, "giu"), match => match + " (" + date(monday) + "–" + date(monday + 6) + ")");
   return { done: dated(compact(parts.done, "done")), next: dated(compact(parts.next, "next")) };
 }

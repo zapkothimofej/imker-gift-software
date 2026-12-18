@@ -135,13 +135,15 @@ enum DictationSplit {
     }.joined(separator: ",")
   }
 
+  private static let nextWeek = regex(#"(?<!\p{L})(nächste woche|на следующей неделе)(?!\p{L}|\s*\(\d)"#)
+
   private static func compact(_ text: String, _ field: EntryField) -> String {
     if text.contains(". ") {
       return text.components(separatedBy: ". ").map { compact($0, field) }.joined(separator: ". ")
     }
     let prefix = field == .done
       ? #"^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}"#
-      : #"^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}"#
+      : #"^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}"#
     var note = text.replacingOccurrences(of: prefix, with: "", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"^(gestern) hab(?:e|en)? (?:ich|wir) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
       .replacingOccurrences(of: #"^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
@@ -160,6 +162,9 @@ enum DictationSplit {
       note = (note as NSString).replacingCharacters(in: match.range, with: number + " " + symbol)
     }
     guard !note.isEmpty, note != text else { return text }
+    if let week = nextWeek.first(in: text), !nextWeek.test(note) {
+      note = (text as NSString).substring(with: week.range) + " " + note
+    }
     if note.hasSuffix(".") { note.removeLast() }
     return note.prefix(1).uppercased() + note.dropFirst()
   }
@@ -179,13 +184,19 @@ enum DictationSplit {
     }
     let parts = split(clean.isEmpty ? text : clean, selected: selected)
     let calendar = Calendar(identifier: .gregorian)
-    let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
-    let day = calendar.dateComponents([.day, .month, .year], from: yesterday)
-    let date = String(format: "%02d.%02d.%04d", day.day!, day.month!, day.year!)
+    func date(_ offset: Int) -> String {
+      let target = calendar.date(byAdding: .day, value: offset, to: today)!
+      let day = calendar.dateComponents([.day, .month, .year], from: target)
+      return String(format: "%02d.%02d.%04d", day.day!, day.month!, day.year!)
+    }
+    // Gregorian weekday numbers start with Sunday = 1.
+    let monday = 7 - (calendar.component(.weekday, from: today) + 5) % 7
     func dated(_ value: String) -> String {
-      value.replacingOccurrences(
-        of: #"(?<!\p{L})(gestern|вчера)(?!\p{L}|\s*\(\d)"#, with: "$1 (\(date))",
-        options: [.regularExpression, .caseInsensitive])
+      let options: String.CompareOptions = [.regularExpression, .caseInsensitive]
+      return value
+        .replacingOccurrences(of: #"(?<!heute )(?<!gestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )(?<!\p{L})(morgen|завтра)(?!\p{L}|\s*\(\d)"#, with: "$1 (\(date(1)))", options: options)
+        .replacingOccurrences(of: #"(?<!\p{L})(gestern|вчера)(?!\p{L}|\s*\(\d)"#, with: "$1 (\(date(-1)))", options: options)
+        .replacingOccurrences(of: nextWeek.pattern, with: "$1 (\(date(monday))–\(date(monday + 6)))", options: options)
     }
     return (dated(compact(parts.done, .done)), dated(compact(parts.next, .next)))
   }

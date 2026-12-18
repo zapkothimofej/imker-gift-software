@@ -83,7 +83,7 @@ object Split {
     }.joinToString("|")
     private val repeatedCount = pattern("""(?<![\p{L}\d.,])(?<!komma )(?:$restarts)(?= *(?:$unitPattern)(?!\p{L}))""")
     private val workPrefix = pattern("""^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}""")
-    private val planPrefix = pattern("""^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}""")
+    private val planPrefix = pattern("""^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}""")
 
     private fun spokenNumber(amount: String): String {
         val lower = amount.lowercase()
@@ -94,6 +94,8 @@ object Split {
             if (index < 0) word else index.toString()
         }
     }
+
+    private val nextWeek = pattern("""(?<!\p{L})(nächste woche|на следующей неделе)(?!\p{L}|\s*\(\d)""")
 
     private fun compact(text: String, future: Boolean): String {
         if (". " in text) return text.split(". ").joinToString(". ") { compact(it, future) }
@@ -118,7 +120,9 @@ object Split {
                 spokenNumber(amount) + " " + symbol
             }
         if (note.isEmpty() || note == text) return text
-        return note.removeSuffix(".").replaceFirstChar { it.uppercase() }
+        val week = nextWeek.find(text)?.value
+        val summary = if (week != null && !nextWeek.containsMatchIn(note)) "$week $note" else note
+        return summary.removeSuffix(".").replaceFirstChar { it.uppercase() }
     }
 
     fun summarize(text: String, selected: Boolean, today: LocalDate = LocalDate.now()): Pair<String, String> {
@@ -130,9 +134,12 @@ object Split {
             .replace(pattern("""^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"""), "")
             .replace(pattern("""(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"""), "")
         val (work, plan) = split(clean.ifEmpty { text }, selected)
-        val date = today.minusDays(1).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
-        val yesterday = pattern("""(?<!\p{L})(?:gestern|вчера)(?!\p{L}|\s*\(\d)""")
-        fun dated(value: String) = value.replace(yesterday) { "${it.value} ($date)" }
+        val formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+        val monday = today.plusDays(8L - today.dayOfWeek.value)
+        fun dated(value: String) = value
+            .replace(pattern("""(?<!heute )(?<!gestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )(?<!\p{L})(morgen|завтра)(?!\p{L}|\s*\(\d)""")) { "${it.value} (${today.plusDays(1).format(formatter)})" }
+            .replace(pattern("""(?<!\p{L})(gestern|вчера)(?!\p{L}|\s*\(\d)""")) { "${it.value} (${today.minusDays(1).format(formatter)})" }
+            .replace(nextWeek) { "${it.value} (${monday.format(formatter)}–${monday.plusDays(6).format(formatter)})" }
         return dated(compact(work, false)) to dated(compact(plan, true))
     }
 
