@@ -31,12 +31,13 @@ import Foundation
       return
     }
     if CommandLine.arguments.contains("--split") {
-      struct Sample: Decodable { let text, selected: String }
+      struct Sample: Decodable { let text, selected: String; let summarize: Bool? }
       let samples = try JSONDecoder().decode(
         [Sample].self, from: FileHandle.standardInput.readDataToEndOfFile())
       let result = samples.map { sample in
-        let output = DictationSplit.split(
-          sample.text, selected: EntryField(rawValue: sample.selected)!)
+        let transform = sample.summarize == true ? DictationSplit.summarize : DictationSplit.split
+        let output = transform(
+          sample.text, EntryField(rawValue: sample.selected)!)
         return ["done": output.done, "next": output.next]
       }
       FileHandle.standardOutput.write(try JSONEncoder().encode(result))

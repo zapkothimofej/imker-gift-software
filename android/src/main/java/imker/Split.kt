@@ -36,7 +36,7 @@ object Split {
         )
     private val newPlan =
         pattern(
-            """(?<!\p{L})(?:(?:ich|wir) (?:muss|müssen|will|wollen|werde|sollten)|надо|нужно|я буду)(?!\p{L})"""
+            """(?<!\p{L})(?:(?:ich|wir) (?:muss|müssen|will|wollen|werde|möchten?|sollten)|надо|нужно|я буду|я хочу)(?!\p{L})"""
         )
     private val dependent =
         pattern("""(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$""")
@@ -66,6 +66,61 @@ object Split {
             now.containsMatchIn(text) -> false
             else -> null
         }
+    }
+
+    private val counts = "null|ein eins eine einen один|zwei два|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf|zwölf".split("|").map { it.split(" ") }
+    private val countPattern = """\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf"""
+    private val amountPattern = """\d+[.,]\d+|(?:$countPattern)(?: komma (?:$countPattern))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|один|два|три|четыре|пять|шесть|семь|восемь|девять|десять"""
+    private val unitPattern = """milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг"""
+    private val quantity = pattern("""(?<![\p{L}\d])($amountPattern)\s*($unitPattern)(?!\p{L})""")
+    private val correction = pattern("""(?<![\p{L}\d.,])(?<!komma )(?:$amountPattern)(?: *(?:$unitPattern))?,? (?:nein|ich meine|besser gesagt),? (?=(?:$amountPattern) *(?:$unitPattern)(?!\p{L}))""")
+    private val workPrefix = pattern("""^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}""")
+    private val planPrefix = pattern("""^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möchten?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}""")
+
+    private fun spokenNumber(amount: String): String {
+        val lower = amount.lowercase()
+        if (lower == "anderthalb") return "1,5"
+        if (lower.endsWith("einhalb")) return spokenNumber(lower.dropLast(7).ifEmpty { "ein" }) + ",5"
+        return lower.split(" komma ").joinToString(",") { word ->
+            val index = counts.indexOfFirst { word in it }
+            if (index < 0) word else index.toString()
+        }
+    }
+
+    private fun compact(text: String, future: Boolean): String {
+        if (". " in text) return text.split(". ").joinToString(". ") { compact(it, future) }
+        val note = text.replace(if (future) planPrefix else workPrefix, "")
+            .replace(pattern("""^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir) """), "$1 ")
+            .replace(pattern("""^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$"""), "$1 geben")
+            .replace(pattern("""^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$"""), "$1 ausschneiden")
+            .replace(pattern(""" und (?:dann )?(?:(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)) """), " und ")
+            .replace(pattern("""^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)"""), "")
+            .replace(pattern("""(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"""), "")
+            .replace(quantity) { match ->
+                val (amount, unit) = match.destructured
+                val symbol = when (unit.lowercase().first()) {
+                    'л' -> "л"
+                    'к' -> "кг"
+                    'm' -> "ml"
+                    'l' -> "l"
+                    'g' -> "g"
+                    else -> "kg"
+                }
+                spokenNumber(amount) + " " + symbol
+            }
+        if (note.isEmpty() || note == text) return text
+        return note.removeSuffix(".").replaceFirstChar { it.uppercase() }
+    }
+
+    fun summarize(text: String, selected: Boolean): Pair<String, String> {
+        val clean = text.trim()
+            .replace(pattern("""[, ]+ähm?[, ]+"""), " ")
+            .replace(correction, "")
+            .replace(pattern(""" +"""), " ")
+            .replace(pattern("""^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"""), "")
+            .replace(pattern("""(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"""), "")
+        val (work, plan) = split(clean.ifEmpty { text }, selected)
+        return compact(work, false) to compact(plan, true)
     }
 
     fun split(input: String, selected: Boolean): Pair<String, String> {

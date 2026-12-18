@@ -37,7 +37,7 @@ class UiStatesTest {
     fun assignmentKeepsOriginalAndPhotosAcrossRestarts() {
         val spoken = "Heute Brut kontrolliert. Morgen Futter prüfen."
         val draft = Draft("Wiese.", photos = listOf(uid())).append(spoken, false)
-        assertEquals("Wiese. Heute Brut kontrolliert.", draft.done)
+        assertEquals("Wiese. Brut kontrolliert", draft.done)
         assertEquals("Morgen Futter prüfen.", draft.next)
         assertEquals("Wiese. " + spoken, draft.original)
         val saved = json.fromJson(json.toJson(Book().edit(draft)), Book::class.java)

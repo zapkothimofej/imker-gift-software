@@ -1,6 +1,6 @@
 "use client";
 
-import { classifyDictation } from "../lib/classify-dictation";
+import { classifyDictation, summarizeDictation } from "../lib/classify-dictation";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { JournalSidebar } from "./journal-sidebar";
@@ -357,7 +357,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   }, [review]);
 
   function appendTranscript(field: keyof Draft, text: string) {
-    const parts = classifyDictation(text, field);
+    const parts = summarizeDictation(text, field);
     const input = fieldRef.current;
     if (!editing && !draft.next && parts.next && input) {
       previousTranscript.current = { top: input.getBoundingClientRect().top, text: input.value, scroll: input.scrollTop };

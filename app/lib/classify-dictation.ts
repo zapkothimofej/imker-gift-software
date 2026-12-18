@@ -58,7 +58,7 @@ function signal(phrase: string): Field | undefined {
 
 // A change of time can mark a boundary even when speech recognition omitted
 // punctuation. Keep "ich will morgen ..." and "für morgen ..." together.
-const newPlan = words(/(?:ich|wir) (?:muss|müssen|will|wollen|werde|sollten)|надо|нужно|я буду/);
+const newPlan = words(/(?:ich|wir) (?:muss|müssen|will|wollen|werde|möchten?|sollten)|надо|нужно|я буду|я хочу/);
 const timeChange = new RegExp(String.raw`\s+(?=(${later.source}|${newPlan.source})|${now.source})`, "giu");
 const dependent = /(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$/iu;
 const boundary = /(?:[,;](?!\d)\s*|(?<=[!?])\s+|(?<=\.)\s+(?!Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)|\n+|\s+(?=(?:und|и|aber|но|а)\s))(?:(?:und|и|aber|но|а)\s+)?/giu;
@@ -126,4 +126,53 @@ export function classifyDictation(text: string, selected: Field) {
     previous = field;
   }
   return result;
+}
+
+const counts = "null|ein eins eine einen один|zwei два|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf|zwölf".split("|").map(group => group.split(" "));
+const countPattern = String.raw`\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf`;
+const amountPattern = String.raw`\d+[.,]\d+|(?:${countPattern})(?: komma (?:${countPattern}))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|один|два|три|четыре|пять|шесть|семь|восемь|девять|десять`;
+const unitPattern = String.raw`milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг`;
+const quantity = new RegExp(String.raw`(?<![\p{L}\d])(${amountPattern})\s*(${unitPattern})(?!\p{L})`, "giu");
+const correction = new RegExp(String.raw`(?<![\p{L}\d.,])(?<!komma )(?:${amountPattern})(?: *(?:${unitPattern}))?,? (?:nein|ich meine|besser gesagt),? (?=(?:${amountPattern}) *(?:${unitPattern})(?!\p{L}))`, "giu");
+
+function spokenNumber(amount: string): string {
+  const lower = amount.toLowerCase();
+  if (lower === "anderthalb") return "1,5";
+  if (lower.endsWith("einhalb")) return spokenNumber(lower.slice(0, -7) || "ein") + ",5";
+  return lower.split(" komma ").map(word => {
+    const index = counts.findIndex(group => group.includes(word));
+    return index < 0 ? word : String(index);
+  }).join(",");
+}
+
+function compact(text: string, field: Field): string {
+  if (text.includes(". ")) return text.split(". ").map(sentence => compact(sentence, field)).join(". ");
+  const prefix = field === "done"
+    ? /^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}/iu
+    : /^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möchten?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}/iu;
+  const note = text.replace(prefix, "")
+    .replace(/^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir) /giu, "$1 ")
+    .replace(/^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$/iu, "$1 geben")
+    .replace(/^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$/iu, "$1 ausschneiden")
+    .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
+    .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "")
+    .replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "")
+    .replace(quantity, (_, amount: string, unit: string) => {
+      const symbol = /^лит/iu.test(unit) ? "л" : /^к/iu.test(unit) ? "кг"
+        : /^m/i.test(unit) ? "ml" : /^l/i.test(unit) ? "l" : /^g/i.test(unit) ? "g" : "kg";
+      return spokenNumber(amount) + " " + symbol;
+    });
+  if (!note || note === text) return text;
+  return note.charAt(0).toUpperCase() + note.slice(1).replace(/\.$/, "");
+}
+
+// Only compact speech. Typed notes use the lossless classifier directly.
+export function summarizeDictation(text: string, selected: Field) {
+  const clean = text.trim()
+    .replace(/[, ]+ähm?[, ]+/giu, " ")
+    .replace(correction, "")
+    .replace(/ +/giu, " ")
+    .replace(/^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+/iu, "").replace(/(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$/iu, "");
+  const parts = classifyDictation(clean || text, selected);
+  return { done: compact(parts.done, "done"), next: compact(parts.next, "next") };
 }

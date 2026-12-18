@@ -107,6 +107,12 @@ class JournalTest {
 
     @Test
     fun dictation() {
+        val summaries = File("../tests/dictation-summaries.json")
+        for (row in json.fromJson(summaries.readText(), Array<Array<String>>::class.java)) {
+            for (selected in listOf(false, true)) {
+                assertEquals(row[0], row[1] to row[2], Split.summarize(row[0], selected))
+            }
+        }
         val file = File("build/dictation.json")
         if (file.exists())
             for (row in json.fromJson(file.readText(), Array<Array<String>>::class.java)) {

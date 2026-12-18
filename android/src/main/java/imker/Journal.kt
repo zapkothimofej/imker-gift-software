@@ -227,7 +227,7 @@ data class Draft(
     val original: String? = null,
 ) {
     fun append(text: String, selectedPlan: Boolean): Draft {
-        val (work, plan) = Split.split(text, selectedPlan)
+        val (work, plan) = Split.summarize(text, selectedPlan)
         val keepOriginal = original != null || (next.isBlank() && plan.isNotBlank())
         return copy(
             done = (done + " " + work).trim(),

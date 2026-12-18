@@ -37,3 +37,10 @@ const observed = JSON.parse(execFileSync(process.argv[2], ["--split"], {input:JS
 assert.equal(observed.length,samples.length);
 samples.forEach(({text,selected}, i) => assert.deepEqual(observed[i],classifyDictation(text,selected),text));
 console.log("Passed " + samples.length + " comparisons of German and Russian dictation");
+
+const summaries = JSON.parse(readFileSync(new URL("../../tests/dictation-summaries.json", import.meta.url)));
+const speech = summaries.flatMap(([text,done,next]) => ["done","next"].map(selected =>
+  ({text,selected,summarize:true,done,next})));
+const notes = JSON.parse(execFileSync(process.argv[2], ["--split"], {input:JSON.stringify(speech)}));
+assert.deepEqual(notes, speech.map(({done,next}) => ({done,next})));
+console.log("Passed " + notes.length + " speech summaries");

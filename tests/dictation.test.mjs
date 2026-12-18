@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifyDictation } from "../app/lib/classify-dictation.ts";
+import { classifyDictation, summarizeDictation } from "../app/lib/classify-dictation.ts";
 
 // Handwritten examples, not customer recordings. Each row specifies the exact
 // wording that should be in the two editable fields after a single recording.
@@ -127,3 +127,12 @@ test("plans without punctuation and unnecessary work", () => {
     assert.deepEqual(classifyDictation([done, next].filter(Boolean).join(" "), "done"), { done, next });
   }
 });
+
+import summaries from "./dictation-summaries.json" with { type: "json" };
+for (const [text, done, next] of summaries) {
+  test("Diktat kürzen: " + text, () => {
+    for (const selected of ["done", "next"]) {
+      assert.deepEqual(summarizeDictation(text, selected), { done, next });
+    }
+  });
+}

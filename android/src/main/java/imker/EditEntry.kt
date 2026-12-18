@@ -52,7 +52,7 @@ fun Logbook.EditEntry(
                 job = scope.launch {
                     try {
                         val text = voice.record { partial = it }
-                        val split = Split.split(text, target)
+                        val split = Split.summarize(text, target)
                         if (split.first.isNotBlank()) work((done + " " + split.first).trim())
                         if (split.second.isNotBlank()) plan((next + " " + split.second).trim())
                     } catch (e: CancellationException) {

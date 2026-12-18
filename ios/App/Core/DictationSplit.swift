@@ -55,7 +55,7 @@ enum DictationSplit {
     #"не надо|не нужно|не придётся"#
   )
   private static let newPlan = words(
-    #"(?:ich|wir) (?:muss|müssen|will|wollen|werde|sollten)|надо|нужно|я буду"#
+    #"(?:ich|wir) (?:muss|müssen|will|wollen|werde|möchten?|sollten)|надо|нужно|я буду|я хочу"#
   )
   private static let dependent = regex(
     #"(?<!\p{L})(?:für|bis|seit|von|ab|am|на|до|с)(?: die| den| zum)?$"#)
@@ -111,6 +111,64 @@ enum DictationSplit {
     if !rest.isEmpty { parts.append(Part(separator: separator, text: rest, field: signal(rest))) }
   }
 
+  private static let counts = "null|ein eins eine einen один|zwei два|drei три|vier четыре|fünf пять|sechs шесть|sieben семь|acht восемь|neun девять|zehn десять|elf|zwölf".split(separator: "|").map { $0.split(separator: " ") }
+  private static let countPattern = #"\d+|null|ein(?:s|e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf"#
+  private static let amountPattern = #"\d+[.,]\d+|(?:\#(countPattern))(?: komma (?:\#(countPattern)))?|anderthalb|eineinhalb|zweieinhalb|dreieinhalb|viereinhalb|fünfeinhalb|один|два|три|четыре|пять|шесть|семь|восемь|девять|десять"#
+  private static let unitPattern = #"milliliter|ml|kilogramme?|kilo|kg|gramm|litern?|килограмм(?:а|ов)?|литр(?:а|ов)?|кг"#
+  private static let quantity = regex(#"(?<![\p{L}\d])(\#(amountPattern))\s*(\#(unitPattern))(?!\p{L})"#)
+  private static let correction = regex(#"(?<![\p{L}\d.,])(?<!komma )(?:\#(amountPattern))(?: *(?:\#(unitPattern)))?,? (?:nein|ich meine|besser gesagt),? (?=(?:\#(amountPattern)) *(?:\#(unitPattern))(?!\p{L}))"#)
+
+  private static func spokenNumber(_ amount: String) -> String {
+    let lower = amount.lowercased()
+    if lower == "anderthalb" { return "1,5" }
+    if lower.hasSuffix("einhalb") {
+      let whole = String(lower.dropLast(7))
+      return spokenNumber(whole.isEmpty ? "ein" : whole) + ",5"
+    }
+    return lower.components(separatedBy: " komma ").map { word in
+      counts.firstIndex { $0.contains(Substring(word)) }.map(String.init) ?? word
+    }.joined(separator: ",")
+  }
+
+  private static func compact(_ text: String, _ field: EntryField) -> String {
+    if text.contains(". ") {
+      return text.components(separatedBy: ". ").map { compact($0, field) }.joined(separator: ". ")
+    }
+    let prefix = field == .done
+      ? #"^(?:(?:heute|сегодня) (?!morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}"#
+      : #"^(?:(?:dann|bitte|nächste woche|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе|(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möchten?|will|wollen|muss|müssen)(?= (?:nächste woche|nächstes mal|beim nächsten mal))|(?:я )?(?:хочу|планирую)|надо|нужно)[,:]? ){1,5}"#
+    var note = text.replacingOccurrences(of: prefix, with: "", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"^(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|morgen|übermorgen|in \d+ tagen) (?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir) "#, with: "$1 ", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$"#, with: "$1 geben", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$"#, with: "$1 ausschneiden", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #" und (?:dann )?(?:(?:ich|wir) (?:möchten?|will|wollen|muss|müssen|werden?)|(?:möchten?|will|wollen|muss|müssen|werden?) (?:ich|wir)) "#, with: " und ", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)"#, with: "", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))"#, with: "", options: [.regularExpression, .caseInsensitive])
+    let source = note as NSString
+    for match in quantity.matches(in: note, range: note.fullRange).reversed() {
+      let amount = source.substring(with: match.range(at: 1))
+      let unit = source.substring(with: match.range(at: 2)).lowercased()
+      let number = spokenNumber(amount)
+      let symbol = unit.hasPrefix("лит") ? "л" : unit.hasPrefix("к") ? "кг"
+        : unit.hasPrefix("m") ? "ml" : unit.hasPrefix("l") ? "l" : unit.hasPrefix("g") ? "g" : "kg"
+      note = (note as NSString).replacingCharacters(in: match.range, with: number + " " + symbol)
+    }
+    guard !note.isEmpty, note != text else { return text }
+    if note.hasSuffix(".") { note.removeLast() }
+    return note.prefix(1).uppercased() + note.dropFirst()
+  }
+
+  static func summarize(_ text: String, selected: EntryField) -> (done: String, next: String) {
+    let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: #"[, ]+ähm?[, ]+"#, with: " ", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: correction.pattern, with: "", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #" +"#, with: " ", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
+      .replacingOccurrences(of: #"(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"#, with: "", options: [.regularExpression, .caseInsensitive])
+    let parts = split(clean.isEmpty ? text : clean, selected: selected)
+    return (compact(parts.done, .done), compact(parts.next, .next))
+  }
+
   static func split(_ text: String, selected: EntryField) -> (done: String, next: String) {
     var parts: [Part] = []
     let ns = text as NSString
@@ -161,7 +219,7 @@ extension NSRegularExpression {
 extension Draft {
   mutating func appendTranscript(_ transcript: String, selected: EntryField) {
     dictated = true
-    let parts = DictationSplit.split(transcript, selected: selected)
+    let parts = DictationSplit.summarize(transcript, selected: selected)
     if original != nil || (next.isEmpty && !parts.next.isEmpty) {
       original = [original ?? done, transcript].filter { !$0.isEmpty }.joined(separator: " ")
     }
