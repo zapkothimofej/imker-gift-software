@@ -2,7 +2,7 @@
 
 import { classifyDictation, summarizeDictation, visitReminder } from "../lib/classify-dictation";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { JournalSidebar } from "./journal-sidebar";
 import { NoteHistory } from "./note-history";
 import { HiveSelector } from "./hive-selector";
@@ -647,7 +647,11 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
         <Icon name={draftText ? "edit" : "plus"} size={18} />{entryAction}
       </button>
     )}
-    {account && <AccountStatus manager={manager} disabled={busy} open={showAccount} />}
+    {account && (
+      <Suspense fallback={null}>
+        <AccountStatus manager={manager} disabled={busy} open={showAccount} />
+      </Suspense>
+    )}
     <button type="button" className="gear" disabled={busy} aria-label={t("Настройки", "Einstellungen")}
       onPointerEnter={() => { void import("./settings"); }}
       onClick={() => navigate("settings")}>
@@ -684,7 +688,11 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
           </header>
       )}
 
-      {account && !account.offline && <GuestImport manager={manager} />}
+      {account && !account.offline && (
+        <Suspense fallback={null}>
+          <GuestImport manager={manager} />
+        </Suspense>
+      )}
       {view === "settings" && <Settings initialAccount={directAccount} manager={manager} back={() => navigate(settingsOrigin.current)} />}
       {view === "hives" && <HiveSelector manager={manager} entryAction={entryAction} navigate={navigate} />}
       {view === "notes" && (!editing || desktop) && (

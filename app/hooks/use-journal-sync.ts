@@ -15,26 +15,81 @@ function phaseFor(error: unknown): SyncPhase {
 }
 
 export function useJournalSync(account?: WebAccount) {
-  const [data, setData] = useState<StoredState>(() => account
-    ? { hives: [initialState.hives[0]], notes: [] }
-    : initialState);
-  const [ready, setReady] = useState(!account);
-  const [readFailed, setReadFailed] = useState(false);
+  const key = account ? "medova-cloud-v1:" + account.userId : STORAGE_KEY;
+  const [boot] = useState(() => {
+    if (!account || typeof window === "undefined") {
+      return {
+        data: account ? { hives: [initialState.hives[0]], notes: [] } : initialState,
+        ready: !account,
+        readFailed: false,
+        raw: null as string | null,
+        revision: 0,
+        pending: false,
+        init: false,
+        loaded: false,
+      };
+    }
+    try {
+      const stored = localStorage.getItem(key);
+      if (stored !== null) {
+        const saved = parseState(stored);
+        const meta = saved as StoredState & { revision: number; pending: boolean };
+        if (!Number.isSafeInteger(meta.revision) || meta.revision < 0 ||
+            typeof meta.pending !== "boolean") throw new Error("metadata");
+        return {
+          data: journal(saved),
+          ready: offlineIdentity()?.userId === account.userId,
+          readFailed: false,
+          raw: stored,
+          revision: meta.revision,
+          pending: meta.pending,
+          init: true,
+          loaded: true,
+        };
+      }
+      return {
+        data: { hives: [initialState.hives[0]], notes: [] },
+        ready: false,
+        readFailed: false,
+        raw: null as string | null,
+        revision: 0,
+        pending: false,
+        init: true,
+        loaded: true,
+      };
+    } catch {
+      return {
+        data: { hives: [initialState.hives[0]], notes: [] },
+        ready: false,
+        readFailed: true,
+        raw: null as string | null,
+        revision: 0,
+        pending: false,
+        init: false,
+        loaded: true,
+      };
+    }
+  });
+  const [data, setData] = useState<StoredState>(boot.data);
+  const [ready, setReady] = useState(boot.ready);
+  const [readFailed, setReadFailed] = useState(boot.readFailed);
   const [phase, setPhase] = useState<SyncPhase>("loading");
   const [attempt, retry] = useState(0);
-  const key = account ? "medova-cloud-v1:" + account.userId : STORAGE_KEY;
-  const raw = useRef<string | null>(null);
-  const revision = useRef(0);
-  const pending = useRef(false);
+  const raw = useRef<string | null>(boot.raw);
+  const revision = useRef(boot.revision);
+  const pending = useRef(boot.pending);
   const refreshed = useRef(false);
   const running = useRef(false);
   const lastSync = useRef(0);
-  const init = useRef(false);
+  const init = useRef(boot.init);
+  const loadedKey = useRef<string | null>(boot.loaded ? key : null);
   const sync = useCallback(() => retry(n => n + 1), []);
 
   // The journal is keyed by user ID. Never reset in-memory data just because
   // the authentication provider refreshed its token or changed a callback.
   useLayoutEffect(() => {
+    if (loadedKey.current === key) return;
+    loadedKey.current = key;
     try {
       raw.current = localStorage.getItem(key);
       if (raw.current !== null) {

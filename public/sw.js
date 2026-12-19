@@ -1,6 +1,6 @@
 // Only the public, data-free local shell can be replayed offline. In particular,
 // never cache a Clerk callback, the cloud page, API requests or RSC payloads.
-const CACHE_NAME = "imker-pwa-v17";
+const CACHE_NAME = "imker-pwa-v18";
 const PUBLIC = [
   "/apiary.svg", "/bee.svg", "/offline.html",
   "/manifest.webmanifest", "/manifest.ru.webmanifest",
@@ -37,6 +37,9 @@ self.addEventListener("install", event => {
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
+    if (self.registration.navigationPreload) {
+      await self.registration.navigationPreload.enable().catch(() => undefined);
+    }
     const keys = await caches.keys();
     await Promise.all(keys.filter(key => key.startsWith("imker-pwa-") && key !== CACHE_NAME)
       .map(key => caches.delete(key)));
@@ -56,7 +59,11 @@ self.addEventListener("fetch", event => {
   }
   if (request.mode === "navigate" && ["/", "/ru", "/medova", "/app", "/app/cloud"].includes(path)) {
     const local = path === "/app";
-    const network = fetch(request);
+    const network = (async () => {
+      const preloaded = await event.preloadResponse;
+      if (preloaded) return preloaded;
+      return fetch(request);
+    })();
     if (local && (!url.search || url.search === "?local=1")) {
       event.waitUntil(network.then(response => {
         const copy = response.clone();
