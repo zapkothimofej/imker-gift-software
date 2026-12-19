@@ -20,6 +20,9 @@ private enum DateCaches {
   private static func buildTemplates(_ style: Date.FormatStyle) -> [MonthTemplate] {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    // Format in the same zone the sample was built in, or UTC+12 devices see day 3 and lose every month.
+    var style = style
+    style.timeZone = cal.timeZone
     return (1...12).map { month in
       let sample = cal.date(from: DateComponents(year: 2000, month: month, day: 2, hour: 12))!
       let formatted = sample.formatted(style).lowercased()
@@ -176,11 +179,10 @@ struct JournalSearch {
       return true
     }
     if needsYoFold {
-      if (work.contains("ё") && work.replacingOccurrences(of: "ё", with: "е").contains(foldedText))
-        || (plan.contains("ё") && plan.replacingOccurrences(of: "ё", with: "е").contains(foldedText))
-      {
-        return true
-      }
+      // Fold both sides: "мёд" must find "мед" and "мед" must find "мёд", like the web search.
+      let w = work.contains("ё") ? work.replacingOccurrences(of: "ё", with: "е") : work
+      let p = plan.contains("ё") ? plan.replacingOccurrences(of: "ё", with: "е") : plan
+      if w.contains(foldedText) || p.contains(foldedText) { return true }
     }
     let date = note.date
     if let measure {

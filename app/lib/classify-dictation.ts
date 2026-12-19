@@ -221,21 +221,21 @@ function compact(text: string, field: Field): string {
     ? /^(?:(?:heute|сегодня) (?!ist |sind |war |waren |hat |haben |liegt |sitzt |morgen |abend |früh |mittag |утром |вечером )|(?:(?:ich|wir) hab(?:e|en)?|hab(?:e|en)? (?:ich|wir)|hab(?:e|en)?(?= heute )|я) ){1,3}/iu
     : /^(?:(?:dann|bitte|nächste woche(?!\s*\(\d)|nächstes mal|beim nächsten (?:mal|besuch)|bei der nächsten durchsicht|в следующий раз|при следующем осмотре|на следующей неделе(?!\s*\(\d)|(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)(?= (?:nächste woche|nächstes mal|beim nächsten mal|morgen|übermorgen|in (?:\d+|\p{L}+) (?:tag|woche|monat)))|(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?)[,:]? ){1,5}/iu;
   let note = text.replace(prefix, "");
+  // Russian rules need Cyrillic to match. German rules always run: a German note may contain one Russian word.
   if (hasCyrillicChar(note)) {
     note = note
       .replace(/(?<!\p{L})(завтра|послезавтра|через (?:[а-яё0-9]+ ){0,3}(?:день|дня|дней|сутки|неделю|недели|недель|месяц|месяца|месяцев)|в следующ(?:ий|ую|ее) [а-яё]+)(?:,)? (?:(?:я )?(?:хочу|планирую)|(?:мне |нам )?(?:надо|нужно|необходимо)(?: будет)?) /giu, "$1 ")
       .replace(/(?<!\p{L})(вчера|позавчера|назад|в прошл(?:ый|ую|ое) [а-яё]+) я /giu, "$1 ");
-  } else {
-    note = note
-      .replace(/((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
-      .replace(/(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )/giu, "$1 ")
-      .replace(/^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$/iu, "$1 geben")
-      .replace(/^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$/iu, "$1 ausschneiden")
-      .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
-      .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "");
-    if (note.toLowerCase().includes("geben")) {
-      note = note.replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "");
-    }
+  }
+  note = note
+    .replace(/((?:vor (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|(?:vorgestern|gestern)(?: abend| morgen| früh| mittag)?)) hab(?:e|en)? (?:ich|wir) /iu, "$1 ")
+    .replace(/(?:^|(?<= und ))(am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:morgen|übermorgen)(?: früh| abend| mittag)?|in (?:\d+|\p{L}+) (?:tag(?:en)?|wochen?|monat(?:en)?)|nächsten (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)) (?:(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir) |bitte )/giu, "$1 ")
+    .replace(/^(?:gebe? ich|ich gebe?|geben wir|wir geben) (.+?)(?:\.)?$/iu, "$1 geben")
+    .replace(/^wird (?:der |die |das )?(.+?) (?:raus|heraus|aus)geschnitten\.?$/iu, "$1 ausschneiden")
+    .replace(/ und (?:dann )?(?:(?:ich|wir) (?:möcht(?:en?)?|will|wollen|muss|müssen|werden?)|(?:möcht(?:en?)?|will|wollen|muss|müssen|werden?) (?:ich|wir)) /giu, " und ")
+    .replace(/^(?:denen|ihnen|den bienen|meinen bienen) (?:nächste woche|nächstes mal) (?=.+ geben)/giu, "");
+  if (note.toLowerCase().includes("geben")) {
+    note = note.replace(/(?<!\p{L})(?:meinen bienen|den bienen|denen|ihnen) (?=[^.!?]*(?<!\p{L})(?:gegeben|geben)(?!\p{L}))/giu, "");
   }
   const measured = formatQuantities(note);
   if (!note) return text;

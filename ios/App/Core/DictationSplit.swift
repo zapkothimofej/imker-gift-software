@@ -212,19 +212,19 @@ enum DictationSplit {
     }
     var note = replace(text, field == .done ? compactDonePrefix : compactNextPrefix, with: "")
     let hasCyr = note.unicodeScalars.contains { $0.value >= 0x0400 && $0.value <= 0x04FF }
+    // Russian rules need Cyrillic to match. German rules always run: a German note may contain one Russian word.
     if hasCyr {
       note = replace(note, compactRuPlanRe, with: "$1 ")
       note = replace(note, compactRuPastRe, with: "$1 ")
-    } else {
-      note = replace(note, compactDePastRe, with: "$1 ")
-      note = replace(note, compactDeFutureRe, with: "$1 ")
-      note = replace(note, compactDeGiveRe, with: "$1 geben")
-      note = replace(note, compactDeCutRe, with: "$1 ausschneiden")
-      note = replace(note, compactDeAndModalRe, with: " und ")
-      note = replace(note, compactDeBeesNextRe, with: "")
-      if note.localizedCaseInsensitiveContains("geben") {
-        note = replace(note, compactDeBeesRe, with: "")
-      }
+    }
+    note = replace(note, compactDePastRe, with: "$1 ")
+    note = replace(note, compactDeFutureRe, with: "$1 ")
+    note = replace(note, compactDeGiveRe, with: "$1 geben")
+    note = replace(note, compactDeCutRe, with: "$1 ausschneiden")
+    note = replace(note, compactDeAndModalRe, with: " und ")
+    note = replace(note, compactDeBeesNextRe, with: "")
+    if note.localizedCaseInsensitiveContains("geben") {
+      note = replace(note, compactDeBeesRe, with: "")
     }
     note = measured(note)
     guard !note.isEmpty else { return text }

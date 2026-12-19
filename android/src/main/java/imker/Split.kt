@@ -195,20 +195,20 @@ object Split {
     private fun compact(text: String, future: Boolean): String {
         if (". " in text) return text.split(". ").joinToString(". ") { compact(it, future) }
         var stripped = text.replace(if (future) planPrefix else workPrefix, "")
+        // Russian rules need Cyrillic to match. German rules always run: a German note may contain one Russian word.
         if (hasCyrillic(stripped)) {
             stripped = stripped.replace(compactRuPlan, "$1 ").replace(compactRuPast, "$1 ")
-        } else {
-            stripped =
-                stripped
-                    .replace(compactDePast, "$1 ")
-                    .replace(compactDeFuture, "$1 ")
-                    .replace(compactDeGive, "$1 geben")
-                    .replace(compactDeCut, "$1 ausschneiden")
-                    .replace(compactDeAndModal, " und ")
-                    .replace(compactDeBeesNext, "")
-            if (stripped.contains("geben", ignoreCase = true)) {
-                stripped = stripped.replace(compactDeBees, "")
-            }
+        }
+        stripped =
+            stripped
+                .replace(compactDePast, "$1 ")
+                .replace(compactDeFuture, "$1 ")
+                .replace(compactDeGive, "$1 geben")
+                .replace(compactDeCut, "$1 ausschneiden")
+                .replace(compactDeAndModal, " und ")
+                .replace(compactDeBeesNext, "")
+        if (stripped.contains("geben", ignoreCase = true)) {
+            stripped = stripped.replace(compactDeBees, "")
         }
         val note = measured(stripped)
         if (note.isEmpty()) return text

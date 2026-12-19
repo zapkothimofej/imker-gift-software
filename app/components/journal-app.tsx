@@ -192,13 +192,15 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
             "controllerchange", () => resolve(), { once: true }
           ));
         }
-        const warm: Promise<unknown>[] = [
+        // Every lazy tool must reach the cache here, or opening it offline throws a ChunkLoadError.
+        await Promise.allSettled([
           import("./settings"),
           import("./cloud-panel"),
           import("./journal-status"),
-        ];
-        if (manager.data.notes.length === 0) warm.push(import("../medova/demo"));
-        await Promise.allSettled(warm);
+          import("./site-editor"),
+          import("./map-picker"),
+          import("../medova/demo"),
+        ]);
       }).catch(() => undefined);
     function activateFont() { document.documentElement.dataset.allo = "1"; }
     const fontTimer = setTimeout(() => {

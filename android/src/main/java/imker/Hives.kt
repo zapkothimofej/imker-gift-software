@@ -151,7 +151,7 @@ fun Logbook.Hives(b: Book, select: (Int) -> Unit) {
                 val chosen = if (sorting) target == h.id || focused else h.id == activeHiveId
                 val last = lastByHive[h.id]
                 val lastLabel =
-                    remember(last?.createdAt, ru) {
+                    remember(last?.createdAt, ru, java.time.LocalDate.now()) {
                         last?.let { shortDate(it.createdAt).substringBefore(",") }
                             ?: t("Noch kein Eintrag", "Пока нет записей")
                     }

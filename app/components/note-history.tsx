@@ -1,6 +1,6 @@
 import "./note-history.css";
 import { historicalDates, extraJournalMatch } from "../lib/classify-dictation";
-import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { HiveManager } from "../hooks/use-hive-manager";
 import { previousTexts } from "../lib/journal-sync";
 import { Translation } from "./translation";
@@ -126,7 +126,6 @@ export const NoteHistory = memo(function NoteHistory({
   const pullFrame = useRef(0);
   const [pullState, setPullState] = useState<"idle" | "pulling" | "ready">("idle");
   useEffect(() => () => cancelAnimationFrame(pullFrame.current), []);
-  const deferredQuery = useDeferredValue(query);
   const names = useMemo(() => new Map(manager.visible.map(hive => [hive.id, manager.displayName(hive)])),
     [manager.visible, manager.displayName]);
   const entries = inTrash
@@ -143,8 +142,8 @@ export const NoteHistory = memo(function NoteHistory({
     }
     // Keep an edited result in place until the next search, even if the edit
     // removed the matching word. This also keeps its keyboard focus target.
-    return searchNotes(entries, deferredQuery, language, today, limit, editedResult, extraJournalMatch(deferredQuery, today));
-  }, [entries, deferredQuery, editedResult, inTrash, language, today, limit]);
+    return searchNotes(entries, query, language, today, limit, editedResult, extraJournalMatch(query, today));
+  }, [entries, query, editedResult, inTrash, language, today, limit]);
   const prevNotesRef = useRef<Note[]>([]);
   const notes = useMemo(() => {
     const prev = prevNotesRef.current;

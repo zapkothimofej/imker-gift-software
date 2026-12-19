@@ -87,40 +87,23 @@ export function useKeyboardInset() {
         }
       }
     };
-    let updateFrame = 0;
-    let sheetFrame = 0;
-    const scheduleUpdate = () => {
-      if (updateFrame) return;
-      updateFrame = requestAnimationFrame(() => {
-        updateFrame = 0;
-        update();
-      });
-    };
-    const scheduleSheet = () => {
-      if (sheetFrame) return;
-      sheetFrame = requestAnimationFrame(() => {
-        sheetFrame = 0;
-        positionSheet();
-      });
-    };
     const blur = () => {
       cancelReveal();
       blurFrame = requestAnimationFrame(update);
     };
-    window.addEventListener("resize", scheduleUpdate, { passive: true });
-    viewport.addEventListener("resize", scheduleUpdate, { passive: true });
-    viewport.addEventListener("scroll", scheduleSheet, { passive: true });
+    // Follow the keyboard in the same frame; a deferred update makes sheets trail it.
+    window.addEventListener("resize", update, { passive: true });
+    viewport.addEventListener("resize", update, { passive: true });
+    viewport.addEventListener("scroll", positionSheet, { passive: true });
     document.addEventListener("focusin", update);
     document.addEventListener("focusout", blur);
     document.addEventListener("touchmove", cancelReveal, { passive: true });
     document.addEventListener("wheel", cancelReveal, { passive: true });
     return () => {
       cancelAnimationFrame(blurFrame);
-      cancelAnimationFrame(updateFrame);
-      cancelAnimationFrame(sheetFrame);
-      window.removeEventListener("resize", scheduleUpdate);
-      viewport.removeEventListener("resize", scheduleUpdate);
-      viewport.removeEventListener("scroll", scheduleSheet);
+      window.removeEventListener("resize", update);
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", positionSheet);
       document.removeEventListener("focusin", update);
       document.removeEventListener("focusout", blur);
       document.removeEventListener("touchmove", cancelReveal);

@@ -147,6 +147,11 @@ test("Gestern uses the previous local calendar day across year, leap day and clo
   }
 });
 
+test("a German note with one Russian word is still compacted", () => {
+  const today = new Date(2026, 11, 18);
+  assert.equal(summarizeDictation("ich gebe den Bienen мёд", "done", today).done, "Мёд geben");
+});
+
 test("next week runs from Monday to Sunday across the year boundary", () => {
   for (const [today, tomorrow, week] of [
     [new Date(2026, 11, 27), "28.12.2026", "28.12.2026–03.01.2027"],

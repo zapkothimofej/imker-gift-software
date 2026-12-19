@@ -241,7 +241,10 @@ class Storage(val context: Context, val owner: String, daoProvider: () -> Books)
                 fastFile.writeBytes(bytes)
                 tmp.delete()
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            // A stale mirror would win over newer SQLite rows on the next load.
+            fastFile.delete()
+        }
     }
 
     suspend fun saveBook(value: Book) {
@@ -249,6 +252,8 @@ class Storage(val context: Context, val owner: String, daoProvider: () -> Books)
         FastBookCodec.write(value, out)
         val raw = out.toByteArray()
         lastBookSize = raw.size
+        // Invalidate first: if the process dies after the SQLite write, load() must not return the old mirror.
+        fastFile.delete()
         dao.save(owner, raw)
         writeFastMirror(raw)
     }

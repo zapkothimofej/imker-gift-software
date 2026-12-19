@@ -406,7 +406,8 @@ private fun Logbook.Entry(
     var original by remember { mutableStateOf(n) }
     var history by remember { mutableStateOf(false) }
     val edits = remember(n.changes) { n.changes.filter { it.kind == "edit" } }
-    val headingDate = remember(n.createdAt, ru) { shortDate(n.createdAt) }
+    // The day is a key: "Heute" must turn into a date after midnight.
+    val headingDate = remember(n.createdAt, ru, LocalDate.now()) { shortDate(n.createdAt) }
     val headingStyle = remember { type(20, 650, -.45f).copy(lineHeight = 25.6.sp) }
     Panel {
         if (hive != null) Text(t("Volk ", "Улей ") + hive, style = caption, color = colors.ochre)

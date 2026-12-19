@@ -559,7 +559,7 @@ private struct Composer<Intro: View>: View {
     } else {
       do {
         try store.stageDraft(copy, hive: hive.id)
-        draftError = false
+        // Keep a failed-save warning visible until the delayed flush actually succeeds.
         let hiveID = hive.id
         draftFlushTask?.cancel()
         draftFlushTask = Task {

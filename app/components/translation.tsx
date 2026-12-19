@@ -26,7 +26,8 @@ export function Translation({ text, t, disabled, children }: Props) {
     if (result !== undefined) setResult(undefined);
     if (visible) setVisible(false);
   }
-  useEffect(() => () => request.current?.abort(), [textKey]);
+  // A text change cancels the request. Only the current request may set a result or an error.
+  useEffect(() => () => { request.current?.abort(); request.current = null; }, [textKey]);
   if (!russian.some(Boolean)) return children?.([]) ?? null;
 
   async function translate() {
@@ -49,16 +50,18 @@ export function Translation({ text, t, disabled, children }: Props) {
         const { translation } = await response.json();
         return translation as string;
       }));
+      if (request.current !== controller) return;
       setResult(translations);
       setVisible(true);
     } catch (status) {
+      if (request.current !== controller) return;
       controller.abort();
       setError(status === 429
         ? t("Повторите через минуту.", "Bitte in einer Minute erneut versuchen.")
         : t("Перевод недоступен. Попробуйте ещё раз.", "Übersetzung nicht verfügbar. Bitte erneut versuchen.")
       );
     } finally {
-      setPending(false);
+      if (request.current === controller) setPending(false);
     }
   }
 

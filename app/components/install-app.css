@@ -21,5 +21,5 @@
 .sheet:has(.install-steps) { font-size: 18px; }
 .install-steps { margin: 0 0 24px; padding-left: 1.6em; }
 .install-steps li { padding-left: 4px; margin-block: 14px; }
-.install-steps li::marker { font-weight: 750; color: var(--ochre); }
+.install-steps li::marker { font-weight: 700; color: var(--ochre); }
 .install-steps svg { display: inline; vertical-align: text-bottom; }

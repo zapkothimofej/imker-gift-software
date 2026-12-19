@@ -491,13 +491,8 @@ fun Action(
     click: () -> Unit,
 ) {
     val progress = remember { Animatable(if (enabled) 1f else 0f) }
-    var initialized by remember { mutableStateOf(enabled) }
-    if (enabled != initialized) {
-        LaunchedEffect(enabled) {
-            initialized = enabled
-            progress.animateTo(if (enabled) 1f else 0f, actionSpec)
-        }
-    }
+    // Unconditional: a guarded LaunchedEffect leaves composition and cancels its own animation.
+    LaunchedEffect(enabled) { progress.animateTo(if (enabled) 1f else 0f, actionSpec) }
     val disabledFill = colors.disabled
     val mutedText = colors.muted
     Box(

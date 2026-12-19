@@ -30,8 +30,11 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
   const [unavailable, setUnavailable] = useState(false);
   const hydrated = useRef(false);
   const previous = useRef<Drafts>({});
-  const latestRef = useRef({ drafts, hives, key, ready });
-  latestRef.current = { drafts, hives, key, ready };
+  // Each pending write keeps its own key and drafts, so an account switch during
+  // the typing debounce cannot store one account's drafts under another key.
+  type Snapshot = { drafts: Drafts; hives: Hive[]; key: string };
+  const pending = useRef<Snapshot | null>(null);
+  const lastKey = useRef<string | null>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const flushNow = useRef(() => {
@@ -39,8 +42,10 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
       clearTimeout(flushTimer.current);
       flushTimer.current = null;
     }
-    const { drafts: d, hives: hs, key: k, ready: r } = latestRef.current;
-    if (!r || !hydrated.current) return;
+    const snapshot = pending.current;
+    pending.current = null;
+    if (!snapshot || !hydrated.current) return;
+    const { drafts: d, hives: hs, key: k } = snapshot;
     try {
       // Only change hives edited in this tab, so a second open tab cannot
       // overwrite unrelated drafts when it is hidden or closed.
@@ -63,11 +68,15 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
 
   useEffect(() => {
     const flush = () => flushNow.current();
+    // Mobile app switches often fire only visibilitychange; the debounce must not lose the last keystrokes.
+    const hidden = () => { if (document.visibilityState === "hidden") flush(); };
     window.addEventListener("pagehide", flush);
     window.addEventListener("beforeunload", flush);
+    document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", flush);
+      document.removeEventListener("visibilitychange", hidden);
       flush();
     };
   }, []);
@@ -86,7 +95,16 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
       }
     }
     if (!ready) return;
-    // Flush immediately if a draft was cleared (save/discard); debounce active typing.
+    // Write the first state and every account switch at once. Flush immediately if
+    // a draft was cleared (save/discard); debounce active typing only.
+    if (lastKey.current !== key) {
+      flushNow.current();
+      lastKey.current = key;
+      pending.current = { drafts, hives, key };
+      flushNow.current();
+      return;
+    }
+    pending.current = { drafts, hives, key };
     let cleared = false;
     for (const [id, draft] of Object.entries(drafts)) {
       if (draft !== previous.current[id] && !draft.done && !draft.next) {

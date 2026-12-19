@@ -88,7 +88,8 @@ fun App(vm: Logbook): Unit =
                 app.ensureClerkInitialized()
             }
             val account by app.accountId.collectAsState()
-            LaunchedEffect(account) { if (account.isNotEmpty() || failed) open(account) }
+            // Sign-out must reopen the local journal; open() already skips an unchanged account.
+            LaunchedEffect(account) { open(account) }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             LaunchedEffect(account, lifecycle, context) {
                 if (account.isEmpty()) return@LaunchedEffect
@@ -461,14 +462,13 @@ private fun Dock(page: Int, titles: List<String>, enabled: Boolean, select: (Int
         val reduced = LocalReduced.current
         val anim = remember { Animatable(page.toFloat()) }
         var last by remember { mutableIntStateOf(page) }
-        if (page != last) {
-            val travel =
-                Motion.travel(last, page, reduced || inputMode.inputMode == InputMode.Keyboard)
-            LaunchedEffect(page) {
-                last = page
-                if (travel == 0) anim.snapTo(page.toFloat())
-                else anim.animateTo(page.toFloat(), tween(travel, easing = Motion.dock))
-            }
+        val instant = reduced || inputMode.inputMode == InputMode.Keyboard
+        // Unconditional: a LaunchedEffect inside `if (page != last)` leaves composition once it sets `last`, which cancels the slide.
+        LaunchedEffect(page) {
+            val travel = Motion.travel(last, page, instant)
+            last = page
+            if (travel == 0) anim.snapTo(page.toFloat())
+            else anim.animateTo(page.toFloat(), tween(travel, easing = Motion.dock))
         }
         val slotPx = remember { mutableFloatStateOf(0f) }
         val gapPx = remember { mutableFloatStateOf(0f) }

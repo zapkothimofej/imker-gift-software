@@ -395,6 +395,8 @@ class Logbook(app: Application) : AndroidViewModel(app) {
                             .sortedByDescending { it.id in updated.uploads }
                     if (photoTasks.isNotEmpty()) {
                         var missing = false
+                        // Keep finished albums when one fails: remember the first error and rethrow after saving.
+                        val failure = java.util.concurrent.atomic.AtomicReference<Exception?>(null)
                         val gate = Semaphore(2)
                         val completed =
                             coroutineScope {
@@ -412,10 +414,14 @@ class Logbook(app: Application) : AndroidViewModel(app) {
                                                             else null,
                                                         )
                                                 } catch (e: Network.Status) {
-                                                    if (e.code == 404) {
-                                                        missing = true
-                                                        null
-                                                    } else throw e
+                                                    if (e.code == 404) missing = true
+                                                    else failure.compareAndSet(null, e)
+                                                    null
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (e: Exception) {
+                                                    failure.compareAndSet(null, e)
+                                                    null
                                                 }
                                             }
                                         }
@@ -434,6 +440,7 @@ class Logbook(app: Application) : AndroidViewModel(app) {
                                 )
                             }
                         }
+                        failure.get()?.let { throw it }
                         if (missing)
                             issue = t("Einige Fotos fehlen noch", "Не все фото загружены")
                     }
