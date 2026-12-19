@@ -1,0 +1,50 @@
+{
+  "ru": {
+    "voice": "Dmitry",
+    "voice_id": "kwajW3Xh5svCeKU5ky2S",
+    "model_id": "eleven_v3",
+    "language_code": "ru",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.8
+    },
+    "sample": "RU1_Dmitry.mp3"
+  },
+  "de": {
+    "imker": {
+      "voice": "Dmitry",
+      "voice_id": "kwajW3Xh5svCeKU5ky2S",
+      "model_id": "eleven_v3",
+      "language_code": "de",
+      "voice_settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.8
+      },
+      "sample": "DE4_Dmitry.mp3"
+    },
+    "erzaehler": {
+      "voice": "Clemens",
+      "voice_id": "elrPOnQZaau5IoISMrJe",
+      "model_id": "eleven_v3",
+      "language_code": "de",
+      "voice_settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.8
+      },
+      "sample": "DE6_Clemens.mp3"
+    }
+  },
+  "figuren": [
+    {
+      "de": "Andriy",
+      "ru": "Андрей",
+      "farbe": "rot",
+      "aussprache_de": "Andrej"
+    },
+    {
+      "de": "Maksym",
+      "ru": "Максим",
+      "farbe": "türkis"
+    }
+  ]
+}
