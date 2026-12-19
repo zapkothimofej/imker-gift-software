@@ -150,15 +150,23 @@ export default function Demo({ language, compact = false }: { language: Language
     : de
       ? "Beispiel ohne Mikrofonzugriff"
       : "Пример без доступа к микрофону";
+  function ensureFilm() {
+    if (!film.current && screen.current) {
+      film.current = timeline(screen.current, language);
+      film.current.seek(clock.current);
+    }
+    return film.current;
+  }
   function seek(ms: number) {
     clock.current = ms;
-    film.current?.seek(ms);
+    ensureFilm()?.seek(ms);
   }
   function advance() {
     if (playing) {
       setStep(compact ? "review" : "paused");
       return;
     }
+    ensureFilm();
     if (saved) seek(0);
     if (compact && step === "review") {
       setStep("saved");
@@ -174,15 +182,34 @@ export default function Demo({ language, compact = false }: { language: Language
 
   useEffect(() => {
     if (!screen.current) return;
-    const phone = screen.current.parentElement!;
+    const node = screen.current;
+    const phone = node.parentElement!;
     const frame = phone.parentElement!;
     const resize = () => phone.style.setProperty("--scale", String(frame.getBoundingClientRect().width / 413));
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(frame);
-    const animation = timeline(screen.current, language);
-    film.current = animation;
-    animation.seek(0);
+    const mountFilm = () => {
+      if (!film.current) {
+        film.current = timeline(node, language);
+        film.current.seek(clock.current);
+      }
+    };
+    let io: IntersectionObserver | undefined;
+    if (typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            mountFilm();
+            io?.disconnect();
+          }
+        },
+        { rootMargin: "200px" },
+      );
+      io.observe(frame);
+    } else {
+      mountFilm();
+    }
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     const pause = () => setStep((prev) => (prev === "playing" ? "paused" : prev));
     const onVisibility = () => {
@@ -190,6 +217,7 @@ export default function Demo({ language, compact = false }: { language: Language
     };
     const onHash = () => {
       if (location.hash !== "#beispiel" || reduce.matches) return;
+      mountFilm();
       seek(0);
       setStep("playing");
     };
@@ -198,8 +226,9 @@ export default function Demo({ language, compact = false }: { language: Language
     reduce.addEventListener("change", pause);
     onHash();
     return () => {
+      io?.disconnect();
       observer.disconnect();
-      animation.cancel();
+      film.current?.cancel();
       film.current = null;
       window.removeEventListener("hashchange", onHash);
       document.removeEventListener("visibilitychange", onVisibility);

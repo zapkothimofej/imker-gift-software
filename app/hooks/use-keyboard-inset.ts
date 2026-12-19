@@ -87,22 +87,40 @@ export function useKeyboardInset() {
         }
       }
     };
+    let updateFrame = 0;
+    let sheetFrame = 0;
+    const scheduleUpdate = () => {
+      if (updateFrame) return;
+      updateFrame = requestAnimationFrame(() => {
+        updateFrame = 0;
+        update();
+      });
+    };
+    const scheduleSheet = () => {
+      if (sheetFrame) return;
+      sheetFrame = requestAnimationFrame(() => {
+        sheetFrame = 0;
+        positionSheet();
+      });
+    };
     const blur = () => {
       cancelReveal();
       blurFrame = requestAnimationFrame(update);
     };
-    window.addEventListener("resize", update);
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", positionSheet);
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
+    viewport.addEventListener("resize", scheduleUpdate, { passive: true });
+    viewport.addEventListener("scroll", scheduleSheet, { passive: true });
     document.addEventListener("focusin", update);
     document.addEventListener("focusout", blur);
     document.addEventListener("touchmove", cancelReveal, { passive: true });
     document.addEventListener("wheel", cancelReveal, { passive: true });
     return () => {
       cancelAnimationFrame(blurFrame);
-      window.removeEventListener("resize", update);
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", positionSheet);
+      cancelAnimationFrame(updateFrame);
+      cancelAnimationFrame(sheetFrame);
+      window.removeEventListener("resize", scheduleUpdate);
+      viewport.removeEventListener("resize", scheduleUpdate);
+      viewport.removeEventListener("scroll", scheduleSheet);
       document.removeEventListener("focusin", update);
       document.removeEventListener("focusout", blur);
       document.removeEventListener("touchmove", cancelReveal);

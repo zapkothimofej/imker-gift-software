@@ -1,7 +1,7 @@
 import { visitReminder } from "../lib/classify-dictation";
 import dynamic from "next/dynamic";
 import { currentNote, hiveName } from "../lib/journal-sync";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { hiveCardLabel } from "../lib/hive-state";
 import type { HiveManager } from "../hooks/use-hive-manager";
 import { Sheet } from "./sheet";
@@ -33,10 +33,13 @@ export function HiveSelector({ manager, entryAction, navigate }: {
   const [sorting, setSorting] = useState(false);
   const [target, setTarget] = useState("");
   const start = useRef("");
+  const dragFrame = useRef(0);
+  const dragPoint = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => () => cancelAnimationFrame(dragFrame.current), []);
   const [filter, setFilter] = useState("");
-  const sites = locations(visible);
+  const sites = useMemo(() => locations(visible), [visible]);
   const [stand, setStand] = useState("");
-  const options = panel === "add" ? standOptions(visible) : [];
+  const options = useMemo(() => (panel === "add" ? standOptions(visible) : []), [panel, visible]);
   const site = siteOf(hive);
   const destination = route(site);
   const selected = hiveCardLabel(displayName(hive), { createdAt: last?.createdAt, today }, language);
@@ -194,14 +197,29 @@ export function HiveSelector({ manager, entryAction, navigate }: {
                   e.currentTarget.setPointerCapture(e.pointerId);
                 }}
                 onPointerMove={(e) => {
-                  if (start.current && e.isPrimary) setTarget(at(e.clientX, e.clientY));
+                  if (!start.current || !e.isPrimary) return;
+                  dragPoint.current = { x: e.clientX, y: e.clientY };
+                  if (!dragFrame.current) {
+                    dragFrame.current = requestAnimationFrame(() => {
+                      dragFrame.current = 0;
+                      const pt = dragPoint.current;
+                      if (pt && start.current) {
+                        const hit = at(pt.x, pt.y);
+                        setTarget(prev => (prev === hit ? prev : hit));
+                      }
+                    });
+                  }
                 }}
                 onPointerCancel={() => {
+                  cancelAnimationFrame(dragFrame.current);
+                  dragFrame.current = 0;
                   start.current = "";
                   setTarget("");
                 }}
                 onPointerUp={(e) => {
                   if (!start.current || !e.isPrimary) return;
+                  cancelAnimationFrame(dragFrame.current);
+                  dragFrame.current = 0;
                   manager.reorderHive(start.current, at(e.clientX, e.clientY));
                   start.current = "";
                   setTarget("");

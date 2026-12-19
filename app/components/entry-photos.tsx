@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Translate } from "../hooks/use-language";
-import { readAlbum } from "../lib/web-photos";
+import { getCachedAlbum, readAlbum, subscribeAlbum } from "../lib/web-photos";
 import { Icon } from "./app-icon";
 import { Sheet } from "./sheet";
 import styles from "./entry-photos.module.css";
@@ -40,9 +40,12 @@ function Strip({
   const [scale, setScale] = useState(1);
   const zoom = scale > 1;
   const pinch = useRef(0);
+  const pinchFrame = useRef(0);
+  const pendingScale = useRef(1);
   const anchor = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  useEffect(() => () => cancelAnimationFrame(pinchFrame.current), []);
   const open = !!images[index];
   function move(step: number) {
     if (!images[index + step]) return;
@@ -83,7 +86,7 @@ function Strip({
             aria-label={t("Открыть фото", "Foto öffnen") + " " + (i + 1)}
             onClick={() => { setScale(1); show(i); }}
           >
-            <img alt="" src={url} />
+            <img alt="" src={url} loading="lazy" decoding="async" />
           </button>
           {remove && (
             <button
@@ -123,7 +126,13 @@ function Strip({
               const top = (a.clientY + b.clientY) / 2;
               anchor.current = { left, top, x: (box.scrollLeft + left) / box.scrollWidth,
                 y: (box.scrollTop + top) / box.scrollHeight };
-              setScale(Math.max(1, Math.min(5, distance(event.touches) / pinch.current)));
+              pendingScale.current = Math.max(1, Math.min(5, distance(event.touches) / pinch.current));
+              if (!pinchFrame.current) {
+                pinchFrame.current = requestAnimationFrame(() => {
+                  pinchFrame.current = 0;
+                  setScale(pendingScale.current);
+                });
+              }
             }}
             onTouchEnd={event => {
               pinch.current = 0;
@@ -139,7 +148,7 @@ function Strip({
             }}
             onClick={() => zoom ? setScale(1) : ref.current?.close()}
           >
-            <img className={zoom ? styles.enlarged : undefined} src={images[index]}
+            <img className={zoom ? styles.enlarged : undefined} src={images[index]} decoding="async"
               style={zoom ? { width: scale * 100 + "vw", height: scale * 100 + "dvh" } : undefined}
               alt={t("Фото осмотра", "Foto der Durchsicht")} />
           </div>
@@ -177,9 +186,11 @@ export function SavedPhotos({
   user?: string;
   t: Translate;
 }) {
-  const [images, setImages] = useState<string[]>();
+  const [images, setImages] = useState<string[] | undefined>(() => getCachedAlbum(user, id));
   useEffect(() => {
     let active = true;
+    const cached = getCachedAlbum(user, id);
+    if (cached !== undefined) setImages(cached);
     const load = () =>
       readAlbum(user, id)
         .then((album) => {
@@ -188,14 +199,11 @@ export function SavedPhotos({
         .catch(() => {
           if (active) setImages([]);
         });
-    void load();
-    const update = (e: Event) => {
-      if ((e as CustomEvent).detail === id) void load();
-    };
-    window.addEventListener("imker-photo", update);
+    if (cached === undefined) void load();
+    const unsubscribe = subscribeAlbum(id, () => void load());
     return () => {
       active = false;
-      window.removeEventListener("imker-photo", update);
+      unsubscribe();
     };
   }, [user, id]);
   return images?.length ? (

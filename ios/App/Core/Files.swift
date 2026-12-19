@@ -12,6 +12,11 @@ struct Draft: Codable, Equatable {
 }
 
 struct JournalFiles {
+  private static let jsonDecoder = JSONDecoder()
+  private static let jsonEncoder = JSONEncoder()
+  private static let plistDecoder = PropertyListDecoder()
+  private static let plistEncoder = PropertyListEncoder()
+
   let directory: URL
   let account: String?
   var file: URL { directory.appendingPathComponent((account ?? "local") + ".json") }
@@ -33,7 +38,7 @@ struct JournalFiles {
   }
 
   func backup(_ url: URL) throws -> Journal {
-    try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: url)).journal.validated()
+    try Self.jsonDecoder.decode(Snapshot.self, from: Data(contentsOf: url)).journal.validated()
   }
 
   private func albumURL(_ id: String) -> URL { media.appendingPathComponent(id.digest + ".plist") }
@@ -41,7 +46,7 @@ struct JournalFiles {
 
   func readAlbum(_ id: String) throws -> [Data] {
     let data = try Data(contentsOf: albumURL(id))
-    let photos = try PropertyListDecoder().decode([Data].self, from: data)
+    let photos = try Self.plistDecoder.decode([Data].self, from: data)
     try validate(photos)
     return photos
   }
@@ -50,14 +55,14 @@ struct JournalFiles {
     guard (1...3).contains(photos.count),
       photos.allSatisfy({
         $0.count <= 1_500_000 && $0.starts(with: [0xff, 0xd8, 0xff])
-          && $0.suffix(2) == Data([0xff, 0xd9])
+          && $0.suffix(2).elementsEqual([0xff, 0xd9])
       })
     else { throw JournalError.invalidPhoto }
   }
 
   func writeAlbum(_ photos: [Data], id: String) throws {
     try validate(photos)
-    let bytes = try PropertyListEncoder().encode(photos)
+    let bytes = try Self.plistEncoder.encode(photos)
     try bytes.write(to: albumURL(id), options: [.atomic, .completeFileProtection])
   }
 
@@ -70,7 +75,7 @@ struct JournalFiles {
   func readDraft(_ hive: String) throws -> Draft? {
     let url = draftURL(hive)
     guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-    let draft = try JSONDecoder().decode(Draft.self, from: Data(contentsOf: url))
+    let draft = try Self.jsonDecoder.decode(Draft.self, from: Data(contentsOf: url))
     guard draft.id.wholeMatch(of: /note-[0-9]+-[a-f0-9]+/) != nil,
       (0...3).contains(draft.photoCount)
     else { throw JournalError.invalid }
@@ -85,6 +90,6 @@ struct JournalFiles {
       }
       return
     }
-    try JSONEncoder().encode(draft).write(to: url, options: [.atomic, .completeFileProtection])
+    try Self.jsonEncoder.encode(draft).write(to: url, options: [.atomic, .completeFileProtection])
   }
 }

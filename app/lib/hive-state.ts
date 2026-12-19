@@ -39,13 +39,16 @@ export const initialState: StoredState = {
   notes: []
 };
 
-const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit"
-});
+let _dateFormatter: Intl.DateTimeFormat | undefined;
+function getDateFormatter() {
+  return (_dateFormatter ??= new Intl.DateTimeFormat("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  }));
+}
 
 const TWO = Array.from({ length: 60 }, (_, i) => (i < 10 ? "0" + i : String(i)));
 
@@ -76,7 +79,7 @@ let formatDateSep: string | null | undefined;
 function getFormatDateSep(): string | null {
   if (formatDateSep !== undefined) return formatDateSep;
   try {
-    const parts = dateFormatter.formatToParts(new Date(2025, 0, 2, 4, 5));
+    const parts = getDateFormatter().formatToParts(new Date(2025, 0, 2, 4, 5));
     if (
       parts.length === 9 &&
       parts[0].type === "day" && parts[0].value === "02" &&
@@ -110,25 +113,36 @@ export function formatDate(value: string) {
     const y = year >= 1000 ? String(year) : String(year).padStart(4, "0");
     return `${TWO[date.getDate()]}.${TWO[date.getMonth() + 1]}.${y}${sep}${TWO[date.getHours()]}:${TWO[date.getMinutes()]}`;
   }
-  return dateFormatter.format(date);
+  return getDateFormatter().format(date);
 }
 
-function journalFormatters(locale: string) {
-  return {
-    clock: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }),
-    day: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }),
-    full: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }),
-  };
-}
+type JournalFormatterSet = {
+  clock: Intl.DateTimeFormat;
+  day: Intl.DateTimeFormat;
+  full: Intl.DateTimeFormat;
+};
 
-const journalDates = { de: journalFormatters("de-DE"), ru: journalFormatters("ru-RU") };
+const journalDatesCache: Partial<Record<"de" | "ru", JournalFormatterSet>> = {};
+function getJournalFormatters(language: "de" | "ru"): JournalFormatterSet {
+  let set = journalDatesCache[language];
+  if (!set) {
+    const locale = language === "de" ? "de-DE" : "ru-RU";
+    set = {
+      clock: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }),
+      day: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }),
+      full: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }),
+    };
+    journalDatesCache[language] = set;
+  }
+  return set;
+}
 
 const journalTemplates: Partial<Record<"de" | "ru", JournalLocaleTemplate | null>> = {};
 
 function getJournalTemplate(language: "de" | "ru"): JournalLocaleTemplate | null {
   if (Object.hasOwn(journalTemplates, language)) return journalTemplates[language] ?? null;
   try {
-    const fmt = journalDates[language];
+    const fmt = getJournalFormatters(language);
     const clockParts = fmt.clock.formatToParts(new Date(2025, 0, 2, 4, 5));
     if (
       clockParts.length !== 3 ||
@@ -227,7 +241,7 @@ export function journalDate(value: string, language: "de" | "ru", today: Date, w
       : `${day}${tpl.fullDayMonthSep}${tpl.months[month]}${tpl.monthYearSep}${year}${tpl.yearSuffix}`;
     return withTime ? `${label}, ${TWO[date.getHours()]}:${TWO[date.getMinutes()]}` : label;
   }
-  const format = journalDates[language];
+  const format = getJournalFormatters(language);
   if (date.toDateString() === today.toDateString())
     return (language === "ru" ? "Сегодня, " : "Heute, ") + format.clock.format(date);
   const label = (date.getFullYear() === today.getFullYear() ? format.day : format.full).format(date);
@@ -243,10 +257,15 @@ function formatNoteCount(count: number, language: "de" | "ru") {
   return `${count} записей`;
 }
 
-const relativeTime = typeof Intl.RelativeTimeFormat === "function" ? {
-  de: new Intl.RelativeTimeFormat("de"),
-  ru: new Intl.RelativeTimeFormat("ru"),
-} : null;
+let _relativeTime: { de: Intl.RelativeTimeFormat; ru: Intl.RelativeTimeFormat } | null | undefined;
+function getRelativeTime() {
+  if (_relativeTime === undefined) {
+    _relativeTime = typeof Intl.RelativeTimeFormat === "function"
+      ? { de: new Intl.RelativeTimeFormat("de"), ru: new Intl.RelativeTimeFormat("ru") }
+      : null;
+  }
+  return _relativeTime;
+}
 
 // Compare local calendar days, including 23- and 25-hour days.
 function calendarDay(date: Date) {
@@ -260,6 +279,7 @@ export function lastEntryTime(createdAt: string | undefined, language: "de" | "r
   if (days <= 0) return language === "ru" ? "Сегодня" : "Heute";
   if (days === 1) return language === "ru" ? "Вчера" : "Gestern";
 
+  const relativeTime = getRelativeTime();
   if (!relativeTime) return journalDate(createdAt, language, today);
   const format = relativeTime[language];
   if (days < 14) return format.format(-days, "day");
@@ -288,28 +308,30 @@ export function createId(prefix: string) {
 export function parseState(raw: string): StoredState {
   const state = JSON.parse(raw) as StoredState;
   const valid = (value: unknown) => typeof value === "string" && value.trim().length > 0;
-  if (
-    !Array.isArray(state?.hives) ||
-    !state.hives.length ||
-    !Array.isArray(state.notes) ||
-    !state.hives.every((h) => valid(h?.id) && valid(h.name))
-  )
+  if (!Array.isArray(state?.hives) || !state.hives.length || !Array.isArray(state.notes))
     throw new Error("Invalid hives");
-  const ids = new Set(state.hives.map((h) => h.id));
-  if (
-    ids.size !== state.hives.length ||
-    !state.notes.every(
-      (n) =>
-        valid(n?.id) &&
-        ids.has(n.hiveId) &&
-        typeof n.done === "string" &&
-        typeof n.next === "string" &&
-        valid(n.createdAt) &&
-        Number.isFinite(Date.parse(n.createdAt))
-    ) ||
-    new Set(state.notes.map((n) => n.id)).size !== state.notes.length
-  )
-    throw new Error("Invalid notes");
+  const ids = new Set<string>();
+  for (let i = 0; i < state.hives.length; i++) {
+    const h = state.hives[i];
+    if (!valid(h?.id) || !valid(h.name)) throw new Error("Invalid hives");
+    if (ids.has(h.id)) throw new Error("Invalid notes");
+    ids.add(h.id);
+  }
+  const noteIds = new Set<string>();
+  for (let i = 0; i < state.notes.length; i++) {
+    const n = state.notes[i];
+    if (
+      !valid(n?.id) ||
+      !ids.has(n.hiveId) ||
+      typeof n.done !== "string" ||
+      typeof n.next !== "string" ||
+      !valid(n.createdAt) ||
+      !Number.isFinite(Date.parse(n.createdAt)) ||
+      noteIds.has(n.id)
+    )
+      throw new Error("Invalid notes");
+    noteIds.add(n.id);
+  }
   return state;
 }
 
@@ -322,9 +344,12 @@ export function downloadBackup(raw: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-const calendarDates = ["de-DE", "ru-RU"].map(locale =>
-  new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" })
-);
+let _calendarDates: Intl.DateTimeFormat[] | undefined;
+function getCalendarDates() {
+  return (_calendarDates ??= ["de-DE", "ru-RU"].map(locale =>
+    new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" })
+  ));
+}
 
 const NUMERIC_DATE_RE = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4})?)?$/;
 const NAMED_DATE_RE = /^(\d{1,2})\.?\s+(\p{L}.*)$/u;
@@ -359,7 +384,7 @@ export function matchesNote(
   if (named) {
     const date = new Date(note.createdAt);
     const prefix = Number(named[1]) + " " + named[2];
-    return calendarDates.some(formatter =>
+    return getCalendarDates().some(formatter =>
       formatter.format(date).toLowerCase().replace(". ", " ").startsWith(prefix)
     );
   }
@@ -368,7 +393,7 @@ export function matchesNote(
   if (label.includes(text)) return true;
   const relative = /^(?:heute|сегодня)(, .*)?$/.exec(label);
   if (relative && ["heute", "сегодня"].some(word => (word + (relative[1] ?? "")).includes(text))) return true;
-  if (!NUMERIC_FORMAT_RE.test(text) && calendarDates.some(formatter =>
+  if (!NUMERIC_FORMAT_RE.test(text) && getCalendarDates().some(formatter =>
     formatter.format(new Date(note.createdAt)).toLowerCase().includes(text)
   )) return true;
   if (NUMERIC_FORMAT_RE.test(text)) return formatDate(note.createdAt).includes(text);

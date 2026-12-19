@@ -5,6 +5,16 @@ type Callbacks = {
   onStatus: (status: "live" | "fallback") => void;
 };
 
+function bufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunk = 0x4000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
 // Capture immediately, including speech while the one-use token is in flight.
 // MediaRecorder holds a separate local copy for the existing batch route.
 export function liveScribe(
@@ -101,7 +111,7 @@ export function liveScribe(
     socket.send(
       JSON.stringify({
         message_type: "input_audio_chunk",
-        audio_base_64: btoa(String.fromCharCode(...new Uint8Array(buffer))),
+        audio_base_64: bufferToBase64(buffer),
         sample_rate: rate,
         previous_text: firstChunk
           ? language === "de"

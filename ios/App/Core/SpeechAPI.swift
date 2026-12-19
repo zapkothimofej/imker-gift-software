@@ -2,6 +2,9 @@ import AVFoundation
 import Foundation
 
 enum SpeechAPI {
+  private static let encoder = JSONEncoder()
+  private static let decoder = JSONDecoder()
+
   struct Token: Decodable { let token: String }
   struct Translation: Decodable { let translation: String }
   struct Transcript: Decodable { let text: String }
@@ -24,9 +27,9 @@ enum SpeechAPI {
   {
     guard text.hasRussian, text.utf16.count <= 8000 else { throw JournalError.invalid }
     var request = API.post("translate")
-    request.httpBody = try JSONEncoder().encode(["text": text])
+    request.httpBody = try encoder.encode(["text": text])
     let data = try await send(request)
-    let value = try JSONDecoder().decode(Translation.self, from: data).translation.trimmed
+    let value = try decoder.decode(Translation.self, from: data).translation.trimmed
     guard !value.isEmpty else { throw APIError.invalidResponse }
     return value
   }
@@ -41,7 +44,7 @@ enum SpeechAPI {
     request.timeoutInterval = 8
     request.setValue(API.origin, forHTTPHeaderField: "Origin")
     request.setValue("live", forHTTPHeaderField: "X-Imker-Dictation")
-    let token = try JSONDecoder().decode(Token.self, from: await send(request)).token
+    let token = try decoder.decode(Token.self, from: await send(request)).token
     var url = URLComponents(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime")
     url?.queryItems = [
       URLQueryItem(name: "token", value: token),
@@ -58,7 +61,7 @@ enum SpeechAPI {
     let cue = ru ? "Осмотр улья на пасеке." : "Durchsicht am Bienenstand."
     let chunk = Chunk(
       audio_base_64: data, sample_rate: rate, previous_text: first ? cue : nil, commit: commit)
-    return String(decoding: try JSONEncoder().encode(chunk), as: UTF8.self)
+    return String(decoding: try encoder.encode(chunk), as: UTF8.self)
   }
 
   static func batch(_ recording: Data, ru: Bool, send: (URLRequest) async throws -> Data = API.send)
@@ -78,7 +81,7 @@ enum SpeechAPI {
     bytes.append(recording)
     bytes.append(Data("\r\n--\(boundary)--\r\n".utf8))
     request.httpBody = bytes
-    let transcript = try JSONDecoder().decode(Transcript.self, from: await send(request)).text
+    let transcript = try decoder.decode(Transcript.self, from: await send(request)).text
       .trimmed
     guard !transcript.isEmpty else { throw APIError.invalidResponse }
     return transcript
@@ -92,14 +95,18 @@ struct VoiceFrame: Sendable {
   init?(_ buffer: AVAudioPCMBuffer) {
     guard let channel = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return nil }
     let count = Int(buffer.frameLength)
-    var samples = [Int16](repeating: 0, count: count)
+    var pcmData = Data(count: count * 2)
     var sum: Float = 0
-    for i in 0..<count {
-      let value = max(-1, min(1, channel[i * buffer.stride]))
-      sum += value * value
-      samples[i] = Int16(value * 32767).littleEndian
+    let stride = buffer.stride
+    pcmData.withUnsafeMutableBytes { raw in
+      let dst = raw.bindMemory(to: Int16.self)
+      for i in 0..<count {
+        let value = max(-1, min(1, channel[i * stride]))
+        sum += value * value
+        dst[i] = Int16(value * 32767).littleEndian
+      }
     }
-    pcm = samples.withUnsafeBytes { Data($0) }
+    pcm = pcmData
     level = min(1, max(0, (10 * log10(Double(sum) / Double(count)) + 50) / 38))
   }
 }

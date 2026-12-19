@@ -9,6 +9,34 @@ private enum DateCaches {
   static let ruFullStyle = Date.FormatStyle().day().month(.wide).year().locale(ruLocale)
   static let deClockStyle = Date.FormatStyle.dateTime.hour().minute().locale(deLocale)
   static let ruClockStyle = Date.FormatStyle.dateTime.hour().minute().locale(ruLocale)
+  struct MonthTemplate: Sendable {
+    let beforeDay: String
+    let betweenDayAndYear: String
+    let afterYear: String
+    func format(day: Int, year: Int) -> String {
+      "\(beforeDay)\(day)\(betweenDayAndYear)\(year)\(afterYear)"
+    }
+  }
+  private static func buildTemplates(_ style: Date.FormatStyle) -> [MonthTemplate] {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    return (1...12).map { month in
+      let sample = cal.date(from: DateComponents(year: 2000, month: month, day: 2, hour: 12))!
+      let formatted = sample.formatted(style).lowercased()
+      guard let dayRange = formatted.range(of: "2"),
+        let yearRange = formatted.range(of: "2000", range: dayRange.upperBound..<formatted.endIndex)
+      else {
+        return MonthTemplate(beforeDay: "", betweenDayAndYear: " ", afterYear: "")
+      }
+      return MonthTemplate(
+        beforeDay: String(formatted[..<dayRange.lowerBound]),
+        betweenDayAndYear: String(formatted[dayRange.upperBound..<yearRange.lowerBound]),
+        afterYear: String(formatted[yearRange.upperBound...])
+      )
+    }
+  }
+  static let deFullTemplates: [MonthTemplate] = buildTemplates(deFullStyle)
+  static let ruFullTemplates: [MonthTemplate] = buildTemplates(ruFullStyle)
   @MainActor static let deRelative: RelativeDateTimeFormatter = {
     let f = RelativeDateTimeFormatter()
     f.locale = deLocale
@@ -86,9 +114,11 @@ struct JournalSearch {
   private let namedDate: String?
   private let isNumericQuery: Bool
   private let today: Date
+  private let calendar: Calendar
 
   init(_ query: String, today: Date = .now) {
     self.today = today
+    self.calendar = Calendar.current
     let text = query.trimmed.lowercased()
     self.text = text
     let folded = text.contains("ё") ? text.replacingOccurrences(of: "ё", with: "е") : text
@@ -158,7 +188,7 @@ struct JournalSearch {
       let expanded = needsDatedInDetails ? DictationSplit.dated(combined, date) : combined
       if Self.normalized(expanded).contains(measure) { return true }
     }
-    let cal = Calendar.current
+    let cal = calendar
     let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
     if let p = dateParts {
       return parts.day == p[0] && parts.month == p[1] && (p.count < 3 || parts.year == p[2])
@@ -170,11 +200,17 @@ struct JournalSearch {
         parts.hour ?? 0, parts.minute ?? 0
       ).contains(text)
     }
-    for style in [DateCaches.deFullStyle, DateCaches.ruFullStyle] {
-      let label = date.formatted(style).lowercased()
+    if let day = parts.day, let month = parts.month, let year = parts.year, (1...12).contains(month) {
+      let deLabel = DateCaches.deFullTemplates[month - 1].format(day: day, year: year)
       if let namedDate {
-        if label.replacingOccurrences(of: ". ", with: " ").hasPrefix(namedDate) { return true }
-      } else if label.contains(text) {
+        if deLabel.replacingOccurrences(of: ". ", with: " ").hasPrefix(namedDate) { return true }
+      } else if deLabel.contains(text) {
+        return true
+      }
+      let ruLabel = DateCaches.ruFullTemplates[month - 1].format(day: day, year: year)
+      if let namedDate {
+        if ruLabel.replacingOccurrences(of: ". ", with: " ").hasPrefix(namedDate) { return true }
+      } else if ruLabel.contains(text) {
         return true
       }
     }

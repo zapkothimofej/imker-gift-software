@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./cloud-panel.css";
 import type { HiveManager } from "../hooks/use-hive-manager";
 import { STORAGE_KEY, downloadBackup, type StoredState } from "../lib/hive-state";
@@ -20,11 +20,13 @@ export function CloudPanel({ manager }: { manager: HiveManager }) {
   const [message, setMessage] = useState("");
   const [source, setSource] = useState(false);
   const localKey = account ? STORAGE_KEY : STORAGE_KEY + ":previous";
+  const hasPhotos = useMemo(() => manager.data.notes.some(n => n.photoCount), [manager.data.notes]);
+  const localWatch = account ? null : manager.data;
 
   useEffect(() => {
     try { setSource(!!localStorage.getItem(localKey)); }
     catch { setFailed(true); }
-  }, [localKey, manager.data]);
+  }, [localKey, localWatch]);
 
   function choose(data: unknown) {
     setCandidate(journal(data));
@@ -72,7 +74,7 @@ export function CloudPanel({ manager }: { manager: HiveManager }) {
 
     <div className="backup-section" aria-busy={loading}>
       <h2>{t("Резервные копии", "Daten und Sicherungen")}</h2>
-      {manager.data.notes.some(n => n.photoCount) && <p>{t(
+      {hasPhotos && <p>{t(
         "Файл содержит записи без фотографий.",
         "Die Sicherungsdatei enthält die Einträge ohne Fotos."
       )}</p>}

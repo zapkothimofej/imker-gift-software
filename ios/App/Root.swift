@@ -241,6 +241,8 @@ struct ContextHeader: View {
   @Environment(Store.self) var store
   let hive: Hive
   var body: some View {
+    let displayNames = store.journal.displayNames
+    let currentDisplay = displayNames[hive.id] ?? hive.title
     HStack(spacing: 10) {
       Menu {
         Picker(
@@ -248,14 +250,16 @@ struct ContextHeader: View {
           selection: Binding(get: { hive.id }, set: { nav.selected = $0 })
         ) {
           ForEach(store.journal.visible) { row in
-            Text(t.hive(store.journal.display(row)) + (row.site.map { " · " + $0.name } ?? "")).tag(
-              row.id)
+            Text(
+              t.hive(displayNames[row.id] ?? row.title)
+                + (row.site.map { " · " + $0.name } ?? "")
+            ).tag(row.id)
           }
         }
       } label: {
         HStack(spacing: 12) {
           VStack(alignment: .leading, spacing: 2) {
-            Text(t("Volk ", "Улей ") + store.journal.display(hive))
+            Text(t("Volk ", "Улей ") + currentDisplay)
               .font(.allo(28, 690)).tracking(-1.12).lineLimit(3).multilineTextAlignment(.leading)
               .frame(minHeight: 32)
             if let site = hive.site {
@@ -265,7 +269,7 @@ struct ContextHeader: View {
           Symbol("down", 16)
         }.frame(minHeight: 44)
       }.buttonStyle(.plain).accessibilityLabel(t("Ausgewähltes Volk", "Выбранный улей"))
-        .accessibilityValue(store.journal.display(hive))
+        .accessibilityValue(currentDisplay)
       Spacer(minLength: 0)
       SettingsButtons()
     }
@@ -327,10 +331,13 @@ struct HoneyDock: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(6)
-      .background(surface, in: .capsule)
+      .background {
+        Capsule()
+          .fill(surface)
+          .shadow(color: darkInk.opacity(0.04), radius: 3, y: 3)
+          .shadow(color: darkInk.opacity(0.05), radius: 9, y: 8)
+      }
       .overlay { Capsule().strokeBorder(line) }
-      .shadow(color: darkInk.opacity(0.04), radius: 3, y: 3)
-      .shadow(color: darkInk.opacity(0.05), radius: 9, y: 8)
       .animation(
         reduce || nav.travel == 0 ? nil : .timingCurve(0.36, 0.03, 0.24, 1, duration: nav.travel),
         value: active)

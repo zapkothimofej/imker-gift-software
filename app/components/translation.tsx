@@ -9,14 +9,24 @@ type Props = { t: Translate; disabled?: boolean } & (
 
 export function Translation({ text, t, disabled, children }: Props) {
   const fields = typeof text === "string" ? [text] : text;
+  const textKey = typeof text === "string" ? text : text[0] + "\0" + text[1];
   const russian = fields.map(field => /[а-яё]/i.test(field));
+  const [prevKey, setPrevKey] = useState(textKey);
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<string[]>();
   const [visible, setVisible] = useState(false);
   const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  if (prevKey !== textKey) {
+    setPrevKey(textKey);
+    if (confirm) setConfirm(false);
+    if (pending) setPending(false);
+    if (error) setError("");
+    if (result !== undefined) setResult(undefined);
+    if (visible) setVisible(false);
+  }
+  useEffect(() => () => request.current?.abort(), [textKey]);
   if (!russian.some(Boolean)) return children?.([]) ?? null;
 
   async function translate() {

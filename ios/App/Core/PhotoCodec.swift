@@ -16,17 +16,31 @@ enum PhotoCodec {
       kCGImageSourceThumbnailMaxPixelSize: 1440,
       kCGImageSourceShouldCacheImmediately: true,
     ]
-    guard let input = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-      let ctx = CGContext(
-        data: nil, width: input.width, height: input.height, bitsPerComponent: 8,
-        bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-    else { throw JournalError.invalidPhoto }
-    let bounds = CGRect(x: 0, y: 0, width: input.width, height: input.height)
-    ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
-    ctx.fill(bounds)
-    ctx.draw(input, in: bounds)
-    guard let image = ctx.makeImage() else { throw JournalError.invalidPhoto }
+    guard let input = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+      throw JournalError.invalidPhoto
+    }
+    let image: CGImage
+    switch input.alphaInfo {
+    case .none, .noneSkipLast, .noneSkipFirst:
+      image = input
+    default:
+      guard
+        let ctx = CGContext(
+          data: nil, width: input.width, height: input.height, bitsPerComponent: 8,
+          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+      else { throw JournalError.invalidPhoto }
+      let bounds = CGRect(x: 0, y: 0, width: input.width, height: input.height)
+      ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+      ctx.fill(bounds)
+      ctx.draw(input, in: bounds)
+      guard let flattened = ctx.makeImage() else { throw JournalError.invalidPhoto }
+      image = flattened
+    }
+    return try encodeJPEG(image)
+  }
+
+  static func encodeJPEG(_ image: CGImage) throws -> Data {
     for quality in [0.8, 0.65, 0.5] {
       let bytes = NSMutableData()
       guard

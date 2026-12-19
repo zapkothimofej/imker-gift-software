@@ -93,7 +93,8 @@ export function useJournalSync(account?: WebAccount) {
     const run = async () => {
       const sent = raw.current;
       if (localStorage.getItem(key) !== sent) return setPhase("changed");
-      const upload = pending.current && sent ? journal(JSON.parse(sent)) : undefined;
+      const parsedSent = sent ? (JSON.parse(sent) as StoredState) : undefined;
+      const upload = pending.current && parsedSent ? journal(parsedSent) : undefined;
       // Do not blink or move the status during a routine, unchanged background read.
       if (upload || !refreshed.current) setPhase("syncing");
       lastSync.current = Date.now();
@@ -104,10 +105,11 @@ export function useJournalSync(account?: WebAccount) {
       if (localStorage.getItem(key) !== sent) return setPhase("changed");
       if (!Number.isSafeInteger(result.revision) || result.revision < revision.current ||
           (!result.journal && (upload || result.revision !== revision.current))) throw new JournalConflict();
+      let currentNotes = parsedSent?.notes;
       if (result.journal) {
         const remote = journal(result.journal);
         // Reject incomplete server responses even if the revision increases.
-        const merged = sent ? mergeJournal(remote, JSON.parse(sent)) : remote;
+        const merged = parsedSent ? mergeJournal(remote, parsedSent) : remote;
         if (hasAdditions(merged, remote)) throw new JournalConflict();
         const serialized = JSON.stringify({ ...merged, revision: result.revision, pending: false });
         if (serialized !== sent) {
@@ -115,12 +117,14 @@ export function useJournalSync(account?: WebAccount) {
           setData(merged);
         }
         raw.current = serialized;
+        currentNotes = merged.notes;
         revision.current = result.revision;
         pending.current = false;
       }
       if (!raw.current) {
         const empty = { hives: [initialState.hives[0]], notes: [] };
         raw.current = JSON.stringify({ ...empty, revision: 0, pending: false });
+        currentNotes = empty.notes;
         localStorage.setItem(key, raw.current);
       }
       if (localStorage.getItem(pendingSignOut) === account.userId) throw new Error("401");
@@ -128,7 +132,7 @@ export function useJournalSync(account?: WebAccount) {
       setReady(true);
       refreshed.current = true;
       lastSync.current = Date.now();
-      if (raw.current) await syncPhotos(account, JSON.parse(raw.current).notes, controller.signal);
+      if (currentNotes) await syncPhotos(account, currentNotes, controller.signal);
       if (!controller.signal.aborted) setPhase("synced");
     };
     // Coalesce rapid local writes and React's development mount probe.

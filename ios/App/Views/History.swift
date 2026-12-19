@@ -15,11 +15,10 @@ struct History: View {
   @FocusState private var focused: Bool
   @State private var limit = 30
 
-  private var trash: [Note] { store.journal.entries(hive, trash: true) }
-  private var viewingTrash: Bool { nav.trash && !trash.isEmpty }
-
   var body: some View {
     @Bindable var nav = nav
+    let trashNotes = store.journal.entries(hive, trash: true)
+    let isViewingTrash = nav.trash && !trashNotes.isEmpty
     NavigationStack {
       VStack(spacing: 0) {
         if verticalSize != .compact { ContextHeader(hive: hive) }
@@ -29,8 +28,8 @@ struct History: View {
               if !searchOpen && verticalSize == .compact {
                 ContextHeader(hive: hive).padding(.horizontal, -22)
               }
-              tools.padding(.bottom, -3).id("tools")
-              entries
+              tools(trash: trashNotes, viewingTrash: isViewingTrash).padding(.bottom, -3).id("tools")
+              entries(trash: trashNotes, viewingTrash: isViewingTrash)
             }.padding(.horizontal, 22).padding(.bottom, nav.typing ? 4 : HoneyDock.inset)
           }
           .scrollDismissesKeyboard(.interactively).refreshable { await store.refresh(clerk) }
@@ -63,7 +62,7 @@ struct History: View {
         limit = 30
         nav.savedID = nil
       }
-      .onChange(of: trash.isEmpty) { if trash.isEmpty { nav.trash = false } }
+      .onChange(of: trashNotes.isEmpty) { if trashNotes.isEmpty { nav.trash = false } }
       .task(id: nav.savedID) {
         withAnimation(.journalEase(reduce ? 0.12 : 0.18)) { saved = nav.savedID }
         guard saved != nil else { return }
@@ -74,7 +73,7 @@ struct History: View {
     }
   }
 
-  private var tools: some View {
+  private func tools(trash: [Note], viewingTrash: Bool) -> some View {
     @Bindable var nav = nav
     return VStack(alignment: .leading, spacing: 10) {
       if !focused || verticalSize != .compact {
@@ -171,17 +170,11 @@ struct History: View {
   }
 
   private var allHiveNames: [String: String] {
-    let rows = store.journal.visible
-    let counts = Dictionary(grouping: rows, by: { $0.title.normalizedName })
-    return Dictionary(
-      uniqueKeysWithValues: rows.map { hive in
-        let title =
-          counts[hive.title.normalizedName]?.count == 1 ? hive.title : store.journal.display(hive)
-        return (hive.id, t("Volk ", "Улей ") + title)
-      })
+    let prefix = t("Volk ", "Улей ")
+    return store.journal.displayNames.mapValues { prefix + $0 }
   }
 
-  @ViewBuilder private var entries: some View {
+  @ViewBuilder private func entries(trash: [Note], viewingTrash: Bool) -> some View {
     let source = viewingTrash ? trash : store.journal.entries(nav.allHives ? nil : hive)
     let query = nav.query.trimmed.isEmpty ? nil : JournalSearch(nav.query)
     let matching =

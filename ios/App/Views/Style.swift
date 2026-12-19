@@ -59,7 +59,19 @@ extension View {
 }
 
 extension Font {
-  static func allo(_ size: CGFloat, _ weight: Int = 400, tabular: Bool = false) -> Font {
+  private struct AlloKey: Hashable {
+    let halfPoints: Int
+    let weight: Int
+    let tabular: Bool
+    let category: UIContentSizeCategory
+  }
+  @MainActor private static var alloCache: [AlloKey: Font] = [:]
+
+  @MainActor static func allo(_ size: CGFloat, _ weight: Int = 400, tabular: Bool = false) -> Font {
+    let category = UITraitCollection.current.preferredContentSizeCategory
+    let key = AlloKey(
+      halfPoints: Int((size * 2).rounded()), weight: weight, tabular: tabular, category: category)
+    if let cached = alloCache[key] { return cached }
     var descriptor = UIFontDescriptor(fontAttributes: [
       .name: "AlloVariable-Regular",
       UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [
@@ -76,7 +88,11 @@ extension Font {
         ]
       ])
     }
-    return Font(UIFontMetrics.default.scaledFont(for: UIFont(descriptor: descriptor, size: size)))
+    let font = Font(
+      UIFontMetrics.default.scaledFont(for: UIFont(descriptor: descriptor, size: size)))
+    if alloCache.count > 256 { alloCache.removeAll(keepingCapacity: true) }
+    alloCache[key] = font
+    return font
   }
 }
 struct Symbol: View {

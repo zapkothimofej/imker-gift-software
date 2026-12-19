@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { draftAlbums, storeDraftAlbum } from "../lib/web-photos";
 import type { Hive } from "../lib/hive-state";
 
@@ -61,7 +61,7 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
     } catch { setUnavailable(true); }
   });
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const flush = () => flushNow.current();
     window.addEventListener("pagehide", flush);
     window.addEventListener("beforeunload", flush);
@@ -108,12 +108,23 @@ export function useDrafts(userId: string | undefined, ready: boolean, hives: Hiv
 // Keep unsaved pictures out of the account upload queue.
 export function usePhotoDrafts(userId: string | undefined, ready: boolean, hives: Hive[]) {
   const prefix = "imker-draft-photos:" + encodeURIComponent(userId ?? "local") + ":";
+  const hasFlag = "imker-has-photo-drafts:" + encodeURIComponent(userId ?? "local");
   const [pictures, setPictures] = useState<Record<string, string[]>>({});
   const [unavailable, setUnavailable] = useState(false);
   const stored = useRef(new Map<string, string[]>());
   const [loaded, setLoaded] = useState(false);
-  useLayoutEffect(() => {
+  useEffect(() => {
     let cancelled = false;
+    let hasSessionDrafts = false;
+    try {
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith(prefix)) { hasSessionDrafts = true; break; }
+      }
+      if (!hasSessionDrafts && localStorage.getItem(hasFlag) === "0") {
+        setLoaded(true);
+        return;
+      }
+    } catch { /* fall through to IndexedDB */ }
     draftAlbums(userId).then(rows => {
       if (cancelled) return;
       // A reload can interrupt an IndexedDB deletion. A synchronous marker
@@ -135,13 +146,14 @@ export function usePhotoDrafts(userId: string | undefined, ready: boolean, hives
           saved.set(id, images);
         }
       }
-      setPictures(current => ({ ...Object.fromEntries(saved), ...current }));
+      try { localStorage.setItem(hasFlag, saved.size ? "1" : "0"); } catch { /* ignore */ }
+      if (saved.size) setPictures(current => ({ ...Object.fromEntries(saved), ...current }));
     }).catch(() => { if (!cancelled) setUnavailable(true); })
       .finally(() => { if (!cancelled) setLoaded(true); });
     return () => { cancelled = true; };
-  }, [prefix, userId]);
+  }, [prefix, hasFlag, userId]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!ready || !loaded) return;
     for (const [id, images] of Object.entries(pictures)) {
       const keep = images.length && hives.some(h => h.id === id);
@@ -149,8 +161,13 @@ export function usePhotoDrafts(userId: string | undefined, ready: boolean, hives
       if (keep) stored.current.set(id, images);
       else stored.current.delete(id);
       try {
-        if (keep) localStorage.removeItem(prefix + id);
-        else localStorage.setItem(prefix + id, "removed");
+        if (keep) {
+          localStorage.removeItem(prefix + id);
+          localStorage.setItem(hasFlag, "1");
+        } else {
+          localStorage.setItem(prefix + id, "removed");
+          if (stored.current.size === 0) localStorage.setItem(hasFlag, "0");
+        }
       } catch { setUnavailable(true); }
       void storeDraftAlbum(userId, id, keep ? images : []).then(() => {
         if (!keep) localStorage.removeItem(prefix + id);
@@ -162,6 +179,6 @@ export function usePhotoDrafts(userId: string | undefined, ready: boolean, hives
         return next;
       });
     }
-  }, [pictures, hives, prefix, ready, loaded, userId]);
+  }, [pictures, hives, prefix, hasFlag, ready, loaded, userId]);
   return { pictures, setPictures, photosUnavailable: unavailable, photosLoaded: loaded };
 }

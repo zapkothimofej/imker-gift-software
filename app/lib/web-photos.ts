@@ -30,16 +30,91 @@ async function transaction<T>(
   });
 }
 const key = (user: string | undefined, id: string) => [user ?? "local", id];
-export const readAlbum = (user: string | undefined, id: string) =>
-  transaction<Album | undefined>("readonly", (s) => s.get(key(user, id)));
-export const saveAlbum = (
+const cacheKey = (user: string | undefined, id: string) => (user ?? "local") + ":" + id;
+
+// Bounded in-memory LRU cache avoids repeated IndexedDB reads on scroll/tab switches.
+const MAX_CACHED_ALBUMS = 30;
+const albumCache = new Map<string, string[]>();
+
+function cacheSet(user: string | undefined, id: string, images: string[]) {
+  const k = cacheKey(user, id);
+  albumCache.delete(k);
+  albumCache.set(k, images);
+  if (albumCache.size > MAX_CACHED_ALBUMS) {
+    const oldest = albumCache.keys().next().value;
+    if (oldest !== undefined) albumCache.delete(oldest);
+  }
+}
+
+export function getCachedAlbum(user: string | undefined, id: string): string[] | undefined {
+  const k = cacheKey(user, id);
+  const hit = albumCache.get(k);
+  if (hit !== undefined) {
+    albumCache.delete(k);
+    albumCache.set(k, hit);
+  }
+  return hit;
+}
+
+const photoListeners = new Map<string, Set<() => void>>();
+let windowListenerBound = false;
+
+function handlePhotoEvent(e: Event) {
+  const id = (e as CustomEvent<string>).detail;
+  const subs = photoListeners.get(id);
+  if (subs) for (const cb of subs) cb();
+}
+
+export function subscribeAlbum(id: string, cb: () => void): () => void {
+  if (!windowListenerBound && typeof window !== "undefined") {
+    windowListenerBound = true;
+    window.addEventListener("imker-photo", handlePhotoEvent);
+  }
+  let subs = photoListeners.get(id);
+  if (!subs) {
+    subs = new Set();
+    photoListeners.set(id, subs);
+  }
+  subs.add(cb);
+  return () => {
+    subs!.delete(cb);
+    if (subs!.size === 0) photoListeners.delete(id);
+  };
+}
+
+export const readAlbum = async (user: string | undefined, id: string) => {
+  const album = await transaction<Album | undefined>("readonly", (s) => s.get(key(user, id)));
+  if (album?.images.length) cacheSet(user, id, album.images);
+  return album;
+};
+export const saveAlbum = async (
   user: string | undefined,
   id: string,
   images: string[],
   pending = true,
-) => transaction("readwrite", (s) => s.put({ images, pending }, key(user, id)));
-export const removeAlbum = (user: string | undefined, id: string) =>
-  transaction("readwrite", (s) => s.delete(key(user, id)));
+) => {
+  await transaction("readwrite", (s) => s.put({ images, pending }, key(user, id)));
+  cacheSet(user, id, images);
+};
+export const removeAlbum = async (user: string | undefined, id: string) => {
+  albumCache.delete(cacheKey(user, id));
+  return transaction("readwrite", (s) => s.delete(key(user, id)));
+};
+
+async function readAlbumsBatch(user: string, ids: string[]): Promise<Map<string, Album | undefined>> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("albums", "readonly");
+    const store = tx.objectStore("albums");
+    const results = new Map<string, Album | undefined>();
+    for (const id of ids) {
+      const req = store.get(key(user, id));
+      req.onsuccess = () => results.set(id, req.result as Album | undefined);
+    }
+    tx.oncomplete = () => resolve(results);
+    tx.onabort = () => reject(tx.error);
+  });
+}
 
 export async function copyGuestPhotos(user: string, notes: Note[]) {
   for (const note of notes) {
@@ -58,38 +133,69 @@ export async function syncPhotos(
   signal: AbortSignal,
 ) {
   const user = account.userId;
-  let missing = false;
-  for (const { id, photoCount } of notes) {
-    if (signal.aborted) return;
-    if (!photoCount || confirmed.has(user + ":" + id)) continue;
-    const album = await readAlbum(user, id);
+  const candidates = notes.filter(
+    (note): note is Note & { photoCount: number } =>
+      !!note.photoCount && !confirmed.has(user + ":" + note.id),
+  );
+  if (!candidates.length || signal.aborted) return;
+
+  const existing = await readAlbumsBatch(user, candidates.map((n) => n.id));
+  if (signal.aborted) return;
+
+  const pendingNotes: { id: string; photoCount: number; album: Album | undefined }[] = [];
+  for (const { id, photoCount } of candidates) {
+    const album = existing.get(id);
     if (album && !album.pending) {
       confirmed.add(user + ":" + id);
       continue;
     }
-    const images: string[] = [];
-    for (let slot = 0; slot < photoCount; slot++) {
-      const jpeg = album?.images[slot]?.split(",")[1];
+    pendingNotes.push({ id, photoCount, album });
+  }
+  if (!pendingNotes.length) return;
+
+  let missing = false;
+  let fatal: unknown;
+  let cursor = 0;
+  const concurrency = Math.min(4, pendingNotes.length);
+
+  async function worker() {
+    while (cursor < pendingNotes.length && !signal.aborted && fatal === undefined) {
+      const item = pendingNotes[cursor++];
+      const { id, photoCount, album } = item;
+      const images = new Array<string>(photoCount);
+      let notFound = false;
       try {
-        const response = await requestJournal(
-          account,
-          { action: "photo", noteId: id, slot, jpeg },
-          signal,
+        await Promise.all(
+          Array.from({ length: photoCount }, async (_, slot) => {
+            const jpeg = album?.images[slot]?.split(",")[1];
+            const response = await requestJournal(
+              account,
+              { action: "photo", noteId: id, slot, jpeg },
+              signal,
+            );
+            if (!album) images[slot] = "data:image/jpeg;base64," + response.jpeg;
+          }),
         );
-        if (!album) images.push("data:image/jpeg;base64," + response.jpeg);
       } catch (error) {
-        // Another device may still be uploading. Keep processing other notes.
-        if (!(error instanceof Error && error.message === "404")) throw error;
-        missing = true;
-        break;
+        if (error instanceof Error && error.message === "404") {
+          notFound = true;
+          missing = true;
+        } else {
+          fatal = error;
+          return;
+        }
+      }
+      if (notFound || signal.aborted) continue;
+      if (album || images.every(Boolean)) {
+        await saveAlbum(user, id, album?.images ?? images, false);
+        confirmed.add(user + ":" + id);
+        window.dispatchEvent(new CustomEvent("imker-photo", { detail: id }));
       }
     }
-    if (!signal.aborted && (album || images.length === photoCount)) {
-      await saveAlbum(user, id, album?.images ?? images, false);
-      confirmed.add(user + ":" + id);
-      window.dispatchEvent(new CustomEvent("imker-photo", { detail: id }));
-    }
   }
+
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  if (fatal !== undefined) throw fatal;
   if (missing) throw new Error("Missing photo");
 }
 

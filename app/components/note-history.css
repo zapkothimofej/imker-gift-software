@@ -75,6 +75,10 @@ article > :is(.versions, .translation, .restore) {
 article:has(> :is(.versions:not([open]), .translation, .restore):last-child) { padding-bottom: 4px; }
 article > .translation + :is(.versions, .restore) { margin-top: 0; }
 article > .translation > button, .versions summary { color: var(--muted); font-weight: 550; font-size: 15px; }
+.note-history article {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
 .note-history article > p { line-height: 1.4; }
 .note-history article > h3 { font-size: 15px; margin-bottom: 2.5px; }
 .journal-shell article > p.translated { font-size: 16px; background: var(--cream); padding: 11px 12px; margin-top: 8px; border-radius: 12px; }

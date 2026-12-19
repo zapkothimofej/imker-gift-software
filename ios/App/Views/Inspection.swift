@@ -17,7 +17,7 @@ struct Inspection: View {
         if verticalSize != .compact { ContextHeader(hive: hive) }
         Composer(hive: hive, note: nil) {
           if verticalSize == .compact { ContextHeader(hive: hive).padding(.horizontal, -22) }
-          if let last = store.journal.entries(hive).first {
+          if let last = store.journal.latestEntry(for: hive) {
             lastPlan(last)
           } else if store.journal.notes.isEmpty {
             Button {
@@ -129,6 +129,7 @@ private struct Composer<Intro: View>: View {
   @State private var edit: Draft
   @State private var error: String?
   @State private var draftError = false
+  @State private var draftFlushTask: Task<Void, Never>?
   @FocusState private var focus: EntryField?
 
   init(hive: Hive, note: Note?, @ViewBuilder intro: () -> Intro) {
@@ -217,6 +218,7 @@ private struct Composer<Intro: View>: View {
 
     .onChange(of: busy) { nav.busy = busy }
     .onChange(of: phase) {
+      if phase != .active { flushPendingDraft() }
       if phase == .background {
         if dictation.phase == .recording {
           dictation.stop()
@@ -229,6 +231,7 @@ private struct Composer<Intro: View>: View {
       _ in dictation.stop()
     }
     .onDisappear {
+      flushPendingDraft()
       focus = nil
       if dictation.busy { dictation.cancel() }
       nav.busy = false
@@ -261,6 +264,8 @@ private struct Composer<Intro: View>: View {
         if note != nil {
           nav.editing = nil
         } else {
+          draftFlushTask?.cancel()
+          draftFlushTask = nil
           do {
             try store.discardDraft(hive.id)
             edit = Draft()
@@ -527,7 +532,7 @@ private struct Composer<Intro: View>: View {
       }
       withAnimation(splitAnimation) {
         if !updated.next.isEmpty { showPlan = true }
-        apply(updated)
+        apply(updated, immediate: true)
       }
     }
   }
@@ -538,22 +543,51 @@ private struct Composer<Intro: View>: View {
     copy.original = nil
     if key == .done { copy.done = value } else { copy.next = value }
     dictation.message = nil
-    apply(copy)
+    apply(copy, immediate: false)
   }
 
-  private func apply(_ copy: Draft) {
+  private func apply(_ copy: Draft, immediate: Bool) {
     if note != nil {
       edit = copy
-    } else {
+    } else if immediate {
+      draftFlushTask?.cancel()
+      draftFlushTask = nil
       do {
         try store.setDraft(copy, hive: hive.id)
         draftError = false
       } catch { draftError = true }
+    } else {
+      do {
+        try store.stageDraft(copy, hive: hive.id)
+        draftError = false
+        let hiveID = hive.id
+        draftFlushTask?.cancel()
+        draftFlushTask = Task {
+          do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+          guard !Task.isCancelled else { return }
+          do {
+            try store.flushDraft(hiveID)
+            draftError = false
+          } catch { draftError = true }
+        }
+      } catch { draftError = true }
     }
+  }
+
+  private func flushPendingDraft() {
+    guard note == nil, draftFlushTask != nil else { return }
+    draftFlushTask?.cancel()
+    draftFlushTask = nil
+    do {
+      try store.flushDraft(hive.id)
+      draftError = false
+    } catch { draftError = true }
   }
 
   private func save() {
     guard canSave else { return }
+    draftFlushTask?.cancel()
+    draftFlushTask = nil
     do {
       focus = nil
       if let note {
@@ -602,10 +636,11 @@ private struct RecordingStatus: View {
 private struct NotebookRules: View {
   var body: some View {
     Canvas { context, size in
+      var path = Path()
       for y in stride(from: CGFloat(31), to: size.height, by: 32) {
-        context.fill(
-          Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(ink.opacity(0.13)))
+        path.addRect(CGRect(x: 0, y: y, width: size.width, height: 1))
       }
+      context.fill(path, with: .color(ink.opacity(0.13)))
     }.allowsHitTesting(false)
   }
 }

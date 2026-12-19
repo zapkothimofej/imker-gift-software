@@ -2,7 +2,7 @@
 
 import { classifyDictation, summarizeDictation, visitReminder } from "../lib/classify-dictation";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { JournalSidebar } from "./journal-sidebar";
 import { NoteHistory } from "./note-history";
 import { HiveSelector } from "./hive-selector";
@@ -26,6 +26,33 @@ const AccountStatus = dynamic(() => import("./journal-status").then((m) => m.Acc
 const JournalStatus = dynamic(() => import("./journal-status").then((m) => m.JournalStatus), { ssr: false });
 
 const empty = { done: "", next: "" };
+
+const notebookDateFormats: Partial<Record<"de" | "ru", Intl.DateTimeFormat>> = {};
+function formatNotebookDate(date: Date, language: "de" | "ru") {
+  let fmt = notebookDateFormats[language];
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(language === "ru" ? "ru-RU" : "de-DE", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+    notebookDateFormats[language] = fmt;
+  }
+  return fmt.format(date);
+}
+
+function RecordingTimer({ active }: { active: boolean }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    setSeconds(0);
+    if (!active) return;
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  const mins = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const secs = String(seconds % 60).padStart(2, "0");
+  return <>{mins}:{secs}</>;
+}
 
 export default function JournalApp({ account }: { account?: WebAccount }) {
   useKeyboardInset();
@@ -72,7 +99,6 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const [spoken, setSpoken] = useState<{ hiveId: string; original: string; result: Draft }>();
   const matchesSpeech = !editing && spoken?.hiveId === hive.id &&
     spoken.result.done === draft.done && spoken.result.next === draft.next;
-  const [seconds, setSeconds] = useState(0);
   const recording = dictation?.phase === "recording";
   const transcribing = dictation?.phase === "transcribing";
   const busy = !!dictation || processing || !photosLoaded;
@@ -88,16 +114,24 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     const bars = Array.from(element.querySelectorAll("span"));
     const history = Array<number>((bars.length + 1) / 2).fill(0);
     element.dataset.active = "true";
-    const timer = setInterval(() => {
-      const wf = waveFrameRef.current;
-      if (!wf) return;
-      const frame = wf(history, live.current?.level() ?? 0);
-      bars.forEach((bar, index) => {
-        bar.style.transform = `scaleY(${0.1 + frame[index] * 0.9})`;
-        bar.style.opacity = String(0.45 + frame[index] * 0.55);
-      });
-    }, 60);
-    return () => clearInterval(timer);
+    let frameId = 0;
+    let lastDraw = 0;
+    const step = (now: number) => {
+      if (now - lastDraw >= 55) {
+        lastDraw = now;
+        const wf = waveFrameRef.current;
+        if (wf) {
+          const frame = wf(history, live.current?.level() ?? 0);
+          for (let index = 0; index < bars.length; index++) {
+            bars[index].style.transform = `scaleY(${0.1 + frame[index] * 0.9})`;
+            bars[index].style.opacity = String(0.45 + frame[index] * 0.55);
+          }
+        }
+      }
+      frameId = requestAnimationFrame(step);
+    };
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
   }, [recording]);
   const [preview, setPreview] = useState("");
   const [connection, setConnection] = useState<"connecting" | "live" | "fallback">("connecting");
@@ -112,7 +146,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   const request = useRef<AbortController | undefined>(undefined);
 
   // Refresh open journals at local midnight and after a suspended tab wakes.
-  const [, setCalendarDay] = useState(() => new Date().toDateString());
+  const [calendarDay, setCalendarDay] = useState(() => new Date().toDateString());
   useEffect(() => {
     let timer: number;
     function refreshDay() {
@@ -158,10 +192,13 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
             "controllerchange", () => resolve(), { once: true }
           ));
         }
-        await Promise.allSettled([
-          import("./settings"), import("./cloud-panel"), import("./site-editor"),
-          import("./journal-status"), import("../medova/demo"),
-        ]);
+        const warm: Promise<unknown>[] = [
+          import("./settings"),
+          import("./cloud-panel"),
+          import("./journal-status"),
+        ];
+        if (manager.data.notes.length === 0) warm.push(import("../medova/demo"));
+        await Promise.allSettled(warm);
       }).catch(() => undefined);
     function activateFont() { document.documentElement.dataset.allo = "1"; }
     const fontTimer = setTimeout(() => {
@@ -216,9 +253,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   }, [saved]);
 
   useEffect(() => {
-    setSeconds(0);
     if (!recording) return;
-    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
     const stop = () => {
       if (mediaRecorderRef.current) stopRecording();
     };
@@ -228,7 +263,6 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
     };
     document.addEventListener("visibilitychange", onHidden);
     return () => {
-      clearInterval(timer);
       clearTimeout(limit);
       document.removeEventListener("visibilitychange", onHidden);
     };
@@ -582,12 +616,29 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
   toggleManageRef.current = () => navigate(view === "hives" ? "notes" : "hives");
   const handleToggleManage = useCallback(() => toggleManageRef.current(), []);
 
+  const last = manager.hiveNotes[0];
+  const today = useMemo(() => new Date(calendarDay), [calendarDay]);
+  const notebookDateLabel = useMemo(
+    () => formatNotebookDate(today, manager.locale.language),
+    [today, manager.locale.language],
+  );
+  const lastSummaryText = useMemo(
+    () =>
+      !last
+        ? ""
+        : last.next
+          ? visitReminder(last.next, new Date(last.createdAt), today, manager.locale.language)
+          : last.done,
+    [last, today, manager.locale.language],
+  );
+  const lastDateLabel = useMemo(
+    () => (last ? journalDate(last.createdAt, manager.locale.language, today) : ""),
+    [last, today, manager.locale.language],
+  );
+
   if (!manager.ready || manager.phase === "access") return <JournalStatus manager={manager} />;
 
-  const last = manager.hiveNotes[0];
-  const today = new Date();
   const singleField = !editing && !review && !manualPlan && !draft.next;
-  const time = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
   const editedHive = editing ? manager.visible.find(item => item.id === editing.hiveId) : hive;
   const sidebar = desktop && view !== "settings";
   const journalActions = <>
@@ -690,7 +741,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       <div key={field} className="entry-group">
         <div className={active ? "entry-field dictating" : "entry-field"}>
           {(singleField || review) && field === "done" && <div className="notebook-date" key={hydrated ? "local" : "initial"} suppressHydrationWarning>
-            {today.toLocaleDateString(manager.locale.language === "ru" ? "ru-RU" : "de-DE", { weekday: "long", day: "numeric", month: "long" })}
+            {notebookDateLabel}
             {entryOptions}
           </div>}
           {!singleField && <label htmlFor={field}>
@@ -736,7 +787,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
               <SavedPhotos id={editing.id} user={account?.userId} t={t} />
             ) : null)}
             {/[а-яё]/i.test(draft[field]) && (
-              <Translation disabled={busy} key={draft[field]} text={draft[field]} t={t} />
+              <Translation disabled={busy} key={field} text={draft[field]} t={t} />
             )}
             {active && recording && (
               <div className="field-status">
@@ -744,7 +795,7 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
                   {Array.from({ length: 9 }, (_, index) => <span key={index} />)}
                 </span>
                 <span className="live-status" data-connection={connection}>
-                  {time} <span className={connection === "live" ? "visually-hidden" : undefined} role="status">{connection === "live"
+                  <RecordingTimer active={recording} /> <span className={connection === "live" ? "visually-hidden" : undefined} role="status">{connection === "live"
                     ? t("Текст в реальном времени", "Live-Mitschrift")
                     : connection === "fallback"
                       ? t("Текст появится после остановки", "Text folgt nach dem Stopp")
@@ -808,8 +859,8 @@ export default function JournalApp({ account }: { account?: WebAccount }) {
       {entry && !editing && last && (
         <details className="last-plan" key={hive.id}>
           <summary>
-            <strong>{last.next ? t("План с прошлого осмотра", "Beim letzten Mal geplant") : t("Последний осмотр", "Letzter Besuch")} · {journalDate(last.createdAt, manager.locale.language, today)}</strong>
-            <span>{last.next ? visitReminder(last.next, new Date(last.createdAt), today, manager.locale.language) : last.done}</span>
+            <strong>{last.next ? t("План с прошлого осмотра", "Beim letzten Mal geplant") : t("Последний осмотр", "Letzter Besuch")} · {lastDateLabel}</strong>
+            <span>{lastSummaryText}</span>
             <Icon name="down" size={18} />
           </summary>
         </details>

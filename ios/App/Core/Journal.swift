@@ -44,7 +44,7 @@ struct Hive: Codable, Equatable, Identifiable {
   var title: String { changes?.last { $0.kind == "rename" }?.name ?? name }
   var site: Site? { changes?.last { $0.kind == "move" }?.site }
   var archived: Bool {
-    changes?.last { ["archive", "restore"].contains($0.kind) }?.kind == "archive"
+    changes?.last { $0.kind == "archive" || $0.kind == "restore" }?.kind == "archive"
   }
   mutating func change(_ kind: String, name: String? = nil, site: Site? = nil) {
     let sequence = changes?.last { ($0.kind == "move") == (kind == "move") }?.sequence ?? 0
@@ -87,8 +87,27 @@ struct Journal: Codable, Equatable {
     hasName(hive.title, except: hive.id) ? hive.title + " · " + hive.id.suffix(5) : hive.title
   }
 
+  var displayNames: [String: String] {
+    let rows = visible
+    var counts = [String: Int](minimumCapacity: rows.count)
+    for row in rows { counts[row.title.normalizedName, default: 0] += 1 }
+    var map = [String: String](minimumCapacity: rows.count)
+    for row in rows {
+      let title = row.title
+      map[row.id] = (counts[title.normalizedName] ?? 0) > 1 ? title + " · " + row.id.suffix(5) : title
+    }
+    return map
+  }
+
+  func latestEntry(for hive: Hive) -> Note? {
+    notes.first { !$0.deleted && $0.hiveId == hive.id }
+  }
+
   func entries(_ hive: Hive? = nil, trash: Bool = false) -> [Note] {
-    let ids = hive.map { Set([$0.id]) } ?? activeIDs
+    if let hive {
+      return notes.filter { $0.deleted == trash && $0.hiveId == hive.id }
+    }
+    let ids = activeIDs
     return notes.filter { $0.deleted == trash && ids.contains($0.hiveId) }
   }
 }
@@ -97,20 +116,39 @@ enum Stamp {
   static let iso = Date.ISO8601FormatStyle.iso8601.year().month().day().time(
     includingFractionalSeconds: true
   ).timeZone(separator: .colon)
+  static let isoPlain = Date.ISO8601FormatStyle.iso8601
+  static let isoDay = Date.ISO8601FormatStyle.iso8601.year().month().day()
   static var now: String { Date.now.ISO8601Format(iso) }
   static func date(_ string: String) -> Date? {
-    (try? Date(string, strategy: iso)) ?? (try? Date(string, strategy: .iso8601))
-      ?? (try? Date(string, strategy: .iso8601.year().month().day()))
+    if string.utf8.count == 10 { return try? Date(string, strategy: isoDay) }
+    if string.utf8.contains(UInt8(ascii: ".")) {
+      return (try? Date(string, strategy: iso)) ?? (try? Date(string, strategy: isoPlain))
+    }
+    return (try? Date(string, strategy: isoPlain)) ?? (try? Date(string, strategy: iso))
+      ?? (try? Date(string, strategy: isoDay))
   }
 }
 
 extension String {
+  private static let hexTable: [UInt8] = Array("0123456789abcdef".utf8)
   var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
   var normalizedName: String {
     lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
-  var digest: String { SHA256.hash(data: Data(utf8)).map { String(format: "%02x", $0) }.joined() }
-  var hasRussian: Bool { range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil }
+  var digest: String {
+    var out = [UInt8]()
+    out.reserveCapacity(64)
+    for byte in SHA256.hash(data: Data(utf8)) {
+      out.append(Self.hexTable[Int(byte >> 4)])
+      out.append(Self.hexTable[Int(byte & 0x0F)])
+    }
+    return String(decoding: out, as: UTF8.self)
+  }
+  var hasRussian: Bool {
+    unicodeScalars.contains {
+      ($0.value >= 0x0410 && $0.value <= 0x044F) || $0.value == 0x0401 || $0.value == 0x0451
+    }
+  }
 }
 
 extension Note {

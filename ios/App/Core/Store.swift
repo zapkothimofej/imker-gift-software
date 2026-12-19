@@ -33,6 +33,7 @@ enum SyncIssue: Equatable {
   var assignment: (note: Note, original: String)?
   private(set) var generation = 0
   private(set) var albumRevision = 0
+  private(set) var albumRevisions: [String: Int] = [:]
   private(set) var state = Snapshot()
   private(set) var failed = false
   private(set) var saved = false
@@ -46,6 +47,7 @@ enum SyncIssue: Equatable {
   var localOffer: Journal?
   var importError: String?
   private var knownAlbums = Set<String>()
+  @ObservationIgnored private var lastPersistedBytes: Data?
   let files: JournalFiles
   var account: String? { files.account }
   var journal: Journal { state.journal }
@@ -75,10 +77,12 @@ enum SyncIssue: Equatable {
     do {
       try files.prepare()
       if FileManager.default.fileExists(atPath: files.file.path) {
-        var loaded = try Self.decoder.decode(Snapshot.self, from: Data(contentsOf: files.file))
+        let rawBytes = try Data(contentsOf: files.file)
+        var loaded = try Self.decoder.decode(Snapshot.self, from: rawBytes)
         loaded.journal = try loaded.journal.validated()
         guard loaded.revision >= 0 else { throw JournalError.invalid }
         state = loaded
+        lastPersistedBytes = rawBytes
         saved = true
         denied = state.denied == true
         if denied { issue = .access }
@@ -115,6 +119,18 @@ enum SyncIssue: Equatable {
     try files.writeDraft(draft, hive: hive)
   }
 
+  func stageDraft(_ draft: Draft, hive: String) throws {
+    guard ready, !unreadableDrafts.contains(hive), journal.hives.contains(where: { $0.id == hive })
+    else { throw JournalError.locked }
+    guard draft != drafts[hive] else { return }
+    drafts[hive] = draft
+  }
+
+  func flushDraft(_ hive: String) throws {
+    guard ready, !unreadableDrafts.contains(hive), let draft = drafts[hive] else { return }
+    try files.writeDraft(draft, hive: hive)
+  }
+
   func setPhotos(_ photos: [Data], hive: String) throws {
     guard ready, !unreadableDrafts.contains(hive), journal.hives.contains(where: { $0.id == hive })
     else { throw JournalError.locked }
@@ -138,14 +154,17 @@ enum SyncIssue: Equatable {
   }
 
   private func persist(_ snapshot: Snapshot, keepPrevious: Bool = false) throws {
+    let bytes: Data
     do {
-      let bytes = try Self.encoder.encode(snapshot)
+      bytes = try Self.encoder.encode(snapshot)
       if keepPrevious && saved && account == nil {
-        try Data(contentsOf: files.file).write(
+        let prev = try lastPersistedBytes ?? Data(contentsOf: files.file)
+        try prev.write(
           to: files.previous, options: [.atomic, .completeFileProtection])
       }
       try bytes.write(to: files.file, options: [.atomic, .completeFileProtection])
     } catch { throw JournalError.storage }
+    lastPersistedBytes = bytes
     state = snapshot
     saved = true
   }
@@ -397,7 +416,7 @@ enum SyncIssue: Equatable {
         }
         guard generation == version, !files.hasAlbum(note.id) else { return }
         try files.writeAlbum(photos, id: note.id)
-        albumRevision += 1
+        albumRevisions[note.id, default: 0] += 1
       }
       knownAlbums.insert(note.id)
     }

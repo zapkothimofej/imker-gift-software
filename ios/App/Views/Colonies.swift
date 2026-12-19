@@ -13,12 +13,11 @@ struct Colonies: View {
   @State private var frames: [Int: CGRect] = [:]
   @GestureState private var target: String?
   @State private var sortError: String?
-  private var names: [String] {
-    Array(Set(store.journal.visible.compactMap { $0.site?.name })).sorted {
+  var body: some View {
+    let visibleHives = store.journal.visible
+    let siteNames = Array(Set(visibleHives.compactMap { $0.site?.name })).sorted {
       $0.localizedStandardCompare($1) == .orderedAscending
     }
-  }
-  var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
         HStack {
@@ -56,7 +55,7 @@ struct Colonies: View {
               .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(fieldLine) }
             }
             Spacer()
-            if store.account == nil && store.journal.visible.count > 1 {
+            if store.account == nil && visibleHives.count > 1 {
               Button {
                 filter = ""
                 sorting = true
@@ -71,11 +70,11 @@ struct Colonies: View {
             }
           }
         }
-        if store.account != nil && store.journal.visible.count == 1 {
+        if store.account != nil && visibleHives.count == 1 {
           HiveDetails(id: hive.id, embedded: true).padding(18).card()
         } else {
-          if !sorting && !names.isEmpty { filters }
-          tiles.coordinateSpace(name: "hive-grid")
+          if !sorting && !siteNames.isEmpty { filters(siteNames) }
+          tiles(visibleHives).coordinateSpace(name: "hive-grid")
         }
         if store.journal.hives.contains(where: \.archived) { Archive().card(radius: 18) }
       }.padding(.horizontal, 22).padding(.top, 18).padding(.bottom, HoneyDock.inset)
@@ -89,28 +88,36 @@ struct Colonies: View {
         filter = ""
       }
     }
-    .onChange(of: names) { if !names.contains(filter) { filter = "" } }
+    .onChange(of: siteNames) { if !siteNames.contains(filter) { filter = "" } }
   }
 
-  private var filters: some View {
+  private func filters(_ names: [String]) -> some View {
     BookFilter(
       options: [t("Alle", "Все")] + names,
       selected: names.firstIndex(of: filter).map { $0 + 1 } ?? 0
     ) { i in filter = i == 0 ? "" : names[i - 1] }
   }
 
-  private var tiles: some View {
-    let rows = store.journal.visible.filter { filter.isEmpty || $0.site?.name == filter }
-    let entries = Dictionary(grouping: store.journal.notes.filter { !$0.deleted }, by: \.hiveId)
+  @ViewBuilder private func tiles(_ visibleHives: [Hive]) -> some View {
+    let rows = filter.isEmpty ? visibleHives : visibleHives.filter { $0.site?.name == filter }
+    let displayNames = store.journal.displayNames
+    let latestByHive: [String: Note] = {
+      var map = [String: Note](minimumCapacity: rows.count)
+      for note in store.journal.notes where !note.deleted {
+        if map[note.hiveId] == nil { map[note.hiveId] = note }
+      }
+      return map
+    }()
     let cols = size.isAccessibilitySize ? 1 : 2
-    return Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-      ForEach(Array(stride(from: 0, to: rows.count, by: cols)), id: \.self) { start in
-        GridRow {
-          ForEach(0..<cols, id: \.self) { offset in
-            if start + offset < rows.count {
-              let row = rows[start + offset]
-              if sorting {
-                tileContent(row, latest: entries[row.id]?.first, active: target == row.id)
+    if sorting {
+      Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+        ForEach(Array(stride(from: 0, to: rows.count, by: cols)), id: \.self) { start in
+          GridRow {
+            ForEach(0..<cols, id: \.self) { offset in
+              if start + offset < rows.count {
+                let row = rows[start + offset]
+                let name = displayNames[row.id] ?? row.title
+                tileContent(row, name: name, latest: latestByHive[row.id], active: target == row.id)
                   .onGeometryChange(for: CGRect.self) {
                     $0.frame(in: .named("hive-grid"))
                   } action: {
@@ -122,24 +129,30 @@ struct Colonies: View {
                     if rows.indices.contains(next) { move(row.id, to: rows[next].id) }
                   }
               } else {
-                tile(row, latest: entries[row.id]?.first)
+                Color.clear.frame(maxWidth: .infinity).frame(height: 1)
               }
-            } else {
-              Color.clear.frame(maxWidth: .infinity).frame(height: 1)
             }
           }
+        }
+      }
+    } else {
+      let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: cols)
+      LazyVGrid(columns: columns, spacing: 10) {
+        ForEach(rows) { row in
+          let name = displayNames[row.id] ?? row.title
+          tile(row, name: name, latest: latestByHive[row.id])
         }
       }
     }
   }
 
-  private func tile(_ row: Hive, latest: Note?) -> some View {
+  private func tile(_ row: Hive, name: String, latest: Note?) -> some View {
     let active = row.id == hive.id
     return Button {
       nav.selected = row.id
       nav.drawer = .details(row.id)
     } label: {
-      tileContent(row, latest: latest, active: active)
+      tileContent(row, name: name, latest: latest, active: active)
     }.buttonStyle(.plain)
       .accessibilityAddTraits(active ? .isSelected : [])
       .contextMenu {
@@ -169,8 +182,7 @@ struct Colonies: View {
     } catch { sortError = t.problem(error) }
   }
 
-  private func tileContent(_ row: Hive, latest: Note?, active: Bool) -> some View {
-    let name = store.journal.display(row)
+  private func tileContent(_ row: Hive, name: String, latest: Note?, active: Bool) -> some View {
     return VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 4) {
         Text(t.hive(name)).font(.allo(name.count > 5 ? 17 : 20, 550)).tracking(
@@ -216,7 +228,7 @@ private struct HiveDetails: View {
   var body: some View {
     Group {
       if let hive = store.journal.hives.first(where: { $0.id == id }) {
-        let last = store.journal.entries(hive).first
+        let last = store.journal.latestEntry(for: hive)
         VStack(alignment: .leading, spacing: 16) {
           VStack(alignment: .leading, spacing: 4) {
             HStack {

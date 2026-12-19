@@ -5,6 +5,7 @@ import type {
   Note,
   NoteChange,
   NoteAction,
+  Site,
   StoredState,
 } from "./hive-state";
 import type postgres from "postgres";
@@ -224,11 +225,36 @@ export function journal(value: unknown): StoredState {
   return { hives, notes };
 }
 
+function sameSiteValue(a: Site | null, b: Site | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.name !== b.name || a.address !== b.address) return false;
+  if (a.point === b.point) return true;
+  if (!a.point || !b.point) return false;
+  return a.point.lat === b.point.lat && a.point.lng === b.point.lng;
+}
+
+function sameChange(a: Change, b: Change): boolean {
+  if (a === b) return true;
+  if (a.id !== b.id || a.at !== b.at || a.sequence !== b.sequence || a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case "edit":
+      return b.kind === "edit" && a.done === b.done && a.next === b.next;
+    case "rename":
+      return b.kind === "rename" && a.name === b.name;
+    case "move":
+      return b.kind === "move" && sameSiteValue(a.site, b.site);
+    default:
+      return true;
+  }
+}
+
 // Mobile records are append-only. A missing record never means deletion.
 function union<T extends { id: string }>(
   base: T[],
   more: T[],
   combine?: (a: T, b: T) => T,
+  same?: (a: T, b: T) => boolean,
 ) {
   const rows = new Map(base.map((row) => [row.id, row]));
   for (const row of more) {
@@ -237,7 +263,7 @@ function union<T extends { id: string }>(
       rows.set(row.id, combine(old, row));
       continue;
     }
-    if (old && JSON.stringify(old) !== JSON.stringify(row))
+    if (old && (same ? !same(old, row) : JSON.stringify(old) !== JSON.stringify(row)))
       throw new JournalConflict();
     rows.set(row.id, row);
   }
@@ -247,7 +273,7 @@ export function mergeHive(a: Hive, b: Hive): Hive {
   if (a.id !== b.id || a.name !== b.name) throw new JournalConflict();
   if (!b.changes?.length) return a;
   if (!a.changes?.length) return b;
-  return { id: a.id, name: a.name, changes: union(a.changes, b.changes).sort(compareChanges) };
+  return { id: a.id, name: a.name, changes: union(a.changes, b.changes, undefined, sameChange).sort(compareChanges) };
 }
 
 export function mergeNote(a: Note, b: Note): Note {
@@ -261,7 +287,7 @@ export function mergeNote(a: Note, b: Note): Note {
   if (!left.length && (!a.photoCount || b.photoCount)) return b;
   // Older clients omit attachment metadata when editing text.
   if (b.photoCount) original.photoCount = b.photoCount;
-  const changes = union(left, right).sort(compareChanges);
+  const changes = union(left, right, undefined, sameChange).sort(compareChanges);
   return changes.length ? { ...original, changes } : original;
 }
 
@@ -272,16 +298,18 @@ export function sortNotes(notes: Note[]) {
     times.get(b.id)! - times.get(a.id)! || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-export function mergeJournal(
-  base: StoredState,
-  more: StoredState,
-): StoredState {
-  const a = journal(base),
-    b = journal(more);
+function mergeValidated(a: StoredState, b: StoredState): StoredState {
   return {
     hives: union(a.hives, b.hives, mergeHive),
     notes: sortNotes(union(a.notes, b.notes, mergeNote)),
   };
+}
+
+export function mergeJournal(
+  base: StoredState,
+  more: StoredState,
+): StoredState {
+  return mergeValidated(journal(base), journal(more));
 }
 
 // A new install has eight placeholder hives until the first server response.
@@ -333,7 +361,7 @@ export async function exchange(
     if (!account) throw new JournalConflict();
     const [row] = await tx`select revision,journal from beta_journals where account_id=${accountId}`;
     const current = row ? journal(row.journal) : undefined;
-    const merged = current ? mergeJournal(current, upload) : { ...upload, notes: sortNotes(upload.notes) };
+    const merged = current ? mergeValidated(current, upload) : { ...upload, notes: sortNotes(upload.notes) };
     if (current && !hasAdditions(merged, current))
       return { revision: row.revision as number, journal: current };
     const [saved] =

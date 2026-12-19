@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { createId, type Hive, type Site, type Point } from "./hive-state";
 import { changeHive, isArchived } from "./journal-sync";
 
-import { siteOf, standOptions, standKey } from "./site-of";
+import { sameSite, siteOf, standOptions, standKey } from "./site-of";
 export { moves, siteOf, route, locations } from "./site-of";
 
 type Suggestion = { address: string; point: Point };
@@ -125,7 +125,7 @@ export function useSite(
   });
   function assign(site: Site | null, all = false) {
     return hives.map((h) =>
-      (h.id === hive.id || (all && group.includes(h))) && JSON.stringify(siteOf(h)) !== JSON.stringify(site)
+      (h.id === hive.id || (all && group.includes(h))) && !sameSite(siteOf(h), site)
         ? changeHive(h, { kind: "move", site }, createId("move"))
         : h,
     );

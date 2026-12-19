@@ -1,5 +1,4 @@
 import ClerkKit
-import ClerkKitUI
 import SwiftUI
 
 @main struct Imker: App {

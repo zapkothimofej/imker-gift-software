@@ -12,9 +12,8 @@ extension Change {
   // Same tie-break as journal-sync.ts, including simultaneous archive / restore.
   static func precedes(_ a: Self, _ b: Self) -> Bool {
     if a.sequence != b.sequence { return a.sequence < b.sequence }
-    let hidden = ["delete", "archive"]
-    let left = hidden.contains(a.kind)
-    let right = hidden.contains(b.kind)
+    let left = a.kind == "delete" || a.kind == "archive"
+    let right = b.kind == "delete" || b.kind == "archive"
     if left != right { return right }
     return a.id.utf16.lexicographicallyPrecedes(b.id.utf16)
   }
@@ -67,7 +66,7 @@ extension Journal {
   func validated() throws -> Self {
     guard !hives.isEmpty else { throw JournalError.invalid }
     var result = self
-    var ids = Set<String>()
+    var ids = Set<String>(minimumCapacity: hives.count)
     for i in hives.indices {
       let hive = hives[i]
       guard valid(hive.id), valid(hive.name), ids.insert(hive.id).inserted else {
@@ -75,7 +74,7 @@ extension Journal {
       }
       result.hives[i].changes = try Change.checked(hive.changes, hive: true)
     }
-    var noteIDs = Set<String>()
+    var noteIDs = Set<String>(minimumCapacity: notes.count)
     for i in notes.indices {
       let note = notes[i]
       guard valid(note.id), noteIDs.insert(note.id).inserted, ids.contains(note.hiveId),
@@ -93,9 +92,11 @@ extension Journal {
     return result
   }
 
+  private static let backupDecoder = JSONDecoder()
+
   static func decodeBackup(_ data: Data) throws -> Journal {
     guard data.count <= 5_000_000 else { throw JournalError.large }
-    return try JSONDecoder().decode(Self.self, from: data).validated()
+    return try backupDecoder.decode(Self.self, from: data).validated()
   }
 
   /// A sync response must include every original, edit and attachment already saved.
@@ -103,15 +104,16 @@ extension Journal {
     let hiveIndex = Dictionary(uniqueKeysWithValues: hives.map { ($0.id, $0) })
     let noteIndex = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
     for hive in saved.hives {
-      guard let remote = hiveIndex[hive.id], remote.name == hive.name,
-        (try? Change.union(remote.changes, hive.changes)) == remote.changes
-      else { return false }
+      guard let remote = hiveIndex[hive.id], remote.name == hive.name else { return false }
+      if remote.changes == hive.changes { continue }
+      guard (try? Change.union(remote.changes, hive.changes)) == remote.changes else { return false }
     }
     for note in saved.notes {
       guard let remote = noteIndex[note.id], remote.sameOriginal(as: note),
-        note.photoCount == nil || remote.photoCount == note.photoCount,
-        (try? Change.union(remote.changes, note.changes)) == remote.changes
+        note.photoCount == nil || remote.photoCount == note.photoCount
       else { return false }
+      if remote.changes == note.changes { continue }
+      guard (try? Change.union(remote.changes, note.changes)) == remote.changes else { return false }
     }
     return true
   }

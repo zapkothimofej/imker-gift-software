@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useLayoutEffect } from "react";
+import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import {
   createId,
   type Site, type Note, type NoteAction,
@@ -54,17 +54,16 @@ export function useHiveManager(account?: WebAccount) {
     };
   }, [visible]);
   useLayoutEffect(() => {
-    if (!selectionLoaded.current) {
-      selectionLoaded.current = true;
-      try {
-        const saved = sessionStorage.getItem(selectedKey) ?? localStorage.getItem(selectedKey);
-        if (saved) {
-          select(saved);
-          return;
-        }
-      } catch { /* Selection is optional. */ }
-    }
-    if (!ready) return;
+    if (selectionLoaded.current) return;
+    selectionLoaded.current = true;
+    try {
+      const saved = sessionStorage.getItem(selectedKey) ?? localStorage.getItem(selectedKey);
+      if (saved) select(saved);
+    } catch { /* Selection is optional. */ }
+  }, [selectedKey]);
+
+  useEffect(() => {
+    if (!ready || !selectionLoaded.current) return;
     try { sessionStorage.setItem(selectedKey, hive.id); localStorage.setItem(selectedKey, hive.id); } catch { /* Selection is optional. */ }
   }, [ready, selectedKey, hive.id]);
 

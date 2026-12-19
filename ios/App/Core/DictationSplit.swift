@@ -154,7 +154,7 @@ enum DictationSplit {
       return spokenNumber(whole.isEmpty ? "ein" : whole) + ",5"
     }
     return lower.components(separatedBy: " komma ").map { word in
-      counts.firstIndex { $0.contains(Substring(word)) }.map(String.init) ?? word
+      russianValues[word].map(String.init) ?? word
     }.joined(separator: ",")
   }
 
@@ -239,18 +239,28 @@ enum DictationSplit {
     return note.prefix(1).uppercased() + note.dropFirst()
   }
 
+  private static let summarizeFiller = regex(#"[, ]+ähm?[, ]+"#)
+  private static let summarizeSpaces = regex(#" +"#)
+  private static let summarizeGreeting = regex(#"^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|здравствуйте|добрый день|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"#)
+  private static let summarizeClosing = regex(#"(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"#)
+
   static func summarize(_ text: String, selected: EntryField, today: Date = Date()) -> (done: String, next: String) {
     var clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-      .replacingOccurrences(of: #"[, ]+ähm?[, ]+"#, with: " ", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: correction.pattern, with: "", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #" +"#, with: " ", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"^(?:(?:ja also|hallo|hi|ähm?|also|okay|привет|здравствуйте|добрый день|ну)[,!.\s]+|(?:so|так)[,!.]\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
-      .replacingOccurrences(of: #"(?:[\s,]+(?:so|okay|das war(?:s|[’']s)|всё|все понятно)[.!]*)+$"#, with: "", options: [.regularExpression, .caseInsensitive])
-    for match in repeatedCount.matches(in: clean, range: clean.fullRange).reversed() {
-      let value = (clean as NSString).substring(with: match.range)
-      if let last = value.split(separator: " ").last {
-        clean = (clean as NSString).replacingCharacters(in: match.range, with: String(last))
+    clean = replace(clean, summarizeFiller, with: " ")
+    clean = replace(clean, correction, with: "")
+    clean = replace(clean, summarizeSpaces, with: " ")
+    clean = replace(clean, summarizeGreeting, with: "")
+    clean = replace(clean, summarizeClosing, with: "")
+    let repeatMatches = repeatedCount.matches(in: clean, range: clean.fullRange)
+    if !repeatMatches.isEmpty {
+      let mutable = NSMutableString(string: clean)
+      for match in repeatMatches.reversed() {
+        let value = mutable.substring(with: match.range)
+        if let last = value.split(separator: " ").last {
+          mutable.replaceCharacters(in: match.range, with: String(last))
+        }
       }
+      clean = mutable as String
     }
     let parts = split(clean.isEmpty ? text : clean, selected: selected)
     return (dated(compact(parts.done, .done), today), dated(compact(parts.next, .next), today))
@@ -261,28 +271,32 @@ enum DictationSplit {
   }
 
   static func measured(_ text: String) -> String {
-    var note = text
-    let source = note as NSString
-    for match in quantity.matches(in: note, range: note.fullRange).reversed() {
-      let amount = source.substring(with: match.range(at: 1))
-      let unit = source.substring(with: match.range(at: 2))
+    let matches = quantity.matches(in: text, range: text.fullRange)
+    guard !matches.isEmpty else { return text }
+    let mutable = NSMutableString(string: text)
+    for match in matches.reversed() {
+      let amount = mutable.substring(with: match.range(at: 1))
+      let unit = mutable.substring(with: match.range(at: 2))
       let number = spokenNumber(amount)
       let symbol = unitSymbol(unit)
-      note = (note as NSString).replacingCharacters(in: match.range, with: number + " " + symbol)
+      mutable.replaceCharacters(in: match.range, with: number + " " + symbol)
     }
-    return note
+    return mutable as String
   }
 
   static func dated(_ value: String, _ today: Date) -> String {
     guard hasRelativeDateHint(value) else { return value }
-    var result = value
-    for match in relativeDate.matches(in: value, range: value.fullRange).reversed() {
-      let phrase = (value as NSString).substring(with: match.range)
-      result = (result as NSString).replacingCharacters(in: match.range, with: resolveDate(phrase, today))
+    let matches = relativeDate.matches(in: value, range: value.fullRange)
+    guard !matches.isEmpty else { return value }
+    let mutable = NSMutableString(string: value)
+    for match in matches.reversed() {
+      let phrase = mutable.substring(with: match.range)
+      mutable.replaceCharacters(in: match.range, with: resolveDate(phrase, today))
     }
-    return result
+    return mutable as String
   }
 
+  private static let gregorian = Calendar(identifier: .gregorian)
   private static let relativePhrase = #"(?<!\p{L})(?:(?<!heute )(?<!gestern )(?<!vorgestern )(?<!am )(?<!jeden )(?<!guten )(?<!frühen )morgen|завтра|übermorgen|послезавтра|gestern|вчера|vorgestern|позавчера|(?:nächsten|kommenden|letzten|(?:nächste|kommende|letzte) woche(?: am)?) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|(?:nächste|kommende|letzte) woche|\#(ruFuture)|\#(ruPast)|на (?:следующей|прошлой) неделе во? \#(ruDay)|на следующей неделе|на прошлой неделе|\#(ruInterval) назад|(?:in|vor) (?:[0-9]{1,3}|[\p{L}]+) (?:tag(?:en)?|wochen?|monat(?:en)?)|через \#(ruInterval))"#
   private static let relativeDate = regex(relativePhrase + #"(?!\p{L}|\s*\(\d)"#)
   private static let reminder = regex(relativePhrase + #" \((\d{2}\.\d{2}\.\d{4})(?:–(\d{2}\.\d{2}\.\d{4}))?\)"#)
@@ -290,14 +304,16 @@ enum DictationSplit {
   static func visitReminder(_ text: String, anchor: Date, today: Date = .now, ru: Bool) -> String {
     guard hasRelativeDateHint(text) else { return text }
     let source = dated(text, anchor)
-    let calendar = Calendar(identifier: .gregorian)
+    let calendar = gregorian
     if calendar.isDate(anchor, inSameDayAs: today) { return source }
-    var result = source
-    for hit in reminder.matches(in: source, range: source.fullRange).reversed() {
-      let start = (source as NSString).substring(with: hit.range(at: 1))
+    let hits = reminder.matches(in: source, range: source.fullRange)
+    guard !hits.isEmpty else { return source }
+    let mutable = NSMutableString(string: source)
+    for hit in hits.reversed() {
+      let start = mutable.substring(with: hit.range(at: 1))
       var label = start
       if hit.range(at: 2).location != NSNotFound {
-        label += "–" + (source as NSString).substring(with: hit.range(at: 2))
+        label += "–" + mutable.substring(with: hit.range(at: 2))
       } else {
         for offset in 0...1 {
           let day = calendar.dateComponents([.day, .month, .year], from: calendar.date(byAdding: .day, value: offset, to: today)!)
@@ -307,15 +323,15 @@ enum DictationSplit {
           }
         }
       }
-      result = (result as NSString).replacingCharacters(in: hit.range, with: label)
+      mutable.replaceCharacters(in: hit.range, with: label)
     }
-    return result
+    return mutable as String
   }
 
   private static let weekdays = "montag dienstag mittwoch donnerstag freitag samstag sonntag понедельник вторник среду четверг пятницу субботу воскресенье".components(separatedBy: " ")
 
   private static func resolveDate(_ phrase: String, _ today: Date) -> String {
-    let calendar = Calendar(identifier: .gregorian)
+    let calendar = gregorian
     let lower = phrase.lowercased()
     let ago = lower.hasSuffix(" назад")
     var words = lower.components(separatedBy: " ")
@@ -372,15 +388,21 @@ enum DictationSplit {
         parts[i].field = parts[i + 1].field
       }
     }
-    var result: [EntryField: String] = [:]
+    var doneText = ""
+    var nextText = ""
     var previous: EntryField?
     for part in parts {
       let field = part.field ?? previous ?? selected
-      let join = field == previous ? part.separator : result[field] == nil ? "" : " "
-      result[field, default: ""] += join + part.text
+      if field == .done {
+        let join = field == previous ? part.separator : doneText.isEmpty ? "" : " "
+        doneText += join + part.text
+      } else {
+        let join = field == previous ? part.separator : nextText.isEmpty ? "" : " "
+        nextText += join + part.text
+      }
       previous = field
     }
-    return (result[.done] ?? "", result[.next] ?? "")
+    return (doneText, nextText)
   }
 }
 

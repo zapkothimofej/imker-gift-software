@@ -94,8 +94,9 @@ import SwiftUI
       while !Task.isCancelled {
         do { try await Task.sleep(for: .milliseconds(250)) } catch { break }
         guard let self else { return }
-        self.seconds = Int(instant.duration(to: .now).components.seconds)
-        if self.seconds >= 180 || !engine.isRunning {
+        let elapsed = Int(instant.duration(to: .now).components.seconds)
+        if elapsed != self.seconds { self.seconds = elapsed }
+        if elapsed >= 180 || !engine.isRunning {
           self.stop()
           return
         }

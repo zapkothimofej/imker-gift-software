@@ -1,6 +1,6 @@
 import "./note-history.css";
 import { historicalDates, extraJournalMatch } from "../lib/classify-dictation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { HiveManager } from "../hooks/use-hive-manager";
 import { previousTexts } from "../lib/journal-sync";
 import { Translation } from "./translation";
@@ -34,7 +34,68 @@ type Props = {
   create: () => void;
 };
 
-export function NoteHistory({
+function countEdits(note: Note): number {
+  const changes = note.changes;
+  if (!changes?.length) return 0;
+  let count = 0;
+  for (let i = 0; i < changes.length; i++) if (changes[i].kind === "edit") count++;
+  return count;
+}
+
+const NoteVersions = memo(function NoteVersions({
+  note,
+  original,
+  count,
+  language,
+  today,
+  t,
+  onRestore,
+}: {
+  note: Note;
+  original: Note;
+  count: number;
+  language: "de" | "ru";
+  today: Date;
+  t: Translate;
+  onRestore: (note: Note, done: string, next: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const history = useMemo(() => (open ? previousTexts(original) : []), [open, original]);
+  return (
+    <details className="versions" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        {t("Предыдущие версии", "Frühere Versionen")} ({count})
+        <Icon name="down" size={18} />
+      </summary>
+      {open &&
+        history.map((version, index) => (
+          <div key={index}>
+            <strong>{journalDate(version.at, language, today, true)}</strong>
+            {version.done && (
+              <p>
+                <span>{t("Сделано", "Erledigt")} · </span>
+                {version.done}
+              </p>
+            )}
+            {version.next && (
+              <p>
+                <span>{t("Следующий осмотр", "Nächste Durchsicht")} · </span>
+                {version.next}
+              </p>
+            )}
+            <button
+              className="restore"
+              onClick={() => onRestore(note, version.done, version.next)}
+            >
+              {t("Вернуть эту версию", "Diese Version wiederherstellen")}
+            </button>
+          </div>
+        ))}
+    </details>
+  );
+});
+
+export const NoteHistory = memo(function NoteHistory({
   manager, desktop, desktopActions, allHives, scope,
   t,
   draftText,
@@ -60,7 +121,12 @@ export function NoteHistory({
     if (searchOpen) setSearchOpen(false);
   }
   const pullStart = useRef<number | null>(null);
-  const [pull, setPull] = useState(0);
+  const pullRatio = useRef(0);
+  const pullNode = useRef<HTMLDivElement>(null);
+  const pullFrame = useRef(0);
+  const [pullState, setPullState] = useState<"idle" | "pulling" | "ready">("idle");
+  useEffect(() => () => cancelAnimationFrame(pullFrame.current), []);
+  const deferredQuery = useDeferredValue(query);
   const names = useMemo(() => new Map(manager.visible.map(hive => [hive.id, manager.displayName(hive)])),
     [manager.visible, manager.displayName]);
   const entries = inTrash
@@ -77,8 +143,8 @@ export function NoteHistory({
     }
     // Keep an edited result in place until the next search, even if the edit
     // removed the matching word. This also keeps its keyboard focus target.
-    return searchNotes(entries, query, language, today, limit, editedResult, extraJournalMatch(query, today));
-  }, [entries, query, editedResult, inTrash, language, today, limit]);
+    return searchNotes(entries, deferredQuery, language, today, limit, editedResult, extraJournalMatch(deferredQuery, today));
+  }, [entries, deferredQuery, editedResult, inTrash, language, today, limit]);
   const prevNotesRef = useRef<Note[]>([]);
   const notes = useMemo(() => {
     const prev = prevNotesRef.current;
@@ -127,9 +193,8 @@ export function NoteHistory({
   const trashRemaining = inTrash ? entries.length : 0;
   const articleList = useMemo(() => notes.map((note) => {
     const planDates = note.next && historicalDates(note.next, new Date(note.createdAt));
-    const history = note.changes?.length
-      ? previousTexts(originals.get(note.id) ?? note)
-      : [];
+    const original = originals.get(note.id) ?? note;
+    const editCount = inTrash ? 0 : countEdits(original);
     return (
       <article key={note.id}>
         {allHives && <small className="result-hive">{t("Улей", "Volk")} {names.get(note.hiveId)}</small>}
@@ -161,7 +226,7 @@ export function NoteHistory({
           <Icon name="check" size={18} />
           {t("Сохранено. Запись больше не соответствует запросу.", "Gespeichert. Der Eintrag passt nicht mehr zur Suche.")}
         </p>}
-        <Translation key={JSON.stringify([note.done, note.next])} text={[note.done, note.next]} t={t}>
+        <Translation key={note.id} text={[note.done, note.next]} t={t}>
           {([done, next]) => (
             <>
               {note.done && (
@@ -204,43 +269,18 @@ export function NoteHistory({
             {t("Восстановить", "Wiederherstellen")}
           </button>
         ) : (
-          history.length > 0 && (
-            <details className="versions">
-              <summary>
-                {t("Предыдущие версии", "Frühere Versionen")} ({history.length})
-                <Icon name="down" size={18} />
-              </summary>
-              {history.map((version, index) => (
-                <div key={index}>
-                  <strong>{journalDate(version.at, language, today, true)}</strong>
-                  {version.done && (
-                    <p>
-                      <span>{t("Сделано", "Erledigt")} · </span>{version.done}
-                    </p>
-                  )}
-                  {version.next && (
-                    <p>
-                      <span>{t("Следующий осмотр", "Nächste Durchsicht")} · </span>{version.next}
-                    </p>
-                  )}
-                  <button
-                    className="restore"
-                    onClick={() =>
-                      actionsRef.current.revise(note, {
-                        kind: "edit",
-                        done: version.done,
-                        next: version.next,
-                      })
-                    }
-                  >
-                    {t(
-                      "Вернуть эту версию",
-                      "Diese Version wiederherstellen",
-                    )}
-                  </button>
-                </div>
-              ))}
-            </details>
+          editCount > 0 && (
+            <NoteVersions
+              note={note}
+              original={original}
+              count={editCount}
+              language={language}
+              today={today}
+              t={t}
+              onRestore={(target, done, next) =>
+                actionsRef.current.revise(target, { kind: "edit", done, next })
+              }
+            />
           )
         )}
       </article>
@@ -286,19 +326,32 @@ export function NoteHistory({
         const dy = event.touches[0].clientY - pullStart.current;
         if (dy < 0 || window.scrollY > 0 || event.touches.length !== 1) {
           pullStart.current = null;
-          setPull(0);
-        } else setPull(Math.min(1, dy / 88));
+          pullRatio.current = 0;
+          setPullState("idle");
+        } else {
+          const ratio = Math.min(1, dy / 88);
+          pullRatio.current = ratio;
+          const nextState = ratio >= 1 ? "ready" : ratio > 0 ? "pulling" : "idle";
+          setPullState(prev => (prev === nextState ? prev : nextState));
+          if (!pullFrame.current) {
+            pullFrame.current = requestAnimationFrame(() => {
+              pullFrame.current = 0;
+              if (pullNode.current) pullNode.current.style.opacity = String(pullRatio.current);
+            });
+          }
+        }
       }}
-      onTouchCancel={() => { pullStart.current = null; setPull(0); }}
+      onTouchCancel={() => { pullStart.current = null; pullRatio.current = 0; setPullState("idle"); }}
       onTouchEnd={() => {
-        if (pull === 1 && manager.phase !== "syncing") manager.sync();
+        if (pullRatio.current >= 1 && manager.phase !== "syncing") manager.sync();
         pullStart.current = null;
-        setPull(0);
+        pullRatio.current = 0;
+        setPullState("idle");
       }}
       aria-label={inTrash ? t("Корзина", "Papierkorb") : t("Журнал", "Journal")}>
-      {pull > 0 && <div className="journal-pull" role="status" style={{ opacity: pull }}>
+      {pullState !== "idle" && <div ref={pullNode} className="journal-pull" role="status" style={{ opacity: pullRatio.current }}>
         <Icon name="repeat" size={18} />
-        {pull === 1 ? t("Отпустите для обновления", "Zum Aktualisieren loslassen") : t("Потяните вниз", "Zum Aktualisieren ziehen")}
+        {pullState === "ready" ? t("Отпустите для обновления", "Zum Aktualisieren loslassen") : t("Потяните вниз", "Zum Aktualisieren ziehen")}
       </div>}
       {desktop && inTrash && <header className="desktop-title"><h1>{t("Корзина", "Papierkorb")}</h1>{desktopActions}</header>}
       {inTrash ? (
@@ -390,4 +443,4 @@ export function NoteHistory({
       )}
     </section>
   );
-}
+});

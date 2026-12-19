@@ -4,8 +4,23 @@ export function moves(h: Hive) {
   return h.changes?.filter((c) => c.kind === "move") ?? [];
 }
 
-export function siteOf(h: Hive) {
-  return moves(h).at(-1)?.site ?? null;
+export function siteOf(h: Hive): Site | null {
+  const changes = h.changes;
+  if (!changes) return null;
+  for (let i = changes.length - 1; i >= 0; i--) {
+    const change = changes[i];
+    if (change.kind === "move") return change.site;
+  }
+  return null;
+}
+
+export function sameSite(a: Site | null, b: Site | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.name !== b.name || a.address !== b.address) return false;
+  if (a.point === b.point) return true;
+  if (!a.point || !b.point) return false;
+  return a.point.lat === b.point.lat && a.point.lng === b.point.lng;
 }
 
 export function route(site: Site | null) {
