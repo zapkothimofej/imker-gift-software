@@ -124,6 +124,7 @@ struct Account: View {
   @Environment(\.words) private var t
   @Environment(Store.self) private var store
   @Environment(Clerk.self) private var clerk
+  @AppStorage("dictation.elevenlabs") private var accepted = false
   @State private var login = false
   var body: some View {
     BackupForm {
@@ -156,7 +157,16 @@ struct Account: View {
               t("Jetzt synchronisieren", "Синхронизировать"),
               systemImage: "arrow.triangle.2.circlepath")
           }.disabled(store.syncing)
+          #if DEBUG
+            if let api = store.client(clerk) {
+              PremiumTest(api: api).id(api.account)
+            }
+          #endif
           SignOutButton(pending: store.pending)
+          DeleteAccount().id(store.account)
+        }
+        if accepted {
+          Button(t("Diktierzustimmung widerrufen", "Отозвать согласие на диктовку")) { accepted = false }
         }
       }.frame(maxWidth: .infinity, alignment: .leading).padding(17).card()
     }
@@ -245,10 +255,51 @@ struct Recovery: View {
   }
 }
 
+private struct DeleteAccount: View {
+  @Environment(Clerk.self) private var clerk
+  @Environment(Store.self) private var store
+  @Environment(\.words) private var t
+  @State private var confirm = false
+  @State private var busy = false
+  @State private var problem: String?
+  private struct Result: Decodable { let deleted: Bool }
+
+  var body: some View {
+    Button(t("Konto löschen", "Удалить аккаунт"), role: .destructive) { confirm = true }
+      .disabled(busy || store.syncing)
+      .alert(t("Konto endgültig löschen?", "Удалить аккаунт навсегда?"), isPresented: $confirm) {
+        Button(t.cancel, role: .cancel) {}
+        Button(t("Endgültig löschen", "Удалить навсегда"), role: .destructive) {
+          guard let api = store.client(clerk) else { return }
+          busy = true
+          Task {
+            defer { busy = false }
+            do {
+              let result: Result = try await api.call(.init(action: "delete-account-permanently"))
+              guard result.deleted else { throw APIError.invalidResponse }
+            } catch {
+              problem = t("Löschung nicht bestätigt. Prüfe deine Verbindung.", "Удаление не подтверждено. Проверьте соединение.")
+              return
+            }
+            if clerk.user?.id == api.account {
+              do { try await clerk.auth.signOut() } catch {
+                problem = t("Konto gelöscht. Bitte melde dich ab.", "Аккаунт удалён. Выйдите из приложения.")
+              }
+            }
+          }
+        }
+      } message: {
+        Text(t("Dein Konto, Journal, Fotos, Sicherungen und Zuchtdaten auf dem Server werden unwiderruflich gelöscht. Lokale Kopien und Exporte bleiben auf deinen Geräten. Sichere wichtige Daten vorher.",
+               "Аккаунт, дневник, фото, резервные копии и данные селекции на сервере будут удалены навсегда. Локальные копии и экспорт останутся на устройствах. Сохраните важные данные заранее."))
+      }.errorAlert($problem, t)
+  }
+}
+
 struct Privacy: View {
   @Environment(\.words) private var t
   var body: some View {
     List {
+      Link(t("Datenschutzerklärung", "Политика конфиденциальности"), destination: URL(string: "https://imker.thimofej.de/daten")!)
       Section(t("Journal und Konto", "Дневник и аккаунт")) {
         Text(
           t(
@@ -278,8 +329,8 @@ struct Privacy: View {
       Section(t("Konto löschen lassen", "Удаление аккаунта")) {
         Text(
           t(
-            "Schreibe uns von deiner Anmeldeadresse, um Konto und Serverdaten löschen zu lassen. Die lokalen Kopien und Sicherungen bleiben erhalten.",
-            "Для удаления аккаунта и записей на сервере напишите нам с адреса, который вы используете для входа. Местные копии останутся на устройстве."
+            "Wähle Einstellungen → Konto → Konto löschen. Bei Problemen erreichst du uns per E-Mail. Die lokalen Kopien und Sicherungen bleiben erhalten.",
+            "Выберите Настройки → Аккаунт → Удалить аккаунт. Если нужна помощь, напишите нам. Местные копии останутся на устройстве."
           ))
         Link("imkerlogbuch@gmail.com", destination: URL(string: "mailto:imkerlogbuch@gmail.com")!)
       }
@@ -287,3 +338,108 @@ struct Privacy: View {
       paper)
   }
 }
+
+#if DEBUG
+  import RevenueCat
+
+  private struct PremiumTest: View {
+    private struct Status: Decodable {
+      let key, customer: String
+      let active: Bool
+      let cancelled: Bool?
+    }
+
+    let api: JournalAPI
+    @Environment(\.words) private var t
+    @State private var plans: [RevenueCat.Package] = []
+    @State private var message = ""
+    @State private var busy = false
+    @State private var loaded = false
+    @MainActor private static var inFlight = false
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 10) {
+        Button {
+          run()
+        } label: {
+          if busy {
+            ProgressView()
+          } else {
+            Text(loaded ? t("Testabo aktualisieren", "Обновить статус подписки")
+              : t("Premium testen · kostenlos", "Проверить Premium бесплатно"))
+          }
+        }
+        if !message.isEmpty { Text(message).foregroundStyle(muted) }
+        if loaded {
+          Text(t("Testmodus · keine Abbuchung", "Тестовый режим · без списаний"))
+          ForEach(plans, id: \.identifier) { plan in
+            let duration = plan.packageType == .annual ? t("Jahr", "год") : t("Monat", "месяц")
+            Button(plan.storeProduct.localizedPriceString + " / " + duration) { run(plan) }
+              .buttonStyle(HoneyButton(size: 18, height: 48))
+          }
+          Button(t("Käufe wiederherstellen", "Восстановить покупки")) { run(restore: true) }
+        }
+      }.disabled(busy).padding(.vertical, 6)
+    }
+
+    private func status() async throws -> Status {
+      var request = API.post("premium/test")
+      guard let jwt = try await api.token() else { throw APIError.status(401) }
+      request.setValue("Bearer " + jwt, forHTTPHeaderField: "Authorization")
+      request.setValue(api.account, forHTTPHeaderField: "X-Medova-User")
+      let data = try await api.send(request)
+      return try JSONDecoder().decode(Status.self, from: data)
+    }
+
+    private func run(_ plan: RevenueCat.Package? = nil, restore: Bool = false) {
+      guard !Self.inFlight else { return }
+      Self.inFlight = true
+      busy = true
+      message = ""
+      plans = []
+      Task { @MainActor in
+        defer { busy = false; Self.inFlight = false }
+        do {
+          var state = try await status()
+          guard state.key.hasPrefix("test_") else { throw APIError.invalidResponse }
+          if !Purchases.isConfigured {
+            Purchases.configure(withAPIKey: state.key, appUserID: state.customer)
+          }
+          let sdk = Purchases.shared
+          if sdk.appUserID != state.customer { _ = try await sdk.logIn(state.customer) }
+          guard sdk.appUserID == state.customer, try await api.token() != nil
+          else { throw APIError.status(401) }
+          if restore {
+            _ = try await sdk.restorePurchases()
+            state = try await status()
+          } else if let plan, !state.active {
+            let purchase = try await sdk.purchase(package: plan)
+            if purchase.userCancelled {
+              message = t("Kauf abgebrochen.", "Покупка отменена.")
+              return
+            }
+            state = try await status()
+          }
+          loaded = true
+          if state.active {
+            message = state.cancelled == true
+              ? t("Gekündigt, bis zum Ablauf aktiv.", "Отменено, действует до конца срока.")
+              : t("Premium im Test aktiv.", "Пробная подписка активна.")
+          } else if plan != nil {
+            message = t("Noch nicht bestätigt. Bitte aktualisieren.", "Пока не подтверждено. Обновите статус.")
+          } else {
+            guard let offer = try await sdk.offerings().current,
+              let month = offer.monthly, let year = offer.annual,
+              month.storeProduct.productIdentifier == "premium_monthly",
+              year.storeProduct.productIdentifier == "premium_annual"
+            else { throw APIError.invalidResponse }
+            plans = [year, month]
+            message = t("Kein aktives Testabo.", "Нет активной пробной подписки.")
+          }
+        } catch {
+          message = t("Testshop nicht erreichbar. Erneut versuchen.", "Тестовый магазин недоступен. Повторите попытку.")
+        }
+      }
+    }
+  }
+#endif

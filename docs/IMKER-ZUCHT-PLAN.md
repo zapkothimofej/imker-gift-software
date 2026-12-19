@@ -255,3 +255,43 @@ Die Beta bleibt kostenlos. Ein eigenes Zuchtabo und ein gemeinsames Paket sind m
 Im Pilotbetrieb messen wir mit Einverständnis der Teilnehmer, wie schnell die nächste kritische Aufgabe gefunden wird, wie oft eine zweite Liste nötig bleibt, wo nachträgliche Korrekturen entstehen und ob die nächste Serie freiwillig wieder in der App geplant wird. Nach einem vollständigen Durchlauf ein konkretes Jahresangebot zeigen und die Entscheidung samt Begründung festhalten. Eine kleine Pilotgruppe liefert Hinweise, keine belastbare Marktgröße.
 
 **Nächster Planungsschritt.** Die beiden Kirchhainer Serien auf Papier durchspielen. Danach die Teilkontrolle aus dem Tagebuch und die Terminverschiebung aus Friedrichskoog als getrennte Aufgaben testen. Dabei prüfen, ob alle offenen Fälle sichtbar bleiben, jede Menge nachvollziehbar ist und die ursprüngliche Herkunft erhalten bleibt.
+
+## Entwurfsrunde · Erster Start
+
+Gewählt ist [A · Neu](entwuerfe/zucht/start-a.html) mit Wochenleiste, größerer Illustration und einer Startaktion. Sprache, Sicherung und Benachrichtigungen liegen in den Einstellungen. Die Illustration nutzt die freie Fläche, ohne mehr Text einzuführen. [Erste Varianten](entwuerfe/zucht/start.html) und [ursprünglicher App-Stand](entwuerfe/zucht/erster-start-original.png) bleiben zum Vergleich erhalten.
+
+## Entwurfsrunde · Serie planen
+
+Gewählt ist [die Planung in fünf Schritten](entwuerfe/zucht/serie-planen.html). Ausgangspunkt, Datum, Verfahren, Zuchtmutter und Menge sowie die abschließende Vorschau werden nacheinander gezeigt. Das bisherige Formular verlangte zu viele Entscheidungen gleichzeitig. Die Auswahl gilt für den Entwurf. [Ausgangsversion mit gewähltem Start](entwuerfe/zucht/start-a.html).
+
+## Entwurfsrunde · Serienansicht
+
+Gewählt ist [Variante C](entwuerfe/zucht/serie-c.html). Die aktuelle Aufgabe steht im Mittelpunkt. Zeitplan und Details haben eigene Reiter, damit weniger Text gleichzeitig sichtbar ist. [Vergleich A, B und C](entwuerfe/zucht/serie-detail.html).
+
+## Entwurfsrunde · Annahmekontrolle
+
+Das bisherige Formular zeigt zu viel auf einmal. Gewählt ist der [Entwurf in drei Schritten](entwuerfe/zucht/annahme.html). Er trennt Annahme, Ablehnung und Abschluss. Teilkontrollen bleiben bis zum Neuladen im Prototyp erhalten.
+
+## Entwurfsrunde · Umhängen
+
+Im [Entwurf für die Serienansicht](entwuerfe/zucht/umhaengen.html) genügt ein Tipp auf „Als erledigt markieren“. Die nächste Aufgabe erscheint direkt. „Rückgängig“ öffnet den letzten Schritt wieder. Der zusätzliche Dialog entfällt, weil beim Umhängen keine weiteren Angaben nötig sind.
+
+## Umsetzung der Bedienung
+
+Die gewählten Entwürfe sind in der lokalen App umgesetzt. „Heute“ zeigt die Arbeit am Stand. Das Zahnrad führt zu Sprache, Sicherung, Erinnerungen und Konto. Die Serienansicht trennt Aufgabe, Zeitplan und Details. Einfache Arbeitsschritte lassen sich direkt abhaken und bis zur nächsten Änderung zurücknehmen. Eine bereits bestätigte Arbeit lässt sich über ihren Eintrag wieder öffnen.
+
+Die Planung führt in fünf Schritten zur Vorschau. Annahme und Schlupf trennen positive Ergebnisse, Ausfälle und Abschluss. Ein Zwischenstand und ein Abschluss mit unbekanntem Rest bleiben unterschiedliche Entscheidungen. Bei einer erneuten Teilkontrolle werden die bisherigen Gesamtzahlen weitergeführt.
+
+Im Wochenplan steht die Tagesliste vor dem Tabellenvergleich. In Bestand, Standnotizen, Begattung, Zuchtbuch, Aufträgen und Auswertungen öffnen sich ergänzende Angaben bei Bedarf. Der lokale Browsertest verwendet den Beispielmodus ohne Speicherung. Er läuft mit `ardia browse script --close tests/zucht-ui.ardia.js` bei laufender App auf Port 3277.
+
+## Erweiterungen für Zucht und Betrieb
+
+Unter Einstellungen lässt sich zwischen Aufzucht, Zucht und Betrieb wechseln. Vorhandene Aufträge und Nachweise bleiben zugänglich. Eine Mutterlinie erhält eine eigene Teilserie mit gemeinsamen Anfangsterminen und getrennten Ergebnissen. Bei einer eigenen Tochter als Mutter bleibt der Bezug über den internen Schlüssel erhalten. Geänderte Termine werden vor dem Speichern angezeigt. Bereits erledigte Schritte und feste Anlieferungen bleiben stehen. Externe Kalender müssen erneut importiert werden.
+
+Die Saisonplanung verwendet die Termine der Serie als Planungsfenster. Pflegevolk und Latten sind bis zum Käfigen belegt, der Brutschrank ab dem Käfigen bis zur geplanten Anlieferung. Kästchen und Drohnenvölker werden für das eingestellte Begattungsfenster berücksichtigt. Die Lieferprognose startet mit einem veränderbaren Schätzwert von 21 Tagen nach Anlieferung. Verfügbarkeit und Lieferzusagen vor einer Abgabe prüfen.
+
+Das [BeeBreed-Importformat](https://www2.hu-berlin.de/beebreed/ZWS/do/en/import.pdf) wird für die Spalten L1A, LV1A, Z1A, NR1A, J1A und ANPAARTYP unterstützt. Der Import ordnet Kennungen einzeln zu. Die Inzuchtmodellierung setzt eine einzelne bekannte Drohnenmutter, verschiedene Drohnen und unverwandte unbekannte Vorfahren voraus. Das Elternmittel aus zwei vergleichbaren Zuchtwerten ersetzt keine Zuchtwertschätzung. Für Prüfungen dienen die [Anforderungen des D.I.B.](https://deutscherimkerbund.de/wp-content/uploads/2024/11/anforderungen-fur-die-leistungsprufung-2024-03-15.pdf) als Orientierung. Karten und Register sind Ausfüllhilfen. Eine Abnahme durch einen Verband steht aus.
+
+Unter Aufträge → Betrieb finden sich Warteliste, Prognose, Zuordnung, Kosten und Belege. Ein Beleg übernimmt beim Anlegen die aktuellen Kunden- und Absenderdaten. Vor dem Ausstellen Preise, Adressen, Steuerangaben und die betriebsweit eindeutige Nummer prüfen. Die Nummernsperre bezieht sich auf den jeweiligen Bestand. Der Ausdruck unterstützt einen einheitlichen Steuersatz oder die ausdrücklich ausgewählte Kleinunternehmerregelung. Keine E-Rechnung und keine revisionssichere Buchhaltung.
+
+Teamzugriff benötigt nach der Basistabelle die Migration [zucht-team.sql](../db/zucht-team.sql). Nur ein bereits aktiviertes Konto kann Zugriff erhalten. Lesende und schreibende Zugriffe betreffen den kompletten Zuchtstand einschließlich Geschäftsdaten. Das Teamfenster speichert separat über das geöffnete Kontofenster. Bei einer veralteten Revision wird kein Stand überschrieben. Änderungen vor dem Schließen sichern. Die lokale Datenbankprüfung ersetzt keinen Test mit zwei angemeldeten Konten.

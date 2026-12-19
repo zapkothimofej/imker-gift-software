@@ -30,6 +30,10 @@ export async function POST(request: Request) {
       cache: "no-store",
       body: JSON.stringify({
         model: "openai/gpt-4.1-mini",
+        // The confirmation names OpenAI. Do not silently fail over to another processor.
+        providerOptions: {
+          gateway: { only: ["openai"], zeroDataRetention: true, disallowPromptTraining: true },
+        },
         temperature: 0,
         max_tokens: 4096,
         messages: [

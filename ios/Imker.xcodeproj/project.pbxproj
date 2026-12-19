@@ -9,10 +9,12 @@
 /* Begin PBXBuildFile section */
 		0174C414DAB374354064DC8D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EDF1DB51BB4CD8516937E599 /* Assets.xcassets */; };
 		022485B06FF2CFA3E95AC8B7 /* Photos.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6018000101F326EDA429920 /* Photos.swift */; };
-		056A6A1891F5A2D5802CC3F4 /* ClerkKit in Frameworks */ = {isa = PBXBuildFile; productRef = E1BDCED4CF0B2D5292058678 /* ClerkKit */; };
+		056A6A1891F5A2D5802CC3F4 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = D3AB1626CA4EF795A6A2A3AB /* RevenueCat */; };
 		0CD9AE81A7FBB116C020D46F /* Inspection.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABF74893F6AC08AE0F0269BB /* Inspection.swift */; };
 		1B97A36E4816EBFCF60E46A8 /* Style.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7281B55D6DE7A95758920EBE /* Style.swift */; };
+		1BBB54AFBA6190E355652AC6 /* ClerkKitUI in Frameworks */ = {isa = PBXBuildFile; productRef = C66137A81E0F990C4CB26997 /* ClerkKitUI */; };
 		22B5F0246B2F4423BDAAF13B /* allo-license.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5D4DF3BDDA43F4CC755B24A6 /* allo-license.txt */; };
+		5721332BDD13B5CA02B04DD2 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 36F17C260EA753EBFFBDD8A4 /* PrivacyInfo.xcprivacy */; };
 		5CF393349242272402C399D4 /* Imker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461C9833AF93080C63F83E1B /* Imker.swift */; };
 		64B8079953CAFD7C5A82357D /* Backups.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC0BFDCAC79332ED56D0E92 /* Backups.swift */; };
 		68A1788A5BE50A9922C4740D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAE6201E0A66A2F06A8E98E /* Store.swift */; };
@@ -25,7 +27,7 @@
 		A75FADBFD1F65EE4B73849BD /* Translation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 716D94A4A97F92E136CC06BE /* Translation.swift */; };
 		A8FD32F8B63C0C1B2FB55C7F /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 554BCCFD8A0E36B2A630CA6C /* InfoPlist.strings */; };
 		A9C252B388FB166460D77EEB /* SpeechAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C836A0DB28CC2D14C02CAE7 /* SpeechAPI.swift */; };
-		ADD0818236E1CDB2DE12A81E /* ClerkKitUI in Frameworks */ = {isa = PBXBuildFile; productRef = C66137A81E0F990C4CB26997 /* ClerkKitUI */; };
+		ADD0818236E1CDB2DE12A81E /* ClerkKit in Frameworks */ = {isa = PBXBuildFile; productRef = E1BDCED4CF0B2D5292058678 /* ClerkKit */; };
 		AFD1B592829741F46FD962FA /* JournalSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D797BBC7D5768C298924F022 /* JournalSearch.swift */; };
 		B168902C518389137105981E /* bienenwiese.webp in Resources */ = {isa = PBXBuildFile; fileRef = FEF0FE8368805CB2F0CD6A72 /* bienenwiese.webp */; };
 		B3E881F855937754AA5F84D0 /* JournalMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4B9B596EE88C31748AC054 /* JournalMerge.swift */; };
@@ -44,6 +46,7 @@
 		1E6ABB52DB097391AA9245EA /* Journal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journal.swift; sourceTree = "<group>"; };
 		28E24A45D0D1974169EF9BE3 /* Demo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Demo.swift; sourceTree = "<group>"; };
 		2C836A0DB28CC2D14C02CAE7 /* SpeechAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechAPI.swift; sourceTree = "<group>"; };
+		36F17C260EA753EBFFBDD8A4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3DED6EA47EE07BD1FF4471BC /* DictationSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationSplit.swift; sourceTree = "<group>"; };
 		4164E124A832054E73D6F7AB /* SiteEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteEditor.swift; sourceTree = "<group>"; };
 		41D245D95A3A73132298014C /* Allo.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Allo.ttf; sourceTree = "<group>"; };
@@ -78,8 +81,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				056A6A1891F5A2D5802CC3F4 /* ClerkKit in Frameworks */,
-				ADD0818236E1CDB2DE12A81E /* ClerkKitUI in Frameworks */,
+				056A6A1891F5A2D5802CC3F4 /* RevenueCat in Frameworks */,
+				ADD0818236E1CDB2DE12A81E /* ClerkKit in Frameworks */,
+				1BBB54AFBA6190E355652AC6 /* ClerkKitUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -95,6 +99,7 @@
 				FEF0FE8368805CB2F0CD6A72 /* bienenwiese.webp */,
 				461C9833AF93080C63F83E1B /* Imker.swift */,
 				BC6B03F33C563FF0929E8A9C /* Info.plist */,
+				36F17C260EA753EBFFBDD8A4 /* PrivacyInfo.xcprivacy */,
 				B7A93A1C992B974EB47C2E5D /* Root.swift */,
 				8DE5A9A7C51C0B957CAD496E /* Core */,
 				554BCCFD8A0E36B2A630CA6C /* InfoPlist.strings */,
@@ -179,6 +184,7 @@
 			);
 			name = Imker;
 			packageProductDependencies = (
+				D3AB1626CA4EF795A6A2A3AB /* RevenueCat */,
 				E1BDCED4CF0B2D5292058678 /* ClerkKit */,
 				C66137A81E0F990C4CB26997 /* ClerkKitUI */,
 			);
@@ -209,6 +215,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				62677E7740D40733F004A3D4 /* XCRemoteSwiftPackageReference "clerk-ios" */,
+				A5B37A9180FA8D129C8B26AF /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B22D22458713FA5E6F348DEF /* Products */;
@@ -228,6 +235,7 @@
 				E6B7ED1214913C6F23B61345 /* Allo.ttf in Resources */,
 				0174C414DAB374354064DC8D /* Assets.xcassets in Resources */,
 				A8FD32F8B63C0C1B2FB55C7F /* InfoPlist.strings in Resources */,
+				5721332BDD13B5CA02B04DD2 /* PrivacyInfo.xcprivacy in Resources */,
 				22B5F0246B2F4423BDAAF13B /* allo-license.txt in Resources */,
 				B168902C518389137105981E /* bienenwiese.webp in Resources */,
 			);
@@ -285,6 +293,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Imker.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 4;
 				INFOPLIST_FILE = App/Info.plist;
@@ -367,6 +376,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Imker.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 4;
 				INFOPLIST_FILE = App/Info.plist;
@@ -470,6 +480,14 @@
 				version = 1.8.1;
 			};
 		};
+		A5B37A9180FA8D129C8B26AF /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 5.114.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -477,6 +495,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 62677E7740D40733F004A3D4 /* XCRemoteSwiftPackageReference "clerk-ios" */;
 			productName = ClerkKitUI;
+		};
+		D3AB1626CA4EF795A6A2A3AB /* RevenueCat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A5B37A9180FA8D129C8B26AF /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCat;
 		};
 		E1BDCED4CF0B2D5292058678 /* ClerkKit */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -1494,10 +1494,10 @@ test("short screens keep both actions legible, with a way back from data and mis
       }
       await page.setViewportSize({ width: 320, height: 568 });
       await page.getByRole("link",{name:"Ваши данные"}).click();
-      await page.getByRole("heading",{name:"Ваши данные в дневнике"}).waitFor();
+      await page.getByRole("heading",{name:"Политика конфиденциальности · Дневник пчеловода"}).waitFor();
       await page.locator("select").selectOption("de");
-      await page.getByRole("heading",{name:"Sicherung und Löschung"}).waitFor();
-      assert.equal(await page.locator("a[href^='mailto:']").getAttribute("href"),"mailto:imkerlogbuch@gmail.com");
+      await page.getByRole("heading",{name:"Wie lange bleiben die Daten gespeichert?"}).waitFor();
+      assert.ok(await page.locator("a[href='mailto:imkerlogbuch@gmail.com']").count() >= 1);
       await page.getByRole("link",{name:"Zur Startseite"}).click();
       await page.getByRole("link",{name:"Beispiel ansehen"}).waitFor();
       const missing = await page.goto(new URL("/alter-link-ohne-ziel", BASE_URL).href);

@@ -81,6 +81,7 @@ export default function Landing({ language }: { language: Language }) {
         <Brand language={language} />
         <div className={s.footerLinks}>
           <a href="/daten">{de ? "Deine Daten" : "Ваши данные"}</a>
+          <a href="/impressum">{de ? "Impressum" : "Сведения о поставщике"}</a>
           <a href="mailto:imkerlogbuch@gmail.com">{de ? "Kontakt" : "Связаться с нами"}</a>
         </div>
         {open}

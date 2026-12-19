@@ -1,3 +1,8 @@
+import { validateRecords } from "./records.js";
+import { validateBusiness } from "./business.js";
+import { validateSelection } from "./selection.js";
+import { validateLinks } from "./replan.js";
+import { validateSeason } from "./season.js";
 import { ru } from "./language.js";
 import { validateField } from "./field.js";
 import { validateStations } from "./stations.js";
@@ -48,7 +53,11 @@ export function validate({ series, boxes, laying, extra = {} }) {
         addDays(d, 0) === d &&
           (!i ||
             s.dates[i - 1] < d ||
-            (i === 2 && s.method === "starter" && s.dates[1] === d)),
+            (i === 2 && s.method === "starter" && s.dates[1] === d) ||
+            (i === 5 &&
+              s.checked &&
+              s.dates[4] === d &&
+              s.hatchedOn?.some((x) => x && x < d))),
       ),
     );
     check(
@@ -65,10 +74,15 @@ export function validate({ series, boxes, laying, extra = {} }) {
     check(queens.has(key) && !occupied.has(key));
     occupied.add(key);
   }
+  validateRecords(extra, series, boxes);
+  validateLinks(series);
+  validateSeason(extra, series, boxes);
   validateField(extra, series, boxes, queens);
   validateStations(extra, series, boxes);
   validateOrders(extra, series);
   validatePedigree(extra, series);
+  validateSelection(extra, series);
+  validateBusiness(extra, series, boxes);
   check(laying.every((key) => queens.has(key)));
 }
 

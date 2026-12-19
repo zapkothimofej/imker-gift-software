@@ -32,3 +32,12 @@
 .page :global(.cl-cardBox) {
   max-width: 100%;
 }
+.page details {
+  margin: 20px 0;
+  border-block: 1px solid var(--line);
+}
+.page summary {
+  padding: 16px 0;
+  font-weight: 620;
+  cursor: pointer;
+}

@@ -1,0 +1,67 @@
+{
+  "identifier": "BAC02779",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_locale": "de_DE",
+    "_storefront": "DEU",
+    "_timeRate": 0
+  },
+  "subscriptionGroups": [
+    {
+      "id": "2056EEC0",
+      "name": "Imker Logbuch Premium",
+      "localizations": [],
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "2.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "A1C633B0",
+          "introductoryOffers": [],
+          "localizations": [
+            {
+              "description": "Premium für einen Monat",
+              "displayName": "Imker Logbuch Premium · Monat",
+              "locale": "de_DE"
+            }
+          ],
+          "productID": "premium_monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Imker Logbuch Premium · Monat",
+          "subscriptionGroupID": "2056EEC0",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "19.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "A1C633B1",
+          "introductoryOffers": [],
+          "localizations": [
+            {
+              "description": "Premium für ein Jahr",
+              "displayName": "Imker Logbuch Premium · Jahr",
+              "locale": "de_DE"
+            }
+          ],
+          "productID": "premium_annual",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Imker Logbuch Premium · Jahr",
+          "subscriptionGroupID": "2056EEC0",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

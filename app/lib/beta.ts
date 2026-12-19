@@ -22,7 +22,7 @@ export function clerkClient() {
   });
 }
 
-async function webAccount(userId: string, address: string) {
+async function webAccount(userId: string, address: string, stillActive: () => Promise<boolean>) {
   const sql = database();
   const email = address.trim().toLowerCase();
   // A refresh should be read-only. Never attach a journal by email alone,
@@ -31,11 +31,17 @@ async function webAccount(userId: string, address: string) {
     where clerk_user_id=${userId} and email=${email}`;
   if (existing?.activated_at) return { id: existing.id as string, email };
   try {
-    const [account] = await sql`insert into beta_accounts(email,platform,clerk_user_id,activated_at)
-      values(${email},'web',${userId},now())
-      on conflict(clerk_user_id) do update set activated_at=coalesce(beta_accounts.activated_at,now())
-      where beta_accounts.email=excluded.email returning id`;
-    return account ? { id: account.id as string, email } : null;
+    // A second device may have authenticated just before deletion. Serialize only
+    // provisioning and deletion, then recheck its session before creating a row.
+    return await sql.begin(async tx => {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+      if (!await stillActive()) return null;
+      const [account] = await tx`insert into beta_accounts(email,platform,clerk_user_id,activated_at)
+        values(${email},'web',${userId},now())
+        on conflict(clerk_user_id) do update set activated_at=coalesce(beta_accounts.activated_at,now())
+        where beta_accounts.email=excluded.email returning id`;
+      return account ? { id: account.id as string, email } : null;
+    });
   } catch (error) {
     if (error instanceof postgres.PostgresError && error.code === "23505") return null;
     throw error;
@@ -54,6 +60,13 @@ export async function activate(
   return seat ? { id: seat.id as string, email: seat.email as string } : null;
 }
 
+// A signed token can outlive the account on another device. Only a missing
+// identity is a sign-out. Network and provider failures must stay retryable.
+function missingIdentity(error: unknown) {
+  if (error instanceof Error && "status" in error && error.status === 404) return null;
+  throw error;
+}
+
 export async function authorize(
   request: Request,
   platform: string,
@@ -69,13 +82,13 @@ export async function authorize(
   const identity = state.toAuth();
   if (!identity?.userId || !identity.sessionId || identity.actor)
     return { status: 401 };
-  const userId = identity.userId;
+  const { userId, sessionId } = identity;
   const [user, session] = await Promise.all([
-    clerk.users.getUser(userId),
-    clerk.sessions.getSession(identity.sessionId),
+    clerk.users.getUser(userId).catch(missingIdentity),
+    clerk.sessions.getSession(sessionId).catch(missingIdentity),
   ]);
   if (
-    session.status !== "active" ||
+    !user || !session || session.status !== "active" ||
     session.userId !== userId ||
     user.banned ||
     user.locked
@@ -83,10 +96,24 @@ export async function authorize(
     return { status: 401 };
   const email = user.primaryEmailAddress;
   if (email?.verification?.status !== "verified") return { status: 403 };
-  if (platform === "web" && (remove || request.headers.get("x-medova-user") !== userId))
+  if (platform === "web" && request.headers.get("x-medova-user") !== userId)
     return { status: 403 };
+  // Never create a journal or attach one by email when deleting a shared account.
+  if (platform === "web" && remove) {
+    if (request.headers.get("x-confirm-account-deletion") !== userId) return { status: 403 };
+    const sql = database();
+    await sql.begin(async tx => {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+      await tx`delete from beta_accounts where clerk_user_id=${userId}`;
+      await clerk.users.deleteUser(userId);
+    });
+    return { status: 200 };
+  }
   const seat = platform === "web"
-    ? await webAccount(userId, email.emailAddress)
+    ? await webAccount(userId, email.emailAddress, async () => {
+        const current = await clerk.sessions.getSession(sessionId).catch(missingIdentity);
+        return current?.status === "active" && current.userId === userId;
+      })
     : await activate(userId, email.emailAddress, platform);
   if (!seat) return { status: 403 };
   if (remove) {

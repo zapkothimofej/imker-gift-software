@@ -2,6 +2,9 @@ name: Imker
 options:
   developmentLanguage: de
 packages:
+  RevenueCat:
+    url: https://github.com/RevenueCat/purchases-ios-spm.git
+    exactVersion: 5.114.0
   Clerk:
     url: https://github.com/clerk/clerk-ios.git
     exactVersion: 1.8.1
@@ -11,7 +14,16 @@ targets:
     platform: iOS
     deploymentTarget: "17.0"
     sources: [App]
+    entitlements:
+      path: Imker.entitlements
+      properties:
+        com.apple.developer.applesignin:
+          - Default
+        com.apple.developer.associated-domains:
+          - webcredentials:clerk.imker.thimofej.de
     dependencies:
+      - package: RevenueCat
+        product: RevenueCat
       - package: Clerk
         product: ClerkKit
       - package: Clerk

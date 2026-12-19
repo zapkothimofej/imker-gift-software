@@ -88,7 +88,8 @@ export function parseKey(key) {
   m = /^m:(\S[^\n\r]{0,79})$/.exec(s);
   return m ? { m: m[1] } : null;
 }
-const motherKeyOf = (s) =>
+const motherKeyOf = (s) => s?.source || motherLabel(s);
+const motherLabel = (s) =>
   String(s?.m ?? "").trim() ? `m:${String(s.m).trim()}` : "";
 
 /* ---------- Prüfung ---------- */

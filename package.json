@@ -12,6 +12,7 @@
     "test": "node --test tests/smoke.test.mjs",
     "test:ui": "npm run build && node --test tests/ui.test.mjs",
     "test:all": "npm test && npm run test:logic && npm run test:ui",
+    "test:native-deletion": "node --env-file-if-exists=.env.local --test tests/native-deletion.test.mjs",
     "test:beta": "sh tests/run-beta.sh",
     "icons": "node scripts/build-icons.mjs",
     "covers": "node scripts/build-share-covers.mjs",

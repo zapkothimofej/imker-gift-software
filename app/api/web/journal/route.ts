@@ -11,6 +11,10 @@ export async function POST(request: Request) {
     const raw = await request.text();
     if (Buffer.byteLength(raw) > 4_000_000) return reply(413);
     const body = JSON.parse(raw);
+    if (body?.action === "delete-account-permanently") {
+      const { status } = await authorize(request, "web", true);
+      return reply(status, { deleted: status === 200 });
+    }
     const { seat, status } = await authorize(request, "web");
     if (!seat) return reply(status);
     const sql = database();

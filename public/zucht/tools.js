@@ -501,7 +501,12 @@ export function reports(root, ctx, s) {
         }).join("") +
         "</div>"
       : "");
-  listen(root, "print", () => window.print());
+  listen(root, "print", () => {
+    const closed = [...root.querySelectorAll("details:not([open])")];
+    closed.forEach((el) => (el.open = true));
+    window.print();
+    closed.forEach((el) => (el.open = false));
+  });
   listen(root, "csv", () => {
     const csv = [headers, ...calc]
       .map((r) =>
@@ -526,46 +531,44 @@ export function reports(root, ctx, s) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   });
 }
-export function weekReport(root, ctx, monday, stages) {
+export function weekReport(root, ctx, monday, stages, extraTasks, excluded) {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  root.innerHTML =
-    (ru
-      ? '<div class="week-table"><table><thead><tr><th>Серия</th>'
-      : '<div class="week-table"><table><thead><tr><th>Serie</th>') +
-    dates.map((d) => "<th>" + fmt(d).slice(0, 5) + "</th>").join("") +
-    "</tr></thead><tbody>" +
-    ctx.series
-      .filter((s) => !s.archived)
-      .map(
-        (s) =>
-          "<tr><th>" +
-          s.id +
-          " · " +
-          esc(s.m) +
-          "</th>" +
-          dates
-            .map(
-              (d) =>
-                "<td>" +
-                s.dates
-                  .map((date, i) =>
-                    date === d && i >= (s.skip || 0)
-                      ? '<button data-action="work(' +
-                        s.id +
-                        "," +
-                        i +
-                        ')">' +
-                        (s.done[i] ? "✓ " : "") +
-                        stages[i] +
-                        "</button>"
-                      : "",
-                  )
-                  .join("") +
-                "</td>",
-            )
-            .join("") +
-          "</tr>",
-      )
-      .join("") +
-    "</tbody></table></div>";
+  const series = ctx.series.filter((s) => !s.archived);
+  function entries(s, d) {
+    return s.dates.flatMap((date, i) =>
+      date === d && !excluded(s, i) ? [i] : [],
+    );
+  }
+  const action = (s, i, compact) =>
+    `<button data-action="go(0,${s.id},0,${i})">${s.done[i] ? "✓ " : ""}${stages[i]}${compact ? "" : `<small>${ru ? "Серия" : "Serie"} ${s.id} · ${esc(s.m)}</small>`}</button>`;
+  const agenda = dates
+    .map((d) => {
+      const tasks = series.flatMap((s) =>
+        entries(s, d).map((i) => action(s, i, false)),
+      );
+      for (const task of extraTasks.filter((t) => t.date === d))
+        tasks.push(
+          `<button data-action="${esc(task.action)}">${esc(task.title)}</button>`,
+        );
+      return tasks.length ? `<h3>${fmt(d)}</h3>${tasks.join("")}` : "";
+    })
+    .join("");
+  root.innerHTML = `<div class="agenda">${agenda || (ru ? "На этой неделе задач нет." : "Diese Woche gibt es keine Aufgaben.")}</div>
+  <details><summary>${ru ? "Сравнить серии" : "Serien vergleichen"}</summary>
+  <div class="week-table"><table><thead><tr><th>${ru ? "Серия" : "Serie"}</th>${dates.map((d) => "<th>" + fmt(d).slice(0, 5) + "</th>").join("")}</tr></thead>
+  <tbody>${series
+    .map(
+      (s) =>
+        `<tr><th>${s.id} · ${esc(s.m)}</th>${dates
+          .map(
+            (d) =>
+              "<td>" +
+              entries(s, d)
+                .map((i) => action(s, i, true))
+                .join("") +
+              "</td>",
+          )
+          .join("")}</tr>`,
+    )
+    .join("")}</tbody></table></div></details>`;
 }

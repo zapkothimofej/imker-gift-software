@@ -63,6 +63,9 @@ struct JournalAPI {
     guard let jwt = try await token(), !jwt.isEmpty else { throw APIError.status(401) }
     request.setValue("Bearer " + jwt, forHTTPHeaderField: "Authorization")
     request.setValue(account, forHTTPHeaderField: "X-Medova-User")
+    if command.action == "delete-account-permanently" {
+      request.setValue(account, forHTTPHeaderField: "X-Confirm-Account-Deletion")
+    }
     request.setValue("1", forHTTPHeaderField: "X-Journal-Sites")
     let encoder = JSONEncoder()
     encoder.outputFormatting = .withoutEscapingSlashes

@@ -1,0 +1,42 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Standort · Imker Logbuch</title>
+<style>
+@font-face{font-family:Allo;src:url(../../app/fonts/allo-variable.woff2)}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui;color:var(--foreground,#524a40)}article{max-width:393px;margin:auto}nav,aside,header,section{display:flex;align-items:center;gap:7px}nav,aside{justify-content:center;margin:8px 0;flex-wrap:wrap}button,select,input{font:inherit;color:inherit;border:0;border-radius:16px;background:#fffefa;padding:12px;cursor:pointer}nav button,select,aside button{background:var(--secondary,#eeeae3);padding:8px 13px}nav .on{background:#392616;color:white}
+main{font:17px/1.35 Allo,system-ui;font-variation-settings:"ROND" 50;color:#392616;background:#faf7ef;border:1px solid #e5dfd1;border-radius:26px;padding:20px;height:740px;overflow:auto;display:flex;flex-direction:column;gap:13px}main>*{flex:none}header{justify-content:space-between;font-size:23px;font-weight:650}small{display:block;color:#716353;font-size:14px;font-weight:450;margin-top:3px}main button,input{box-shadow:0 0 0 1px #e5dfd1 inset;min-height:48px;font-weight:570}input{width:100%;margin-top:5px;cursor:text}label{font-size:15px;font-weight:600}section>*{flex:1}button:disabled{opacity:.5;cursor:default}.save{background:#ffc044;margin-top:auto;box-shadow:none;min-height:54px}.row{text-align:left;padding:15px}.row:after{content:'›';float:right;margin-top:-28px;font-size:22px}.link{background:none;color:#90480c;box-shadow:none}.map{position:relative;overflow:hidden;height:205px;background:#e5eaca;padding:0;width:100%}.map svg{width:100%;height:100%;display:block}.pin{position:absolute;background:#ac4c12;width:25px;height:25px;border:4px solid white;box-shadow:0 2px 6px #0004;border-radius:50% 50% 0;transform:translate(-50%,-100%) rotate(45deg)}.ok{color:#386340;font-weight:600}footer{text-align:center;font-size:12px}
+</style>
+<article><nav></nav><main></main><aside><select aria-label="GPS simulieren"><option>GPS ± 6 m</option><option>GPS ± 320 m</option><option>Zugriff verweigert</option></select><button onclick="reset()">Neu starten</button></aside><footer>Simulation · GPS, Karte und Route · keine Speicherung nach Neuladen</footer></article>
+<script>
+const main=document.querySelector('main'),nav=document.querySelector('nav'),mode=document.querySelector('select')
+let v=0,d,saved,screen,msg,show,seq=0
+function reset(){saved=null;edit()}
+function edit(){seq++;d=saved?{...saved}:{name:'',addr:'',p:null};screen='edit';msg='';show=false;render()}
+function btn(title,action,cl=''){return '<button class="'+cl+'" onclick="'+action+'">'+title+'</button>'}
+function esc(s){return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')}
+function render(){
+nav.innerHTML=['A · Ort','B · Karte','C · Stand'].map((n,i)=>btn(n,'v='+i+';render()',v===i?'on':'')).join('')
+let head='<header>Standort · Volk 7'+btn('×','back()','link')+'</header>'
+if(screen==='detail'){main.innerHTML='<header>Volk 7</header>'+(saved?'<b>'+esc(saved.name)+'</b>'+esc(saved.addr)+(saved.p?map(saved.p,false)+btn('Route zum Stand','route()','save'):'')+btn('Standort bearbeiten','edit()'):btn('Standort hinzufügen','edit()'));return}
+let fields='<label>Name des Stands (Pflichtfeld)<input maxlength="100" placeholder="z. B. Obstwiese" value="'+esc(d.name)+'" oninput="d.name=this.value;valid()"></label><label>Adresse (optional)<input placeholder="Straße oder Anfahrt" value="'+esc(d.addr)+'" oninput="d.addr=this.value"></label>'
+let existing=btn('Obstwiese übernehmen<small>4 Völker · Punkt gespeichert</small>','choose()','row')
+let gps=btn(d.p?'Neu messen':'Hier bin ich','locate()')
+let controls='<section>'+gps+(v===1?'':btn(show?'Karte schließen':'Karte öffnen','show=!show;render()'))+'</section>'
+let pos=(msg?'<div role="status">'+msg+'</div>':'')+(d.p?'<div class="ok">'+d.p.label+'<small>Der Punkt ist das Ziel für die Route.</small></div>':'')
+let m=(v===1||show)?map(d.p,true):''
+main.innerHTML=head+[
+'<div>Stehst du am Bienenstand?<small>Übernimm deine Position oder setze den Punkt auf der Karte.</small></div>'+controls+pos+m+fields+existing,
+m+controls+pos+fields+existing,
+'<b>Vorhandenen Stand übernehmen</b>'+existing+'<b>Oder eigenen Standort eintragen</b>'+fields+controls+pos+m
+][v]+(d.p?btn('Punkt entfernen','clearPin()','link'):'')+'<button class="save" onclick="save()">Für Volk 7 speichern</button>'
+valid()
+}
+function valid(){main.querySelector('.save').disabled=!d.name.trim()||msg==='Position wird ermittelt …'}
+function map(p,active){return '<button class="map" aria-label="Karte" '+(active?'onclick="pin(event,this)"':'style="pointer-events:none" tabindex="-1"')+'><svg viewBox="0 0 350 205" preserveAspectRatio="none"><path fill="#bdd5ad" d="M0 0H175L110 70 0 115ZM350 120L230 205H350Z"/><path stroke="#b1d5dc" fill="none" stroke-width="12" d="M230 -5Q100 75 174 133T145 220"/><path fill="none" stroke="white" stroke-width="8" d="M-5 158L135 96 233 83 360 12M233 83L285 216"/><text x="24" y="58" fill="#627959" font-size="13">Hainholz</text><text x="21" y="175" fill="#716353" font-size="13">Mühlweg</text></svg>'+(p?'<i class="pin" style="left:'+p.x+'%;top:'+p.y+'%"></i>':'')+'</button>'+(active?'<small>Tippe auf die Karte, um den Punkt zu setzen.</small>':'')}
+function pin(e,el){let r=el.getBoundingClientRect();seq++;msg='';d.p={x:e.detail?100*(e.clientX-r.left)/r.width:50,y:e.detail?100*(e.clientY-r.top)/r.height:50,label:'Auf der Karte gesetzt'};render()}
+function clearPin(){seq++;msg='';d.p=null;render()}
+function choose(){seq++;msg='';d={name:'Obstwiese',addr:'Mühlweg',p:{x:36,y:51,label:'Punkt von Obstwiese übernommen'}};show=true;render()}
+function locate(){let id=++seq,i=mode.selectedIndex;msg='Position wird ermittelt …';render();setTimeout(()=>{if(id!==seq)return;msg=['','GPS nur auf ± 320 m genau. Setze den Punkt selbst oder miss erneut.','Kein Zugriff. Setze den Punkt auf der Karte oder speichere nur den Namen.'][i];if(!i)d.p={x:64,y:43,label:'GPS · auf etwa 6 m genau'};show=true;render()},500)}
+function back(){seq++;screen='detail';render()}
+function save(){saved={...d};back()}
+function route(){main.innerHTML='<header>Route zu '+esc(saved.name)+'</header>'+map(saved.p,false)+'<small>Ziel in der Karten-App · Simulation</small>'+btn('Zurück','back()')}
+reset()
+</script></html>

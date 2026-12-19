@@ -1,3 +1,19 @@
+import { organize } from "./workspace.js";
+import { records } from "./records.js";
+import { openTeam } from "./team.js";
+import { business } from "./business.js";
+import { selection } from "./selection.js";
+import { season, seasonConflicts } from "./season.js";
+import { shiftOpen, totalLoss, relatedSeries } from "./replan.js";
+import { originOf } from "./pedigree.js";
+import { gear, scene, art, symbol, frame } from "./art.js";
+import {
+  planFlow,
+  countFlow,
+  groupContent,
+  quantityFlow,
+  dateFlow,
+} from "./flows.js";
 import { ru, switchLanguage, noun } from "./language.js";
 import { stations, stationTasks } from "./stations.js";
 import { orders, orderTasks, reserved } from "./orders.js";
@@ -14,6 +30,18 @@ import { fieldBook, equipment, reports, weekReport } from "./tools.js";
 let extra, undoData;
 document.documentElement.lang = ru ? "ru" : "de";
 if (ru) document.title = "Вывод маток";
+const shared = new URLSearchParams(location.search).has("team");
+let onTeamEdit;
+let profile = 2;
+try {
+  if (!shared && !new URLSearchParams(location.search).has("beispiel"))
+    profile = Number(localStorage.getItem("imker-zucht:view") ?? 2);
+} catch {}
+function setProfile(value) {
+  profile = value;
+  if (!demo && !shared) localStorage.setItem("imker-zucht:view", String(value));
+  draw();
+}
 const demo = new URLSearchParams(location.search).has("beispiel");
 function sample() {
   const dates = planDates(addDays(localDay(), -12), "start");
@@ -60,6 +88,10 @@ function modulePage(kind, id = 0, num = 0) {
     ru ? "Отчёты" : "Berichte",
     ru ? "Данные нуклеуса" : "Kästchendaten",
     ru ? "План недели" : "Wochenplan",
+    ru ? "Сезон" : "Saisonplanung",
+    ru ? "Продажи" : "Betrieb",
+    ru ? "Документы" : "Nachweise",
+    ru ? "Подбор пар" : "Anpaarungsplanung",
   ][kind];
   page(
     title,
@@ -72,6 +104,10 @@ function modulePage(kind, id = 0, num = 0) {
   );
   const root = app.querySelector("#module");
   const ctx = {
+    ru,
+    go,
+    present: (sid = id) => organize(root, kind, ctx, sid, icon),
+    origin: (key) => originOf(extra.pedigree, series, key),
     series,
     boxes,
     laying,
@@ -83,10 +119,20 @@ function modulePage(kind, id = 0, num = 0) {
       extra.orders?.orders.some((o) => o.handed && o.reserved.includes(k)),
     save: (text, photo) => {
       journal(text, kind === 5 ? 0 : id, photo);
-      if (kind === 2) {
+      if (kind === 7) {
         try {
           persist();
-          orders(root, ctx);
+        } catch (err) {
+          failure(err);
+        }
+        return;
+      }
+      if (kind === 2 || kind === 8) {
+        try {
+          persist();
+          if (kind === 8) business(root, ctx, id);
+          else orders(root, ctx);
+          groupContent(root, kind);
         } catch (err) {
           failure(err);
         }
@@ -110,7 +156,32 @@ function modulePage(kind, id = 0, num = 0) {
       ctx,
       addDays(day, -((new Date(day).getUTCDay() + 6) % 7)),
       stages,
+      otherTasks(),
+      taskExcluded,
     );
+  if (kind === 7) season(root, ctx, id);
+  if (kind === 8) business(root, ctx, id);
+  if (kind === 9)
+    records(
+      root,
+      { ...ctx, mothers, go: (sid, n) => go(5, 9, sid, n) },
+      id,
+      num,
+    );
+  if (kind === 10) selection(root, ctx);
+  if (kind === 2)
+    root.insertAdjacentHTML(
+      "beforebegin",
+      row(
+        2,
+        ru ? "Управление" : "Betrieb",
+        ru ? "Очередь и финансы" : "Warteliste, Lieferplanung und Belege",
+        "go(5,8)",
+      ),
+    );
+
+  groupContent(root, kind);
+  if (kind === 9 || kind === 10) ctx.present();
 }
 function otherTasks() {
   return [
@@ -166,7 +237,7 @@ function QR() {
     );
 }
 function undo() {
-  if (demo || !undoData) return;
+  if (shared || demo || !undoData) return;
   try {
     saveState(JSON.parse(undoData), revision);
     location.reload();
@@ -257,9 +328,14 @@ const openStep = (s) =>
 let series, boxes, laying, tab, day, filter, stock, trail, editValue;
 let revision = 0,
   previous;
-function start() {
+function start(teamState, notify) {
+  onTeamEdit = notify;
   try {
-    const saved = demo ? { data: sample(), revision: 0 } : loadState();
+    const saved = shared
+      ? { data: teamState, revision: 0 }
+      : demo
+        ? { data: sample(), revision: 0 }
+        : loadState();
     const data = saved?.data ?? { series: [], boxes: [], laying: [] };
     validate(data);
     revision = saved?.revision ?? 0;
@@ -280,7 +356,7 @@ function start() {
     series = data.series;
     boxes = data.boxes;
     laying = new Set(data.laying);
-    mothers.push(...new Set(series.map((s) => s.m)));
+    mothers.push(...new Set(series.filter((s) => !s.source).map((s) => s.m)));
     tab = filter = stock = 0;
     day = localDay();
     trail = [];
@@ -317,9 +393,21 @@ function persist() {
   const next = JSON.stringify(data);
   if (next === previous) return;
   validate(data);
-  if (!demo) revision = saveState(data, revision);
-  undoData = previous;
+  if (shared) onTeamEdit(data);
+  else if (!demo) revision = saveState(data, revision);
+  const issued = extra.business?.docs?.filter((doc) => doc.issue).length || 0;
+  undoData =
+    issued &&
+    issued !==
+      (JSON.parse(previous).extra?.business?.docs?.filter((doc) => doc.issue)
+        .length || 0)
+      ? null
+      : previous;
   previous = next;
+  if (lastStep) {
+    if (lastStep.snapshot) lastStep = null;
+    else lastStep.snapshot = previous;
+  }
 }
 function row(i, t, s, a) {
   return (
@@ -361,6 +449,8 @@ function go(...args) {
   draw();
 }
 function back() {
+  if (app.querySelector("#module")?.previousStep?.()) return;
+  if (app.querySelector("#planning")?.previousStep?.()) return;
   trail.pop();
   draw();
 }
@@ -371,6 +461,8 @@ function switchTab(i) {
   draw();
 }
 function page(title, sub, body) {
+  app.classList.remove("planning");
+
   let dock = app.querySelector("nav");
   if (!dock) {
     app.innerHTML =
@@ -410,11 +502,19 @@ function page(title, sub, body) {
     "</small></div>" +
     (trail.length
       ? ""
-      : (ru
-          ? '<button class="icon" aria-label="Запланировать серию" data-action="go(1)">'
-          : '<button class="icon" aria-label="Serie planen" data-action="go(1)">') +
-        icon(8) +
-        "</button>");
+      : !tab
+        ? '<button class="icon" aria-label="' +
+          (ru ? "Настройки" : "Einstellungen") +
+          '" data-action="go(6)">' +
+          gear +
+          "</button>"
+        : tab === 2
+          ? ""
+          : (ru
+              ? '<button class="icon" aria-label="Запланировать серию" data-action="go(1)">'
+              : '<button class="icon" aria-label="Serie planen" data-action="go(1)">') +
+            icon(8) +
+            "</button>");
   const section = app.querySelector("section");
   section.innerHTML =
     (demo
@@ -422,6 +522,11 @@ function page(title, sub, body) {
         ? '<a class="account-link" href="./index.html">Выйти из примера · Без сохранения</a>'
         : '<a class="account-link" href="./index.html">Beispiel beenden · Ohne Speicherung</a>'
       : "") + body;
+  if (shared)
+    section
+      .querySelectorAll('a[href^="/zucht/konto"],[data-action="go(6)"]')
+      .forEach((el) => el.remove());
+  if (shared) app.querySelector('header [data-action="go(6)"]')?.remove();
   if (demo)
     section
       .querySelectorAll(
@@ -434,6 +539,16 @@ function page(title, sub, body) {
       url.searchParams.set("lang", "ru");
       link.href = url.href;
     }
+  if (profile < 2 && !extra.orders && !extra.business)
+    section
+      .querySelectorAll('[data-action="go(5,2)"],[data-action^="go(5,8,"]')
+      .forEach((el) => el.remove());
+  if (profile === 0 && !extra.records && !extra.selection)
+    section
+      .querySelectorAll(
+        '[data-action^="go(5,9"],[data-action^="go(5,10"],[data-action^="go(5,3"]',
+      )
+      .forEach((el) => el.remove());
   section.scrollTop = 0;
   dock.dataset.travel = dock.dataset.view ? "245" : "0";
   dock.dataset.view = keys[tab];
@@ -454,7 +569,9 @@ function draw() {
   }
   if (trail.length) {
     const [view, ...args] = trail.at(-1);
-    return [detail, plan, mother, queen, box, modulePage][view](...args);
+    return [detail, plan, mother, queen, box, modulePage, settings][view](
+      ...args,
+    );
   }
   if (!tab) return today();
   if (tab === 1) return list();
@@ -474,7 +591,7 @@ function task(s, i) {
       s.m +
       " · " +
       date(s.dates[i]),
-    "work(" + s.id + "," + i + ")",
+    "go(0," + s.id + ",0," + i + ")",
   );
 }
 function today() {
@@ -525,25 +642,18 @@ function today() {
       })
       .join("") +
     "</div>";
-  body =
-    '<button class="lang" data-action="switchLanguage()">' +
-    (ru ? "Deutsch" : "Русский") +
-    "</button>" +
-    body;
+  const other = otherTasks();
   const current = events.filter((e) => e.d === day),
     late = events.filter((e) => e.d < now && !e.s.done[e.i]);
   const lead = current.find((e) => !e.s.done[e.i]);
-  if (!series.length)
+  if (!series.length && !extra.orders)
     body +=
-      (ru
-        ? '<div class="hero"><div class="label">Вывод маток'
-        : '<div class="hero"><div class="label">Imker Zucht') +
-      bee +
-      (ru
-        ? '</div><p>Начните с даты прививки личинок или согласованной даты доставки на случной пункт.</p></div><button class="primary" data-action="go(1)">Запланировать первую серию '
-        : '</div><p>Plane deine erste Serie vom Umlarven oder einem festen Belegstellentermin aus.</p></div><button class="primary" data-action="go(1)">Erste Serie planen ') +
-      icon(4) +
-      "</button>";
+      '<div class="welcome">' +
+      scene +
+      '<button class="primary" data-action="go(1)">' +
+      icon(8) +
+      (ru ? "Запланировать первую серию" : "Erste Serie planen") +
+      "</button></div>";
   else if (lead) {
     const { s, i } = lead;
     body +=
@@ -571,14 +681,14 @@ function today() {
               : "Annahme noch offen"
         : s.n +
           (ru ? noun(s.n, " мисочка", " мисочки", " мисочек") : " Näpfchen")) +
-      '</p></div><button class="primary" data-action="work(' +
+      '</p></div><button class="primary" data-action="go(0,' +
       s.id +
-      "," +
+      ",0," +
       i +
       (ru ? ')">Открыть задачу ' : ')">Aufgabe öffnen ') +
       icon(4) +
       "</button>";
-  } else if (!current.length)
+  } else if (!current.length && !other.some((t) => t.date === day))
     body += ru
       ? "<p>На этот день задач нет.</p>"
       : "<p>Für diesen Tag ist keine Aufgabe eingetragen.</p>";
@@ -588,8 +698,34 @@ function today() {
     .join("");
   if (day === now && late.length)
     body +=
-      (ru ? "<h3>Просрочено</h3>" : "<h3>Überfällig</h3>") +
-      late.map((e) => task(e.s, e.i)).join("");
+      "<details " +
+      (late.length < 4 ? "open" : "") +
+      "><summary>" +
+      (ru ? "Просрочено" : "Überfällig") +
+      " · " +
+      late.length +
+      "</summary>" +
+      late.map((e) => task(e.s, e.i)).join("") +
+      "</details>";
+  const todo = other.filter(
+    (t) => t.date === day || (day === now && t.date < now),
+  );
+  if (todo.length)
+    body +=
+      "<h3>" +
+      (ru ? "Другие задачи" : "Weitere Aufgaben") +
+      "</h3>" +
+      todo
+        .map((t) =>
+          row(
+            0,
+            esc(t.title),
+            (t.date < now ? (ru ? "Просрочено · " : "Überfällig · ") : "") +
+              date(t.date),
+            t.action,
+          ),
+        )
+        .join("");
   const upcoming = events
     .filter((e) => e.d > day && !e.s.done[e.i])
     .slice(0, 3);
@@ -597,27 +733,50 @@ function today() {
     body +=
       (ru ? "<h3>Далее</h3>" : "<h3>Als Nächstes</h3>") +
       upcoming.map((e) => task(e.s, e.i)).join("");
-  body += ru
-    ? '<div class="notice">Сохранено на устройстве · Синхронизация по запросу</div><a class="account-link" href="/zucht/konto">Синхронизация</a><button class="secondary" data-action="backup()">Скачать резервную копию</button>'
-    : '<div class="notice">Lokal gespeichert · Abgleich auf Wunsch</div><a class="account-link" href="/zucht/konto">Geräte abgleichen</a><button class="secondary" data-action="backup()">Sicherung herunterladen</button>';
-  const todo = otherTasks().filter((t) => day === now || t.date === day);
-  if (todo.length)
-    body = body.replace(
-      ru ? '<div class="notice">Сохранено' : '<div class="notice">Lokal',
-      (ru ? "<h3>Другие задачи</h3>" : "<h3>Weitere Aufgaben</h3>") +
-        todo
-          .map((t) =>
-            row(
-              0,
-              esc(t.title),
-              (t.date < now ? (ru ? "Просрочено · " : "Überfällig · ") : "") +
-                date(t.date),
-              t.action,
-            ),
-          )
+  if (day === now) {
+    const coming = other.filter((t) => t.date > now);
+    if (coming.length)
+      body +=
+        "<details><summary>" +
+        (ru ? "Предстоящие задачи" : "Weitere Termine") +
+        " · " +
+        coming.length +
+        "</summary>" +
+        coming
+          .map((t) => row(0, esc(t.title), date(t.date), t.action))
           .join("") +
-        (ru ? '<div class="notice">Сохранено' : '<div class="notice">Lokal'),
-    );
+        "</details>";
+  }
+  if (series.length || extra.tasks.length || extra.orders)
+    body += row(0, ru ? "План недели" : "Wochenplan", "", "go(5,6)");
+  page(
+    day === now ? names[0] : date(day, { weekday: "long" }),
+    date(day, { day: "numeric", month: "long", year: "numeric" }),
+    body,
+  );
+}
+function settings() {
+  let body = row(
+    0,
+    ru ? "Язык" : "Sprache",
+    ru ? "Русский → Deutsch" : "Deutsch → Русский",
+    "switchLanguage()",
+  );
+  body =
+    "<h3>" +
+    (ru ? "Вид приложения" : "Ansicht") +
+    "</h3>" +
+    segments(
+      ru ? ["Вывод", "Селекция", "Бизнес"] : ["Aufzucht", "Zucht", "Betrieb"],
+      profile,
+      "setProfile",
+    ) +
+    body;
+  if (!demo)
+    body +=
+      '<a class="account-link" href="/zucht/konto">' +
+      (ru ? "Синхронизация и уведомления" : "Konto, Team und Erinnerungen") +
+      "</a>";
   const marker = localStorage.getItem("imker-zucht:abgleich:v1");
   if (marker && !demo) {
     try {
@@ -631,32 +790,20 @@ function today() {
           "</p>";
     } catch {}
   }
-  body +=
-    '<a class="account-link" href="/zucht/konto' +
-    (ru ? "?lang=ru" : "") +
-    '">' +
-    (ru
-      ? "Уведомления при закрытом приложении"
-      : "Push bei geschlossener App") +
-    "</a>" +
-    row(
-      0,
-      ru ? "Напоминания" : "Erinnerungen",
-      ru ? "Календарь и уведомления" : "Kalender und Tageshinweis",
-      "allCalendar()",
-    ) +
-    row(
-      0,
-      ru ? "План недели" : "Wochenplan",
-      ru ? "Сравнить все серии" : "Alle Serien vergleichen",
-      "go(5,6)",
-    ) +
-    row(
-      2,
-      ru ? "Заказы" : "Aufträge",
-      ru ? "Бронирование и отправка" : "Reservierungen und Versand",
-      "go(5,2)",
-    );
+  if (!demo)
+    body +=
+      row(
+        0,
+        ru ? "Напоминания" : "Erinnerungen",
+        ru ? "Календарь" : "Kalender und Tageshinweis",
+        "allCalendar()",
+      ) +
+      row(
+        2,
+        ru ? "Скачать резервную копию" : "Sicherung herunterladen",
+        ru ? "Локальные данные" : "Lokaler Bestand",
+        "backup()",
+      );
   if (!demo && !series.length)
     body += ru
       ? '<a class="account-link" href="./index.html?beispiel=1">Открыть учебный пример</a>'
@@ -676,8 +823,8 @@ function today() {
       ? '<input type="file" id="file" accept=".json" hidden><button class="secondary" data-action="restore()">Загрузить резервную копию</button>'
       : '<input type="file" id="file" accept=".json" hidden><button class="secondary" data-action="restore()">Sicherung einlesen</button>';
   page(
-    day === now ? (ru ? "Сегодня" : "Heute") : date(day, { weekday: "long" }),
-    date(day, { day: "numeric", month: "long", year: "numeric" }),
+    ru ? "Настройки" : "Einstellungen",
+    ru ? "Вывод маток" : "Imker Zucht",
     body,
   );
 }
@@ -792,6 +939,12 @@ function list() {
         ru ? "Завершённых серий пока нет." : "Noch keine Serie abgeschlossen.",
       ][filter] +
       "</p>";
+  if (!group.length)
+    body +=
+      '<button class="primary" data-action="go(1)">' +
+      icon(8) +
+      (ru ? "Запланировать серию" : "Serie planen") +
+      "</button>";
   body +=
     row(
       2,
@@ -805,6 +958,24 @@ function list() {
       ru ? "Результаты и экспорт CSV" : "Ergebnisse und CSV-Export",
       "go(5,4)",
     );
+  body +=
+    "<details><summary>" +
+    (ru ? "Планирование и документы" : "Planung und Nachweise") +
+    "</summary>" +
+    row(
+      0,
+      ru ? "Сезон" : "Saisonplanung",
+      ru ? "Ресурсы и трутни" : "Kapazitäten und Drohnenvölker",
+      "go(5,7)",
+    ) +
+    row(10, ru ? "Подбор пар" : "Anpaarungsplanung", "BeeBreed", "go(5,10)") +
+    row(
+      1,
+      ru ? "Документы" : "Nachweise",
+      ru ? "Годовой отчёт" : "Zuchtkarten und Jahresbericht",
+      "go(5,9)",
+    ) +
+    "</details>";
   page(
     ru ? "Серии" : "Serien",
     "" +
@@ -816,10 +987,7 @@ function list() {
         : ru
           ? noun(group.length, " серия", " серии", " серий")
           : " Serien"),
-    body +
-      '<button class="primary" data-action="go(1)">' +
-      icon(8) +
-      (ru ? "Запланировать серию</button>" : "Serie planen</button>"),
+    body,
   );
 }
 function timeline(s, preview = false) {
@@ -864,7 +1032,7 @@ function timeline(s, preview = false) {
     "</div>"
   );
 }
-function detail(id) {
+function detail(id, pane = 0, selected) {
   let s = get(id),
     i = openStep(s);
   const acceptance =
@@ -896,17 +1064,10 @@ function detail(id) {
     "<br>" +
     hatch +
     "</p></div>";
-  if (i >= 0)
-    body +=
-      '<button class="primary" data-action="work(' +
-      id +
-      "," +
-      i +
-      ')">' +
-      stages[i] +
-      icon(4) +
-      "</button>";
   body +=
+    "<details><summary>" +
+    (ru ? "Результаты" : "Ergebnisse") +
+    "</summary>" +
     '<p class="notice">' +
     esc([s.label, s.nurse, s.bar, s.age].filter(Boolean).join(" · ")) +
     "</p>" +
@@ -925,6 +1086,7 @@ function detail(id) {
       : " Ausfälle · ") +
     outcomes(s).open +
     (ru ? " без подтверждения выхода</p>" : " Schlupf offen</p>") +
+    "</details>" +
     row(
       1,
       ru ? "Заметки и группы" : "Standnotizen und Gruppen",
@@ -941,7 +1103,8 @@ function detail(id) {
         : "Ort, Reservierungen und Rücknahme",
       "go(5,1," + id + ")",
     ) +
-    forecast(s) +
+    forecast(s);
+  let schedule =
     (ru ? "<h3>Расписание · " : "<h3>Zeitplan · ") +
     (s.method === "finisher"
       ? ru
@@ -1006,12 +1169,33 @@ function detail(id) {
           "calendarSheet(" + id + ")",
         )
       : "") +
-    row(
-      10,
-      (ru ? "Племенная матка " : "Zuchtmutter ") + s.m,
-      ru ? "Моя пасека" : "Mein Bestand",
-      "go(2," + mothers.indexOf(s.m) + ")",
+    "";
+  if (!s.archived)
+    schedule += row(
+      0,
+      ru ? "Сдвинуть сроки" : "Folgetermine verschieben",
+      ru ? "Проверить изменения" : "Vorschau vor Übernahme",
+      "reschedule(" + id + ")",
     );
+  body +=
+    "<details><summary>" +
+    (ru ? "Управление" : "Verwaltung") +
+    "</summary>" +
+    row(
+      7,
+      ru ? "Ресурсы" : "Kapazitäten",
+      ru ? "План сезона" : "Belegung und Drohnenvölker",
+      "go(5,7," + id + ")",
+    );
+  body += row(1, ru ? "Документы" : "Nachweise", "", "go(5,9," + id + ")");
+  body += row(
+    10,
+    (ru ? "Племенная матка " : "Zuchtmutter ") + s.m,
+    ru ? "Моя пасека" : "Mein Bestand",
+    s.source
+      ? "go(3," + s.source.replace("-", ",") + ")"
+      : "go(2," + mothers.indexOf(s.m) + ")",
+  );
   body +=
     row(
       2,
@@ -1025,9 +1209,55 @@ function detail(id) {
       ru ? "Использовать настройки" : "Einstellungen übernehmen",
       "go(1," + id + ")",
     );
+  body += row(
+    2,
+    ru ? "Затраты и прибыль" : "Kosten und Gewinn",
+    "",
+    "go(5,8," + id + ")",
+  );
+  body += "</details>";
+  const siblings = relatedSeries(s, series);
+  body +=
+    "<details><summary>" +
+    (ru ? "Материнские линии" : "Mutterlinien") +
+    " · " +
+    (siblings.length + 1) +
+    "</summary>" +
+    siblings
+      .map((line) =>
+        row(
+          10,
+          line.m,
+          (ru ? "Серия " : "Serie ") + pad(line.id) + " · " + line.n,
+          "go(0," + line.id + ")",
+        ),
+      )
+      .join("") +
+    (s.archived
+      ? ""
+      : row(
+          8,
+          ru ? "Добавить линию" : "Linie hinzufügen",
+          ru ? "Отдельные результаты" : "Gleiche Termine, eigene Ergebnisse",
+          "go(1," + id + ",1)",
+        )) +
+    "</details>";
+  if (s.replaces)
+    body += row(
+      1,
+      ru ? "Исходная серия" : "Ursprungsserie",
+      pad(s.replaces),
+      "go(0," + s.replaces + ")",
+    );
   if (s.count)
     body +=
-      (ru ? "<h3>Дочерние матки</h3>" : "<h3>Töchter</h3>") + daughters(s);
+      "<details><summary>" +
+      (ru ? "Дочерние матки" : "Töchter") +
+      " · " +
+      s.count +
+      "</summary>" +
+      daughters(s) +
+      "</details>";
   body +=
     '<button class="secondary" data-action="archive(' +
     id +
@@ -1040,11 +1270,130 @@ function detail(id) {
         ? "Отправить в архив"
         : "Serie archivieren") +
     "</button>";
+  const current = selected == null || taskExcluded(s, selected) ? i : selected;
+  const tabs = segments(
+    ru ? ["Задача", "План", "Детали"] : ["Aufgabe", "Zeitplan", "Details"],
+    pane,
+    "seriesPane",
+  );
+  const dates = s.dates
+    .map((d, j) =>
+      taskExcluded(s, j)
+        ? ""
+        : `<button aria-label="${stages[j]} · ${date(d)}" aria-pressed="${j === current}" class="${j === current ? "active" : ""}" data-action="seriesDay(${j})"><small>${date(d, { month: "short" }).replace(".", "")}</small>${date(d, { day: "numeric" })}</button>`,
+    )
+    .join("");
+  let taskBody = s.archived ? "" : '<div class="pickdate">' + dates + "</div>";
+  if (current < 0 || s.archived)
+    taskBody +=
+      '<div class="hero centered"><h2>' +
+      (s.archived
+        ? ru
+          ? "В архиве"
+          : "Archiviert"
+        : ru
+          ? "Серия завершена"
+          : "Serie abgeschlossen") +
+      '</h2><button class="primary" data-action="seriesPane(2)">' +
+      (ru ? "Результаты" : "Ergebnisse") +
+      "</button></div>";
+  else {
+    const count = current === 1 || current === 4,
+      finished = s.done[current],
+      direct = !finished && !count;
+    let label = finished
+      ? ru
+        ? "Посмотреть"
+        : "Eintrag ansehen"
+      : count
+        ? ru
+          ? "Ввести результат"
+          : "Ergebnis eintragen"
+        : ru
+          ? "Отметить выполненной"
+          : "Als erledigt markieren";
+    let pending = current === 1 ? outcomes(s).pending : outcomes(s).open;
+    if (!finished && count && (current === 1 ? s.reviewed : s.checked))
+      label =
+        (ru ? "Продолжить · " : "Fortsetzen · ") +
+        pending +
+        (ru ? " осталось" : " offen");
+    const hint =
+      current === 5
+        ? `<small>${s.count}${ru ? " вышло · " : " geschlüpft · "}${assigned(id)}${ru ? " назначено" : " zugeordnet"}</small><button class="quiet" data-action="openBoxes()">${ru ? "Нуклеусы" : "Kästchen ansehen"}</button>`
+        : current === 6
+          ? "<small>" +
+            (ru
+              ? "Проверьте дату. Бронирование не выполняется."
+              : "Termin vor Ort prüfen. Keine automatische Buchung.") +
+            "</small>"
+          : "";
+    const title =
+      current === 2
+        ? ru
+          ? "Переставить в семью-воспитательницу"
+          : "Ins Pflegevolk umhängen"
+        : stages[current];
+    taskBody += `<div class="hero centered">${current === 2 ? frame : symbol(current < 2 ? 0 : current < 6 ? 1 : 2)}<small>${finished ? (ru ? "Выполнено · " : "Erledigt · ") : ""}${date(s.dates[current], { day: "numeric", month: "long" })}</small><h2>${title}</h2>${hint}<button class="primary" data-action="${direct ? "completeStep" : "work"}(${id},${current})">${label}</button></div>`;
+  }
+  if (s.loss || (!s.archived && totalLoss(s)))
+    taskBody =
+      '<div class="hero centered"><h2>' +
+      (ru ? "Полная потеря" : "Totalausfall") +
+      "</h2>" +
+      (!s.loss
+        ? '<button class="primary" data-action="endLoss(' +
+          id +
+          ')">' +
+          (ru ? "Завершить серию" : "Serie beenden") +
+          "</button>"
+        : "") +
+      row(
+        8,
+        ru ? "Запланировать замену" : "Ersatzserie planen",
+        s.m,
+        "go(1," + id + ",2)",
+      ) +
+      "</div>";
+
+  if (lastStep?.snapshot === previous && lastStep.id === id)
+    taskBody += `<div class="feedback between"><span role="status">${icon(5)} ${stages[lastStep.i]}</span><button class="quiet" data-action="undoStep()">${ru ? "Отменить" : "Rückgängig"}</button></div>`;
   page(
     (ru ? "Серия " : "Serie ") + pad(id),
-    date(s.start) + (ru ? " до " : " bis ") + date(s.dates[6]),
-    body,
+    s.m +
+      " · " +
+      s.n +
+      (ru ? noun(s.n, " мисочка", " мисочки", " мисочек") : " Näpfchen"),
+    tabs + [taskBody, schedule, body][pane],
   );
+}
+function seriesPane(pane) {
+  const view = trail.at(-1);
+  view[2] = pane;
+  draw();
+}
+function seriesDay(i) {
+  const view = trail.at(-1);
+  view[3] = i;
+  seriesPane(0);
+}
+let lastStep,
+  blockedUntil = 0;
+function completeStep(id, i) {
+  if (performance.now() < blockedUntil || get(id).done[i] || get(id).archived)
+    return;
+  blockedUntil = performance.now() + 450;
+  lastStep = { id, i };
+  trail.at(-1).length = 2;
+  toggleStep(id, i);
+}
+function undoStep() {
+  if (lastStep?.snapshot !== previous) return;
+  const { id, i } = lastStep;
+  lastStep = null;
+  blockedUntil = 0;
+  trail.at(-1)[3] = i;
+  toggleStep(id, i);
 }
 function amountSheet() {
   const form = app.querySelector("section form");
@@ -1055,7 +1404,7 @@ function amountSheet() {
     ru ? "Рассчитать количество" : "Menge berechnen",
     `<form id="quantity"><div class="between">${field("goal", ru ? "Цель по яйцекладке" : "Ziel in Eilage", 1, 999)}${field("reserve", ru ? "Запас" : "Reserve", 0, 999, 0)}${ru ? '</div>\n <p class="notice">Введите свои оценки в процентах. На каждом этапе округляем вверх.</p>\n ' : '</div>\n <p class="notice">Eigene Schätzwerte in Prozent. Jede Stufe wird aufgerundet.</p>\n '}${field("acceptance", ru ? "Приём (%)" : "Annahme (%)", 1, 100)}${field("hatch", ru ? "Пригодно после выхода (%)" : "Einsetzbar nach Schlupf (%)", 1, 100)}${field("laying", ru ? "Яйцекладка после подсадки (%)" : "Eilage nach Einsetzen (%)", 1, 100)}${ru ? '\n <div id="result" aria-live="polite"></div><button class="primary">Применить расчёт</button></form>' : '\n <div id="result" aria-live="polite"></div><button class="primary">Menge übernehmen</button></form>'}`,
   );
-  estimate();
+  quantityFlow(app.querySelector("#quantity"), estimate);
 }
 function estimate() {
   const f = app.querySelector("#quantity");
@@ -1065,7 +1414,7 @@ function estimate() {
   const amount = Object.fromEntries(
     [...new FormData(f)].map(([key, v]) => [key, Number(v)]),
   );
-  const freeBoxes = boxes.filter((b) => !b).length;
+  const freeBoxes = boxes.filter((b, i) => !b && isReady(i, 0)).length;
   const {
     grafts,
     boxes: needed,
@@ -1127,7 +1476,14 @@ function forecast(s) {
       }
     }
   }
-  return `<div class="note">${text}${ru ? "<small>Приём " : "<small>Annahme "}${s.amount.acceptance}${ru ? " % · Пригодно " : " % · Einsetzbar "}${hatch}${ru ? " % · Яйцекладка " : " % · Eilage "}${rate} %</small></div>`;
+  const summary =
+    available < needed && !s.archived
+      ? (ru ? "Не хватает нуклеусов: " : "Fehlende Kästchen · ") +
+        (needed - available)
+      : ru
+        ? "Расчёт количества"
+        : "Mengenplanung";
+  return `<details class="forecast"><summary>${summary}</summary><div class="note">${text}${ru ? "<small>Приём " : "<small>Annahme "}${s.amount.acceptance}${ru ? " % · Пригодно " : " % · Einsetzbar "}${hatch}${ru ? " % · Яйцекладка " : " % · Eilage "}${rate} %</small></div></details>`;
 }
 function exportable(s) {
   return [
@@ -1170,8 +1526,8 @@ function manualDates(id) {
   sheet(
     ru ? "Изменить расписание" : "Zeitplan bearbeiten",
     (ru
-      ? '<p>Проверьте отклонения вручную. Подтверждённые работы сохранятся. Изменённые даты нужно заново импортировать в календарь.</p><form id="manual" data-id="'
-      : '<p>Abweichende Zeiten selbst prüfen. Bestätigte Arbeiten bleiben unverändert. Ein geänderter Termin im Kalender muss erneut importiert werden.</p><form id="manual" data-id="') +
+      ? '<p>Проверьте изменения и заново импортируйте даты в календарь.</p><form id="manual" data-id="'
+      : '<p>Geänderte Termine prüfen und erneut in den Kalender importieren.</p><form id="manual" data-id="') +
       id +
       '">' +
       stages
@@ -1194,6 +1550,7 @@ function manualDates(id) {
         ? '<p class="notice" role="alert"></p><button class="primary">Подтвердить изменения</button></form>'
         : '<p class="notice" role="alert"></p><button class="primary">Änderungen bestätigen</button></form>'),
   );
+  dateFlow(app.querySelector("#manual"), stages);
 }
 function saveManual(e) {
   e.preventDefault();
@@ -1275,7 +1632,7 @@ function offAlert() {
 }
 async function dailyAlert(test = true) {
   try {
-    if (demo) return;
+    if (demo || shared) return;
     if (!test && !localStorage.getItem("iz-notice")) return;
     if (!("Notification" in window) || !navigator.serviceWorker) throw Error();
     if (test && Notification.permission !== "granted")
@@ -1388,50 +1745,30 @@ function correct(e) {
   draw();
 }
 
-function plan(copyId) {
-  page(
-    ru ? "Запланировать серию" : "Serie planen",
-    ru ? "Расписание и расчёт" : "Zeitplan und Bedarf",
-    (ru
-      ? '<form><label>Метод<select name="method"><option value="colony">Семья с маткой</option><option value="starter">Стартовая семья</option><option value="finisher">Стартер и финишер</option></select></label><label>Первый этап для планирования<select name="skip"><option value="0">Прививка личинок</option><option value="1">Проверить приём</option><option value="2">Переставить рамку</option><option value="3">Изолировать маточники</option><option value="4">Проверить выход маток</option><option value="5">Подготовить нуклеусы</option><option value="6">Доставка</option></select></label><p class="notice">Предыдущие этапы останутся неизвестными. Для расчёта нужна исходная дата.</p><label>Начать расчёт с<select name="mode"><option value="start">Прививка личинок</option><option value="target">Дата доставки на случной пункт</option><option value="delivery">Срок поставки</option></select></label><label id="bufferLabel" hidden>Дней между случным пунктом и поставкой<input name="buffer" type="number" min="1" max="365" placeholder="Запас времени"></label><label>Дата<input name="when" required type="date" min="2000-01-01" max="2099-12-31" value="'
-      : '<form><label>Verfahren<select name="method"><option value="colony">Weiselrichtiges Volk</option><option value="starter">Anbrüter</option><option value="finisher">Starter und Finisher</option></select></label><label>Erster zu planender Schritt<select name="skip"><option value="0">Umlarven</option><option value="1">Annahme prüfen</option><option value="2">Umhängen</option><option value="3">Käfigen</option><option value="4">Schlupf prüfen</option><option value="5">Kästchen vorbereiten</option><option value="6">Anlieferung</option></select></label><p class="notice">Frühere Schritte bleiben unbekannt. Für die Terminberechnung ist ein Bezugstag nötig.</p><label>Ausgangspunkt<select name="mode"><option value="start">Umlarven</option><option value="target">Belegstellentermin</option><option value="delivery">Liefertermin</option></select></label><label id="bufferLabel" hidden>Tage zwischen Belegstelle und Lieferung<input name="buffer" type="number" min="1" max="365" placeholder="Eigene Zeitreserve"></label><label>Datum<input name="when" required type="date" min="2000-01-01" max="2099-12-31" value="') +
-      localDay() +
-      (ru
-        ? '"></label><label>Племенная матка · Идентификатор<input name="mom" list="mothers" maxlength="24" title="Буквы, цифры, точка, дефис, косая черта или подчёркивание" required placeholder="Например, M12"><datalist id="mothers">'
-        : '"></label><label>Zuchtmutter · Kennung<input name="mom" list="mothers" maxlength="24" title="Buchstaben, Ziffern, Punkt, Bindestrich, Schrägstrich oder Unterstrich" required placeholder="z. B. M12"><datalist id="mothers">') +
-      mothers.map((m) => '<option value="' + m + '"></option>').join("") +
-      (ru
-        ? '</datalist></label><label>Количество мисочек<input name="total" type="number" min="1" max="99" required value="24"></label><button type="button" class="secondary" data-action="amountSheet()">Рассчитать исходя из цели</button><h3>Предпросмотр</h3><div class="notice">Ориентировочная схема Кирххайна с дополнительными проверками. Перед применением проконсультируйтесь со специалистом. Бронирование не выполняется.</div><div id="preview"></div><button class="primary">Создать серию</button></form>'
-        : '</datalist></label><label>Näpfchen<input name="total" type="number" min="1" max="99" required value="24"></label><button type="button" class="secondary" data-action="amountSheet()">Menge aus Ziel berechnen</button><h3>Vorschau</h3><div class="notice">Orientierungswerte nach Kirchhain mit zusätzlichen Kontrollen. Vor Nutzung fachlich prüfen. Keine automatische Buchung.</div><div id="preview"></div><button class="primary">Serie anlegen</button></form>'),
-  );
-  const ref = document.createElement("details");
-  ref.innerHTML =
-    "<summary>" +
-    (ru ? "На чём основан расчёт?" : "Wie wird gerechnet?") +
-    "</summary><p>" +
-    (ru
-      ? "День прививки считается первым. Перестановка через 1, 2 или 4 дня в зависимости от метода. День проверки приёма добавлен для планирования. Возраст личинок влияет на срок выхода. Это ориентиры, а не подтверждение выхода."
-      : "Der Umlarvtag zählt als Tag 1. Umhängen folgt je nach Verfahren nach 1, 2 oder 4 Tagen. Die Annahmekontrolle ist ein zusätzlicher Planungstermin. Das Larvenalter beeinflusst den Schlupf. Termine sind Richtwerte, keine bestätigten Ergebnisse.") +
-    '</p><a target="_blank" rel="noopener noreferrer" href="https://www.carnica.ch/index.php/downloads-947.html?file=files%2Fcto_layout%2Fpdf%2FBieneninstitut_Kirchhain_Koeniginnenzucht.pdf#page=3">Kirchhain 865 · 2010 · S. 3–5</a>';
-  app.querySelector("#preview").before(ref);
-  if (copyId) {
-    const old = get(copyId),
-      f = app.querySelector("form");
-    f.elements.method.value = old.method || "colony";
-    f.elements.total.value = old.n;
-    f.elements.mom.value = old.m;
-    f.amountPlan = old.amount;
-  }
-  previewPlan();
+function plan(copyId, mode = 0) {
+  page(ru ? "Запланировать серию" : "Serie planen", "", "");
+  app.classList.add("planning");
+  planFlow(app, {
+    old: get(copyId),
+    mode,
+    series,
+    mothers,
+    stages,
+    icon,
+    today: localDay(),
+    previewPlan,
+    motherPattern,
+    createSeries,
+  });
 }
 function readPlan() {
   const f = app.querySelector("form").elements;
-  if (!f.when.value || !f.when.validity.valid) return null;
   const delivery = f.mode.value === "delivery";
   f.buffer.required = delivery;
   f.buffer.disabled = !delivery;
   app.querySelector("#bufferLabel").hidden = !delivery;
-  if (delivery && !f.buffer.validity.valid) return null;
+  if (!f.when.validity.valid || (delivery && !f.buffer.validity.valid))
+    return null;
   const dates = planDates(
     delivery ? addDays(f.when.value, -Number(f.buffer.value)) : f.when.value,
     delivery ? "target" : f.mode.value,
@@ -1448,6 +1785,7 @@ function readPlan() {
     dates,
     n: +f.total.value,
     m: f.mom.value,
+    ...(f.source?.value ? { source: f.source.value } : {}),
     accepted: 0,
     count: 0,
     done: Array(7).fill(false),
@@ -1455,11 +1793,14 @@ function readPlan() {
 }
 function previewPlan() {
   const s = readPlan();
+  const [, copyId, mode] = trail.at(-1);
+  if (mode === 1 && s) s.dates = get(copyId).dates;
   app.querySelector("#preview").innerHTML = s
     ? forecast(s) + timeline(s, true)
     : ru
       ? "Укажите дату и при необходимости запас времени."
       : "Datum und gegebenenfalls Zeitreserve angeben.";
+  return s;
 }
 function createSeries(e) {
   e.preventDefault();
@@ -1476,7 +1817,25 @@ function createSeries(e) {
   }
   const s = readPlan();
   if (!s) return;
-  if (!mothers.includes(s.m)) mothers.push(s.m);
+  const [, copyId, mode] = trail.at(-1),
+    old = get(copyId);
+  if (mode === 1) {
+    Object.assign(s, {
+      groupId: old.groupId || old.id,
+      dates: [...old.dates],
+      start: old.start,
+      fixedTarget: !!old.fixedTarget,
+      method: old.method || "colony",
+      manual: !!old.manual,
+    });
+    if ([old, ...relatedSeries(old, series)].some((x) => x.m === s.m))
+      return sheet(
+        ru ? "Линия уже есть" : "Linie bereits vorhanden",
+        "<p>" + esc(s.m) + "</p>",
+      );
+  }
+  if (mode === 2) s.replaces = copyId;
+  if (!s.source && !mothers.includes(s.m)) mothers.push(s.m);
   s.uid = crypto.randomUUID?.() ?? Date.now().toString(36);
   if (s.delivery)
     extra.tasks.push({
@@ -1531,7 +1890,7 @@ function inventory() {
     stock,
     "setStock",
   );
-  if (!stock) {
+  if (!stock && mothers.length) {
     body += ru
       ? '<input type="search" aria-label="Поиск матки" placeholder="Номер или материнская матка">'
       : '<input type="search" aria-label="Königin suchen" placeholder="Nummer oder Mutter suchen">';
@@ -1546,7 +1905,7 @@ function inventory() {
             m,
             esc(queenLabel(extra, "m:" + m)) +
               (ru ? " Серии · " : " Serien · ") +
-              series.filter((s) => s.m === m).length,
+              series.filter((s) => !s.source && s.m === m).length,
             "go(2," + i + ")",
           ),
         )
@@ -1582,69 +1941,75 @@ function inventory() {
       (ru
         ? '<p id="empty" hidden>Матка не найдена.</p>'
         : '<p id="empty" hidden>Keine passende Königin gefunden.</p>');
-  } else {
-    body +=
-      '<div class="hero"><div class="label">' +
-      free +
-      (ru ? " из " : " von ") +
-      boxes.length +
-      (ru ? " свободно" : " frei") +
-      bee +
-      "</div><p>" +
-      (boxes.length - free) +
-      (ru
-        ? ' занято или забронировано</p></div><h3>Моя пасека</h3><div class="grid">'
-        : ' belegt oder reserviert</p></div><h3>Mein Bestand</h3><div class="grid">') +
-      boxes
-        .map(
-          (q, i) =>
-            '<button class="' +
-            (q || !isReady(i, 0) ? "taken" : "free") +
-            '" data-action="go(4,' +
-            i +
-            ')">' +
-            esc(extra.equipment[i]?.code || pad(i + 1)) +
-            "<small>" +
-            (q
-              ? "K" + pad(q.id) + "–" + pad(q.num)
-              : isReady(i, 0)
-                ? ru
-                  ? "Свободно"
-                  : "Frei"
-                : ru
-                  ? "Забронировано"
-                  : "Reserviert") +
-            "</small></button>",
-        )
-        .join("") +
-      "</div>";
+  } else if (stock) {
+    if (boxes.length)
+      body +=
+        (ru
+          ? '<input type="search" id="boxfilter" placeholder="Нуклеус, тип или место" aria-label="Поиск нуклеуса">'
+          : '<input type="search" id="boxfilter" placeholder="Kästchen, Typ oder Standort" aria-label="Kästchen suchen">') +
+        '<div class="between stock-count">' +
+        free +
+        (ru ? " из " : " von ") +
+        boxes.length +
+        (ru ? " свободно" : " frei") +
+        '</div><div class="grid">' +
+        boxes
+          .map(
+            (q, i) =>
+              '<button class="' +
+              (q || !isReady(i, 0) ? "taken" : "free") +
+              '" data-action="go(4,' +
+              i +
+              ')">' +
+              esc(extra.equipment[i]?.code || pad(i + 1)) +
+              "<small>" +
+              (q
+                ? "K" + pad(q.id) + "–" + pad(q.num)
+                : isReady(i, 0)
+                  ? ru
+                    ? "Свободно"
+                    : "Frei"
+                  : ru
+                    ? "Забронировано"
+                    : "Reserviert") +
+              "</small></button>",
+          )
+          .join("") +
+        "</div>";
   }
   if (stock)
-    body +=
-      (ru
-        ? '<input type="search" id="boxfilter" placeholder="Нуклеус, тип или место" aria-label="Поиск нуклеуса">'
-        : '<input type="search" id="boxfilter" placeholder="Kästchen, Typ oder Standort" aria-label="Kästchen suchen">') +
-      (ru
-        ? '<button class="primary" data-action="addBoxes()">Добавить нуклеусы</button>'
-        : '<button class="primary" data-action="addBoxes()">Kästchen hinzufügen</button>');
+    body += ru
+      ? '<button class="primary" data-action="addBoxes()">Добавить нуклеусы</button>'
+      : '<button class="primary" data-action="addBoxes()">Kästchen hinzufügen</button>';
   else if (!mothers.length)
     body += ru
-      ? '<p>Здесь появится племенная матка первой серии. После проверки выхода у дочерних маток появятся свои карточки.</p><button class="primary" data-action="go(1)">Запланировать серию</button>'
-      : '<p>Die Mutter deiner ersten Serie erscheint hier. Nach der Schlupfkontrolle erhalten ihre Töchter eigene Karten.</p><button class="primary" data-action="go(1)">Serie planen</button>';
-  body +=
-    row(
-      10,
-      ru ? "Оценка продуктивности" : "Leistungsprüfung",
-      ru ? "Сравнить маток" : "Königinnen vergleichen",
-      "go(5,3)",
-    ) +
-    row(
-      2,
-      ru ? "Заказы" : "Aufträge",
-      ru ? "Продажи и бронирование" : "Verkauf und Reservierungen",
-      "go(5,2)",
-    );
-  page(ru ? "Учёт" : "Bestand", ru ? "Вывод маток" : "Imker Zucht", body);
+      ? '<p>Маток пока нет.</p><button class="primary" data-action="go(1)">Запланировать серию</button>'
+      : '<p>Noch keine Königinnen im Bestand.</p><button class="primary" data-action="go(1)">Serie planen</button>';
+  if (!stock && mothers.length)
+    body +=
+      row(
+        10,
+        ru ? "Оценка продуктивности" : "Leistungsprüfung",
+        ru ? "Сравнить маток" : "Königinnen vergleichen",
+        "go(5,3)",
+      ) +
+      row(
+        2,
+        ru ? "Заказы" : "Aufträge",
+        ru ? "Продажи и бронирование" : "Verkauf und Reservierungen",
+        "go(5,2)",
+      );
+  page(ru ? "Учёт" : "Bestand", "", body);
+  for (const g of app.querySelectorAll(".group:not(:first-of-type)")) {
+    if (g.querySelector('[data-action^="go(3,"]')) {
+      const details = document.createElement("details"),
+        summary = document.createElement("summary");
+      summary.textContent = g.querySelector("h3").textContent;
+      g.querySelector("h3").hidden = true;
+      details.append(summary, ...g.querySelectorAll("button"));
+      g.append(details);
+    }
+  }
 }
 function addBoxes() {
   sheet(
@@ -1672,12 +2037,14 @@ function search(v) {
       if (show) found = any = true;
     }
     g.hidden = !found;
+    if (g.querySelector("details"))
+      g.querySelector("details").open = !!v && found;
   }
   app.querySelector("#empty").hidden = any;
 }
 function mother(i) {
   const m = mothers[i],
-    group = series.filter((s) => s.m === m);
+    group = series.filter((s) => !s.source && s.m === m);
   page(
     m,
     ru ? "Племенная матка" : "Zuchtmutter",
@@ -1687,6 +2054,12 @@ function mother(i) {
       ru ? "Происхождение и оценка" : "Abstammung und Prüfungen",
       "go(5,3,0," + (-i - 1) + ")",
     ) +
+      row(
+        1,
+        ru ? "Документы" : "Zuchtkarte und Nachweise",
+        "",
+        "go(5,9,0," + (-i - 1) + ")",
+      ) +
       (ru
         ? '<div class="hero"><div class="label">Потомство'
         : '<div class="hero"><div class="label">Nachzucht') +
@@ -1694,7 +2067,7 @@ function mother(i) {
       "</div><p>" +
       (ru ? "Учтённые дочерние матки · " : "Erfasste Töchter · ") +
       group.reduce((n, s) => n + s.count, 0) +
-      (ru ? "</p></div><h3>Потомство</h3>" : "</p></div><h3>Nachzucht</h3>") +
+      "</p></div>" +
       group
         .map((s) =>
           row(
@@ -1766,6 +2139,12 @@ function queen(id, num) {
       ) +
       row(
         1,
+        ru ? "Документы" : "Zuchtkarte und Nachweise",
+        "",
+        "go(5,9," + id + "," + num + ")",
+      ) +
+      row(
+        1,
         ru ? "Статус и заметки" : "Verbleib und Notizen",
         esc(
           statusNames[extra.status[id + "-" + num]] ||
@@ -1778,12 +2157,16 @@ function queen(id, num) {
       "-" +
       num +
       (ru ? '">Перенести в дневник</a>' : '">Ins Logbuch übernehmen</a>') +
-      (ru ? "<h3>Происхождение</h3>" : "<h3>Herkunft</h3>") +
+      (ru
+        ? "<details><summary>Происхождение</summary>"
+        : "<details><summary>Herkunft</summary>") +
       row(
         10,
         s.m + "",
         ru ? "Племенная матка" : "Zuchtmutter",
-        "go(2," + mothers.indexOf(s.m) + ")",
+        s.source
+          ? "go(3," + s.source.replace("-", ",") + ")"
+          : "go(2," + mothers.indexOf(s.m) + ")",
       ) +
       row(
         1,
@@ -1791,6 +2174,7 @@ function queen(id, num) {
         (ru ? "Прививка личинок · " : "Umlarven · ") + date(s.start),
         "go(0," + id + ")",
       ) +
+      "</details>" +
       (ru ? "<h3>Нуклеус для спаривания</h3>" : "<h3>Begattungskästchen</h3>") +
       (loc < 0
         ? ""
@@ -1882,9 +2266,7 @@ function box(i) {
           ? "Забронировано"
           : "Reserviert") +
     bee +
-    (ru ? "</div><p>Моя пасека · " : "</div><p>Mein Bestand · ") +
-    esc(boxName(i)) +
-    "</p></div>";
+    "</div></div>";
   if (q)
     body +=
       row(
@@ -2012,6 +2394,10 @@ function sheet(t, content) {
 }
 function work(id, i) {
   if (get(id).archived) return archive(id);
+  if (!get(id).done[i] && i !== 1 && i !== 4)
+    return trail.at(-1)?.[0] === 0 && trail.at(-1)[1] === id
+      ? seriesDay(i)
+      : go(0, id, 0, i);
   const s = get(id),
     ctx =
       (ru ? "<p>Серия " : "<p>Serie ") +
@@ -2089,93 +2475,24 @@ function work(id, i) {
 }
 function checkCounts(s, i, ctx) {
   const a = i === 1;
-  const number = (key, title, n) =>
-    "<label>" +
-    title +
-    '<input id="' +
-    key +
-    '" type="number" inputmode="numeric" min="0" max="' +
-    s.n +
-    '" value="' +
-    n +
-    '" required></label>';
-  sheet(
-    stages[i],
-    ctx +
-      (ru
-        ? '<label>Дата проверки<input type="date" id="observedDay" required max="'
-        : '<label>Kontrolltag<input type="date" id="observedDay" required max="') +
-      localDay() +
-      '" value="' +
-      localDay() +
-      (ru
-        ? '"></label><details><summary>Распознать числа из диктовки</summary><p class="notice">Продиктуйте с помощью клавиатуры и проверьте числа.</p><textarea id="spoken" rows="2" placeholder="'
-        : '"></label><details><summary>Zahlen aus Diktat übernehmen</summary><p class="notice">Mit der Tastatur diktieren, danach Werte prüfen.</p><textarea id="spoken" rows="2" placeholder="') +
-      (a
-        ? ru
-          ? "18 принято, 4 отклонено"
-          : "18 angenommen, 4 abgelehnt"
-        : ru
-          ? "3 вышло, 1 погибла"
-          : "3 geschlüpft, 1 ausgefallen") +
-      (ru
-        ? '"></textarea><button type="button" class="secondary" id="parseCounts">Показать результат</button><p id="proposed"></p></details>'
-        : '"></textarea><button type="button" class="secondary" id="parseCounts">Vorschlag anzeigen</button><p id="proposed"></p></details>') +
-      number(
-        "yes",
-        a ? (ru ? "Принято" : "Angenommen") : ru ? "Вышло" : "Geschlüpft",
-        a ? s.accepted : s.count,
-      ) +
-      number(
-        "no",
-        a
-          ? ru
-            ? "Отклонено"
-            : "Abgelehnt"
-          : ru
-            ? "Подтверждённые потери при выходе"
-            : "Bestätigte Schlupfausfälle",
-        a ? s.rejected || 0 : s.failed || 0,
-      ) +
-      number(
-        "damaged",
-        ru ? "Повреждено после приёма" : "Beschädigte Zellen nach Annahme",
-        s.damaged || 0,
-      ) +
-      '<p id="remaining" role="status"></p><button class="primary" data-action="recordCounts(' +
-      s.id +
-      "," +
-      i +
-      (ru
-        ? ',false)">Сохранить проверку</button><button class="secondary" data-action="recordCounts('
-        : ',false)">Kontrolle speichern</button><button class="secondary" data-action="recordCounts(') +
-      s.id +
-      "," +
-      i +
-      (ru
-        ? ',true)">Завершить без данных об остальных</button>'
-        : ',true)">Rest unbekannt lassen und abschließen</button>'),
-  );
-  const dialog = app.querySelector("aside");
-  dialog.querySelector("#parseCounts").onclick = () => {
-    const proposal = countProposal(dialog.querySelector("#spoken").value, a);
-    for (const [key, value] of Object.entries(proposal))
-      dialog.querySelector("#" + key).value = value;
-    dialog.querySelector("#proposed").textContent = Object.keys(proposal).length
-      ? ru
-        ? "Изменены только распознанные поля. Проверьте значения."
-        : "Nur erkannte Felder geändert. Bitte unten prüfen."
-      : ru
-        ? "Числа не удалось однозначно определить."
-        : "Keine eindeutigen Zahlen erkannt.";
-    recordCounts(s.id, i, null);
-  };
-  dialog.oninput = () => recordCounts(s.id, i, null);
-  recordCounts(s.id, i, null);
+  sheet(stages[i], "");
+  countFlow(app, {
+    s,
+    a,
+    icon,
+    today: localDay(),
+    ctx,
+    closeSheet,
+    countProposal,
+    record: (finish) => recordCounts(s.id, i, finish),
+  });
 }
 function keyForReduction(s, n) {
   const key = s.id + "-" + n;
   return (
+    series.some((line) => line.source === key) ||
+    extra.selection?.[key] ||
+    extra.records?.queens?.[key] ||
     locationOf(s.id, n) >= 0 ||
     laying.has(key) ||
     extra.status[key] ||
@@ -2222,6 +2539,8 @@ function recordCounts(id, i, finish) {
     .forEach((b) => (b.disabled = invalid));
   if (invalid || finish === null) return;
   const observed = dialog.querySelector("#observedDay").value;
+  const propose =
+    !a && yes > 0 && yes > s.count && s.dates[4] !== observed && !s.archived;
   if (a && s.accepted !== yes) s.done[4] = false;
   if (!a) {
     const dates =
@@ -2248,7 +2567,9 @@ function recordCounts(id, i, finish) {
       (ru ? " без результата" : " ohne Ergebnis"),
     id,
   );
+  if (trail.at(-1)?.[0] === 0) trail.at(-1).length = 2;
   draw();
+  if (propose && s.done[4] && !s.done[5]) reschedule(id, 4, observed);
 }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
@@ -2289,12 +2610,103 @@ function archive(id) {
 function confirmArchive(id) {
   const s = get(id);
   s.archived = !s.archived;
+  if (!s.archived) delete s.loss;
   filter = openStep(s) === -1 ? 2 : s.start > localDay() ? 1 : 0;
   tab = 1;
   trail = [];
   draw();
 }
+function endLoss(id) {
+  const s = get(id);
+  if (!totalLoss(s) || s.archived) return;
+  s.loss = true;
+  s.archived = true;
+  filter = 2;
+  journal(ru ? "Полная потеря" : "Totalausfall", id);
+  draw();
+}
+function reschedule(id, index, observed) {
+  const s = get(id),
+    station = !!extra.stations?.plans?.[id];
+  const choices = stages.flatMap((name, i) =>
+    i > 0 &&
+    ((!s.done[i] && !taskExcluded(s, i) && !(i === 6 && s.fixedTarget)) ||
+      i === index)
+      ? ['<option value="' + i + '">' + name + "</option>"]
+      : [],
+  );
+  if (!choices.length)
+    return sheet(ru ? "Нет открытых дат" : "Keine verschiebbaren Termine", "");
+  sheet(
+    ru ? "Сдвинуть сроки" : "Folgetermine verschieben",
+    "<label>" +
+      (ru ? "Этап" : "Ausgangspunkt") +
+      "<select>" +
+      choices.join("") +
+      "</select></label><label>" +
+      (ru ? "Дата" : "Datum") +
+      '<input type="date" min="1999-01-01" max="2100-12-31"></label><div role="status"></div><button class="primary">' +
+      (ru ? "Применить" : "Änderungen übernehmen") +
+      "</button>",
+  );
+  const d = app.querySelector("aside"),
+    sel = d.querySelector("select"),
+    dateField = d.querySelector("input"),
+    status = d.querySelector("[role=status]"),
+    apply = d.querySelector(".primary");
+  if (index != null) sel.value = String(index);
+  function preview() {
+    apply.disabled = true;
+    try {
+      if (!dateField.value || !dateField.validity.valid) throw Error();
+      const dates = shiftOpen(s, +sel.value, dateField.value, station);
+      const changes = dates.flatMap((v, i) =>
+        v === s.dates[i]
+          ? []
+          : [stages[i] + " · " + date(s.dates[i]) + " → " + date(v)],
+      );
+      const warnings = seasonConflicts(
+        extra,
+        series.map((x) => (x === s ? { ...s, dates } : x)),
+      ).filter((c) => c.level === "fehler");
+      status.innerHTML =
+        changes.map((line) => "<p>" + esc(line) + "</p>").join("") +
+        warnings
+          .map((c) => '<p class="notice">' + esc(c.text) + "</p>")
+          .join("") +
+        "<small>" +
+        (ru
+          ? "Фиксированные даты сохраняются. Проверьте календарь."
+          : "Fixtermine bleiben bestehen. Kalender neu importieren.") +
+        "</small>";
+      apply.disabled = !changes.length;
+      apply.onclick = () => {
+        s.dates = dates;
+        s.manual = true;
+        journal(changes.join(", "), id);
+        draw();
+      };
+    } catch {
+      status.textContent = ru
+        ? "Проверьте порядок дат."
+        : "Konflikt mit einem festen oder bestätigten Termin.";
+    }
+  }
+  sel.onchange = () => {
+    dateField.value = +sel.value === index ? observed : s.dates[sel.value];
+    preview();
+  };
+  dateField.oninput = preview;
+  sel.onchange();
+}
 const actions = {
+  setProfile,
+  endLoss,
+  reschedule,
+  seriesDay,
+  seriesPane,
+  completeStep,
+  undoStep,
   switchLanguage,
   manualDates,
   allCalendar,
@@ -2365,15 +2777,17 @@ app.addEventListener("click", (event) => {
   actions[name](...JSON.parse("[" + params + "]"));
 });
 app.addEventListener("submit", (e) =>
-  e.target.id === "manual"
-    ? saveManual(e)
-    : e.target.id === "quantity"
-      ? adoptAmount(e)
-      : e.target.id === "correction"
-        ? correct(e)
-        : e.target.elements.amount
-          ? insertBoxes(e)
-          : createSeries(e),
+  e.defaultPrevented
+    ? null
+    : e.target.id === "manual"
+      ? saveManual(e)
+      : e.target.id === "quantity"
+        ? adoptAmount(e)
+        : e.target.id === "correction"
+          ? correct(e)
+          : e.target.elements.amount
+            ? insertBoxes(e)
+            : createSeries(e),
 );
 app.addEventListener("change", (e) => {
   if (e.target.closest("#module")) return;
@@ -2438,7 +2852,8 @@ async function restoreFile(file) {
   }
 }
 function confirmRestore() {
-  if (demo || !pendingRestore || series.length || boxes.length) return;
+  if (shared || demo || !pendingRestore || series.length || boxes.length)
+    return;
   try {
     validate(pendingRestore);
     revision = saveState(pendingRestore, revision);
@@ -2455,7 +2870,8 @@ function openBoxes() {
   stock = 1;
   switchTab(2);
 }
-start();
+if (shared) openTeam(start);
+else start();
 if (series) QR();
 window.addEventListener("hashchange", QR);
 if ("serviceWorker" in navigator)
@@ -2469,6 +2885,7 @@ if ("serviceWorker" in navigator)
   });
 let lastDay = localDay();
 function checkDay() {
+  if (!series) return;
   const now = localDay();
   if (now !== lastDay) {
     if (day === lastDay) day = now;
@@ -2483,7 +2900,7 @@ dailyAlert(false);
 
 // A return navigation may restore the page from the back-forward cache.
 window.addEventListener("pageshow", (event) => {
-  if (!demo && event.persisted) {
+  if (!shared && !demo && event.persisted) {
     try {
       if ((loadState()?.revision ?? 0) !== revision) location.reload();
     } catch (error) {

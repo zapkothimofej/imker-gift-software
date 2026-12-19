@@ -199,6 +199,45 @@ test("Clerk identity, platform, 15 seats, revocation and account deletion", asyn
     assert.equal((await authorize(web, "web", false, other)).status, 403);
     assert.deepEqual(await exchange(sql, isolated.id, 0), { revision: 0 });
     assert.equal((await sql`select * from journal_versions where account_id=${isolated.id}`).length, 0);
+    for (const schema of ["zucht", "zucht-push", "zucht-team"]) {
+      await sql.unsafe(await readFile(new URL(`../db/${schema}.sql`, import.meta.url), "utf8"));
+    }
+    const note = { id: "note-123-abcdef", hiveId: "h", done: "Kontrolle", next: "", photoCount: 1, createdAt: new Date().toISOString() };
+    await exchange(sql, isolated.id, 0, { hives: [{ id: "h", name: "Obstwiese" }], notes: [note] });
+    assert.ok(await savePhoto(sql, isolated.id, note.id, 0, Buffer.from([255,216,255,1,255,217])));
+    await sql`insert into beta_zucht(account_id,revision,data) values(${isolated.id},1,'{}')`;
+    await sql`insert into beta_zucht_team(owner_id,member_id) values(${id},${isolated.id}),(${isolated.id},${id})`;
+    await sql`insert into beta_zucht_push(endpoint,account_id,auth,p256dh,lang) values('https://example.org/test',${isolated.id},'test','test','de')`;
+    await sql`insert into beta_zucht_push_sends(endpoint,day,account_id,leased_until) values('https://example.org/test',current_date,${isolated.id},now())`;
+    const tables = ["beta_journals", "journal_versions", "journal_photos", "beta_zucht", "beta_zucht_push", "beta_zucht_push_sends"];
+    async function checkRows(expected) {
+      for (const table of tables) {
+        assert.equal((await sql`select 1 from ${sql(table)} where account_id=${isolated.id}`).length, expected, table);
+      }
+      assert.equal((await sql`select 1 from beta_zucht_team where owner_id=${isolated.id} or member_id=${isolated.id}`).length, 2 * expected);
+    }
+    await checkRows(1);
+    separate.headers.set("x-confirm-account-deletion", "wrong");
+    assert.equal((await authorize(separate, "web", true, other)).status, 403);
+    separate.headers.set("x-confirm-account-deletion", "user_web");
+    other.users.deleteUser = async () => { throw new Error("Clerk unavailable"); };
+    await assert.rejects(authorize(separate, "web", true, other), /Clerk unavailable/);
+    assert.equal((await sql`select id from beta_accounts where id=${isolated.id}`).length, 1);
+    await checkRows(1);
+    let removed;
+    other.users.deleteUser = async target => { removed = target; };
+    assert.equal((await authorize(separate, "web", true, other)).status, 200);
+    assert.equal(removed, "user_web");
+    await checkRows(0);
+    // Simulate a delayed request whose initial session response predates deletion.
+    let reads = 0;
+    const stale = { ...other, sessions: { getSession: async () => ({
+      userId: "user_web", status: ++reads === 1 ? "active" : "revoked"
+    }) } };
+    assert.equal((await authorize(separate, "web", false, stale)).status, 403);
+    assert.equal((await sql`select id from beta_accounts where clerk_user_id='user_web'`).length, 0);
+    assert.equal((await sql`select id from beta_accounts where id=${isolated.id}`).length, 0);
+    assert.equal((await sql`select id from beta_accounts where id=${id}`).length, 1);
   });
   await t.test("edits, offline deletion, late uploads and recovery preserve every version", async () => {
     const start = await exchange(sql, id, 0);

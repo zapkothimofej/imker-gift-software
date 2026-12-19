@@ -673,6 +673,7 @@ export function orders(root, ctx) {
   const doc = root.ownerDocument || document;
   const ui = UI.get(root) || {
     open: new Set(),
+    edits: new Set(),
     filter: "active",
     q: "",
     newCustomer: "",
@@ -740,7 +741,7 @@ export function orders(root, ctx) {
   const hero = E(
     "section",
     { class: "hero" },
-    E("h2", {}, ru ? "Клиенты и заказы" : "Kunden & Bestellungen"),
+
     E(
       "p",
       {},
@@ -843,7 +844,7 @@ export function orders(root, ctx) {
     });
   const newOrder = E(
     "section",
-    {},
+    { class: "new-order" },
     E("h3", {}, ru ? "Новый заказ" : "Neue Bestellung"),
     E("div", { class: "row" }, field(ru ? "Клиент" : "Kunde", custSel)),
     newBox,
@@ -1109,6 +1110,17 @@ export function orders(root, ctx) {
       ),
     );
 
+    const edit = E(
+      "details",
+      { open: ui.edits.has(o.id) },
+      E("summary", {}, ru ? "Заказ и оплата" : "Bestellung und Zahlung"),
+      body.splice(0),
+    );
+    edit.addEventListener("toggle", () => {
+      if (edit.open) ui.edits.add(o.id);
+      else ui.edits.delete(o.id);
+    });
+    body.push(edit);
     // Reservierung
     body.push(
       E(
@@ -1371,7 +1383,7 @@ export function orders(root, ctx) {
     });
   const customers = E(
     "section",
-    {},
+    { class: "customers" },
     E("h3", {}, `${ru ? "Клиенты (" : "Kunden ("}${d.customers.length})`),
     cards.length
       ? cards

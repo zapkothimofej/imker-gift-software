@@ -9,6 +9,7 @@ import {
   useUser,
   useClerk,
 } from "@clerk/react";
+import { Team } from "./team";
 import { Notifications } from "./notifications";
 import { ruRU } from "@clerk/localizations/ru-RU";
 import { deDE } from "@clerk/localizations/de-DE";
@@ -242,8 +243,8 @@ function Compare({
       )}
       <p>
         {ru
-          ? "Сравните данные на устройстве с аккаунтом. Изменения будут переданы только после подтверждения. Локальные данные останутся видны на устройстве после выхода."
-          : "Vergleiche den lokalen Bestand mit deinem Konto. Änderungen werden erst nach deiner Bestätigung übertragen. Der lokale Bestand bleibt nach der Abmeldung auf diesem Gerät sichtbar."}
+          ? "Передача только после подтверждения. Данные на устройстве останутся видны после выхода."
+          : "Du bestätigst jede Übertragung. Auch nach der Abmeldung bleiben die Daten auf diesem Gerät sichtbar."}
       </p>
       {preview && (
         <article>
@@ -347,7 +348,11 @@ function Compare({
               ? "Сравнить данные"
               : "Stände vergleichen"}
       </button>
-      <Notifications ru={ru} publicKey={publicKey} />
+      <Team ru={ru} owner={owner} />
+      <details>
+        <summary>{ru ? "Уведомления" : "Push-Erinnerungen"}</summary>
+        <Notifications ru={ru} publicKey={publicKey} />
+      </details>
       <button
         className="secondary"
         disabled={busy}

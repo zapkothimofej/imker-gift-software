@@ -1,0 +1,30 @@
+name: PremiumChecks
+targets:
+  PremiumHost:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Host.swift, Premium.storekit]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: de.zapkothimofej.imkerjournal.PremiumHost
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+  PremiumChecks:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [PremiumTests.swift, Premium.storekit]
+    dependencies:
+      - target: PremiumHost
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: de.zapkothimofej.imkerjournal.PremiumChecks
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+schemes:
+  PremiumChecks:
+    build:
+      targets:
+        PremiumHost: all
+        PremiumChecks: test
+    test:
+      targets: [PremiumChecks]

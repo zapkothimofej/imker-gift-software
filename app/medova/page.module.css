@@ -42,7 +42,7 @@ header.bar { padding-top: calc(clamp(17px, 2.45vw, 42px) + env(safe-area-inset-t
 .bar nav { gap: clamp(22px, 2.5vw, 48px); }
 .bar nav a, .bar > a, .footerLinks a, .try { min-height: 44px; }
 .footerLinks, .footerLinks a { display: flex; align-items: center; }
-.footerLinks { gap: clamp(22px, 3vw, 54px); }
+.footerLinks { flex-wrap: wrap; gap: 0 clamp(22px, 3vw, 54px); }
 .open, .try {
   justify-content: center;
   font-weight: 640;
@@ -153,7 +153,7 @@ header.bar { padding-top: calc(clamp(17px, 2.45vw, 42px) + env(safe-area-inset-t
   .faq { gap: 12px; }
   .faq summary { padding-block: 19px; }
   .page footer.bar { flex-wrap: wrap; gap: 6px 20px; padding-bottom: calc(20px + var(--safe)); }
-  .footerLinks { order: 2; flex-basis: 100%; gap: 20px; font-weight: 500; }
+  .footerLinks { order: 2; flex-basis: 100%; gap: 0 20px; font-weight: 500; }
 }
 @media (max-width: 520px) {
   .page { --margin: clamp(14px, 5vw, 22px); }

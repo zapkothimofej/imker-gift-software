@@ -1,7 +1,16 @@
-const version = "imker-zucht-shell-17";
+const version = "imker-zucht-shell-30";
 const files = [
   "index.html",
   "app.js",
+  "workspace.js",
+  "art.js",
+  "records.js",
+  "flows.js",
+  "season.js",
+  "team.js",
+  "business.js",
+  "selection.js",
+  "replan.js",
   "language.js",
   "calendar.js",
   "model.js",
