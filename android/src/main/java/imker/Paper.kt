@@ -9,6 +9,8 @@ import android.graphics.Typeface
 import android.graphics.fonts.Font as PlatformFont
 import android.graphics.fonts.FontFamily as PlatformFontFamily
 import android.graphics.fonts.FontStyle as PlatformFontStyle
+import android.text.StaticLayout
+import android.text.TextPaint
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
@@ -78,140 +80,16 @@ val colors
 internal object AlloFonts {
     private val faces = ConcurrentHashMap<Int, FontFamily>(48)
     private val styles = ConcurrentHashMap<Long, TextStyle>(64)
-    private val latch = CountDownLatch(1)
-    @Volatile private var started = false
-    @Volatile private var buffer: ByteBuffer? = null
-    @Volatile private var baseFont: PlatformFont? = null
-
-    private val startupFaces =
-        arrayOf(
-            28 to 690,
-            15 to 690,
-            18 to 400,
-            20 to 650,
-            17 to 650,
-            17 to 400,
-            15 to 400,
-            15 to 600,
-        )
-
-    private val deferredFaces =
-        arrayOf(
-            16 to 600,
-            16 to 650,
-            20 to 550,
-            21 to 650,
-            24 to 640,
-            26 to 650,
-            32 to 640,
-        )
-
-    fun warmUp(context: Context, scope: CoroutineScope) {
-        if (started) return
-        synchronized(this) {
-            if (started) return
-            started = true
-        }
-        val resources = context.applicationContext.resources
-        scope.launch {
-            try {
-                @android.annotation.SuppressLint("ResourceType")
-                val mapped =
-                    runCatching {
-                        resources.openRawResourceFd(R.font.allo)?.use { afd ->
-                            FileInputStream(afd.fileDescriptor).channel.map(
-                                FileChannel.MapMode.READ_ONLY,
-                                afd.startOffset,
-                                afd.length,
-                            )
-                        }
-                    }.getOrNull()
-                val readyBuf =
-                    if (mapped != null) mapped.asReadOnlyBuffer()
-                    else {
-                        @android.annotation.SuppressLint("ResourceType")
-                        val bytes = resources.openRawResource(R.font.allo).use { it.readBytes() }
-                        val direct = ByteBuffer.allocateDirect(bytes.size)
-                        direct.put(bytes)
-                        direct.flip()
-                        direct.asReadOnlyBuffer()
-                    }
-                buffer = readyBuf
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
-                    baseFont =
-                        runCatching { PlatformFont.Builder(readyBuf.duplicate()).build() }
-                            .getOrNull()
-                }
-            } catch (_: Throwable) {
-                buffer = null
-                baseFont = null
-            } finally {
-                latch.countDown()
-            }
-            if (buffer != null) {
-                // Pre-build only the first screen's faces sequentially on a single background
-                // thread so they overlap Activity/Compose init without starving CPU cores.
-                for ((size, weight) in startupFaces) {
-                    face(size, weight)
-                }
-                kotlinx.coroutines.delay(450)
-                for ((size, weight) in deferredFaces) {
-                    face(size, weight)
-                }
-            }
-        }
-    }
 
     fun face(size: Int, weight: Int): FontFamily {
         val optical = size.coerceIn(9, 32)
         val key = (optical shl 12) or weight
         faces[key]?.let { return it }
-        if (started) {
-            try {
-                latch.await()
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
         return faces.computeIfAbsent(key) {
-            val base = baseFont
-            val buf = buffer
-            val built =
-                if (base != null && android.os.Build.VERSION.SDK_INT >= 31) {
-                    try {
-                        val font =
-                            PlatformFont.Builder(base)
-                                .setWeight(weight)
-                                .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
-                                .setFontVariationSettings("'wght' $weight, 'opsz' $optical")
-                                .build()
-                        val typeface =
-                            Typeface.CustomFallbackBuilder(PlatformFontFamily.Builder(font).build())
-                                .setSystemFallback("sans-serif")
-                                .build()
-                        FontFamily(typeface)
-                    } catch (_: Throwable) {
-                        null
-                    }
-                } else if (buf != null) {
-                    try {
-                        val font =
-                            PlatformFont.Builder(buf.duplicate())
-                                .setWeight(weight)
-                                .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
-                                .setFontVariationSettings("'wght' $weight, 'opsz' $optical")
-                                .build()
-                        val typeface =
-                            Typeface.CustomFallbackBuilder(PlatformFontFamily.Builder(font).build())
-                                .setSystemFallback("sans-serif")
-                                .build()
-                        FontFamily(typeface)
-                    } catch (_: Throwable) {
-                        null
-                    }
-                } else null
-            built
-                ?: FontFamily(
+            val tf = InstantAssets.platformTypeface(size, weight)
+            if (tf != null) FontFamily(tf)
+            else
+                FontFamily(
                     Font(
                         R.font.allo,
                         weight = FontWeight(weight),
@@ -278,40 +156,20 @@ fun Text(
 
 internal object IconBitmaps {
     private val cache = ConcurrentHashMap<Int, Painter>(48)
-    @Volatile private var started = false
-
-    private val startupIcons =
-        intArrayOf(
-            R.drawable.ic_settings,
-            R.drawable.ic_down,
-            R.drawable.ic_camera,
-            R.drawable.ic_image,
-            R.drawable.ic_mic,
-            R.drawable.ic_edit,
-            R.drawable.ic_book,
-            R.drawable.ic_hive,
-            R.drawable.bee,
-        )
-
-    fun warmUp(context: Context, scope: CoroutineScope) {
-        if (started) return
-        started = true
-        val res = context.applicationContext.resources
-        scope.launch {
-            for (id in startupIcons) {
-                decode(res, id)
-            }
-        }
-    }
 
     fun decode(res: Resources, id: Int): Painter? {
         cache[id]?.let { return it }
-        val bmp = BitmapFactory.decodeResource(res, id) ?: return null
+        val bmp = InstantAssets.decodeRaw(res, id) ?: return null
         val painter = BitmapPainter(bmp.asImageBitmap())
         return cache.putIfAbsent(id, painter) ?: painter
     }
 
-    fun cached(id: Int): Painter? = cache[id]
+    fun cached(id: Int): Painter? {
+        cache[id]?.let { return it }
+        val bmp = InstantAssets.cachedRaw(id) ?: return null
+        val painter = BitmapPainter(bmp.asImageBitmap())
+        return cache.putIfAbsent(id, painter) ?: painter
+    }
 }
 
 @Composable

@@ -51,7 +51,9 @@ class BooksDb(context: Context) : SQLiteOpenHelper(context, "journal.db", null, 
         }
     }
 
-    override suspend fun pieces(owner: String): List<Piece> {
+    override suspend fun pieces(owner: String): List<Piece> = piecesSync(owner)
+
+    fun piecesSync(owner: String): List<Piece> {
         val db = readableDatabase
         val out = ArrayList<Piece>(4)
         db.rawQuery("SELECT part, bytes FROM Piece WHERE owner = ? ORDER BY part", arrayOf(owner)).use { c ->
@@ -258,6 +260,20 @@ class Storage(val context: Context, val owner: String, daoProvider: () -> Books)
         writeFastMirror(raw)
     }
 
+    fun loadSync(): Book {
+        try {
+            val cached = fastFile.inputStream().use { FastBookCodec.read(it) }
+            lastBookSize = fastFile.length().toInt().coerceAtLeast(16 * 1024)
+            return cached
+        } catch (_: FileNotFoundException) {
+            // Fall through to durable SQLite database.
+        } catch (_: Exception) {
+            fastFile.delete()
+        }
+        val rows = (dao as BooksDb).piecesSync(owner)
+        return finishLoad(rows)
+    }
+
     suspend fun load(): Book {
         try {
             val cached = fastFile.inputStream().use { FastBookCodec.read(it) }
@@ -269,6 +285,10 @@ class Storage(val context: Context, val owner: String, daoProvider: () -> Books)
             fastFile.delete()
         }
         val rows = dao.pieces(owner)
+        return finishLoad(rows)
+    }
+
+    private fun finishLoad(rows: List<Piece>): Book {
         if (rows.isNotEmpty()) {
             val raw =
                 if (rows.size == 1) {

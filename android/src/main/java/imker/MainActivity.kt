@@ -4,10 +4,18 @@ package imker.android
 
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
+import android.view.Choreographer
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.widget.FrameLayout
 import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.ui.platform.ComposeView
+import java.time.LocalDate
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -41,6 +49,8 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm: Logbook by viewModels()
+    private var composeMounted = false
+    private var pendingTap: EarlyTap = EarlyTap.None
 
     internal var findInJournal: (() -> Unit)? = null
 
@@ -62,18 +72,101 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { App(vm) }
+        if (Build.VERSION.SDK_INT >= 30) {
+            @Suppress("DEPRECATION")
+            window.setDecorFitsSystemWindows(false)
+            window.decorView.importantForContentCapture =
+                View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+        } else {
+            enableEdgeToEdge()
+        }
+
+        val wide = resources.configuration.smallestScreenWidthDp >= 600 &&
+            resources.configuration.screenWidthDp >= 1024
+        if (savedInstanceState != null || wide) {
+            composeMounted = true
+            setContent { App(vm) }
+            return
+        }
+
+        // Frame 1: pure-Android Canvas shell (zero Compose / ViewModel / Coroutines on cold start).
+        val app = applicationContext as Imker
+        val snap = app.peekEarlySnapshot()
+        val today = BootCache.today(LocalDate.now(), snap.ru)
+        val root = FrameLayout(this)
+        val shell = InstantShellView(this, snap, today) { tap -> pendingTap = tap }
+        root.addView(
+            shell,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        setContentView(root)
+
+        // Hydrate real Jetpack Compose immediately after Frame 1 has been drawn.
+        val vto = shell.viewTreeObserver
+        vto.addOnDrawListener(object : ViewTreeObserver.OnDrawListener {
+            private var scheduled = false
+            override fun onDraw() {
+                if (scheduled) return
+                scheduled = true
+                val self = this
+                Choreographer.getInstance().postFrameCallback {
+                    if (shell.viewTreeObserver.isAlive) {
+                        shell.viewTreeObserver.removeOnDrawListener(self)
+                    }
+                    if (isFinishing || isDestroyed) return@postFrameCallback
+                    mountCompose(root, shell)
+                }
+            }
+        })
+        root.requestApplyInsets()
+    }
+
+    private fun mountCompose(root: FrameLayout, shell: InstantShellView) {
+        if (composeMounted) return
+        composeMounted = true
+        val composeView = ComposeView(this)
+        var removed = false
+        val dismissShell: () -> Unit = {
+            if (!removed) {
+                removed = true
+                root.removeView(shell)
+            }
+        }
+        composeView.setContent {
+            App(
+                vm = vm,
+                earlyTap = pendingTap,
+                onConsumeEarlyTap = { pendingTap = EarlyTap.None },
+                onFirstFrameReady = dismissShell,
+            )
+        }
+        // Place Compose underneath shell until its first real frame is drawn -> zero blink/flash.
+        root.addView(
+            composeView,
+            0,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
     }
 
     override fun onStop() {
-        vm.flushDraft()
+        if (composeMounted) vm.flushDraft()
         super.onStop()
     }
 }
 
 @Composable
-fun App(vm: Logbook): Unit =
+fun App(
+    vm: Logbook,
+    earlyTap: EarlyTap = EarlyTap.None,
+    onConsumeEarlyTap: () -> Unit = {},
+    onFirstFrameReady: () -> Unit = {},
+): Unit =
     with(vm) {
         val dark = isSystemInDarkTheme()
         CompositionLocalProvider(
@@ -82,12 +175,14 @@ fun App(vm: Logbook): Unit =
         ) {
             val context = LocalContext.current
             val app = context.applicationContext as Imker
+            var account by remember { mutableStateOf("") }
             LaunchedEffect(app) {
                 withFrameNanos {}
+                app.runPostStartupTasks()
                 delay(350L)
                 app.ensureClerkInitialized()
+                app.accountId.collect { account = it }
             }
-            val account by app.accountId.collectAsState()
             // Sign-out must reopen the local journal; open() already skips an unchanged account.
             LaunchedEffect(account) { open(account) }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -133,10 +228,17 @@ fun App(vm: Logbook): Unit =
                         delay(280)
                         delayed = true
                     }
-                    if (delayed || failed || issue.isNotEmpty()) JournalStatus(account)
+                    if (delayed || failed || issue.isNotEmpty()) {
+                        SideEffect { onFirstFrameReady() }
+                        JournalStatus(account)
+                    }
                 } else key(account) {
                     ReportDrawn()
-                    Home(b)
+                    LaunchedEffect(Unit) {
+                        withFrameNanos {}
+                        onFirstFrameReady()
+                    }
+                    Home(b, earlyTap, onConsumeEarlyTap)
                 }
                 guestOffer
                     ?.takeIf { account == owner && owner.isNotBlank() }
@@ -236,7 +338,11 @@ private fun Logbook.StorageProblemBanner(b: Book) {
 }
 
 @Composable
-private fun Logbook.Home(b: Book) {
+private fun Logbook.Home(
+    b: Book,
+    earlyTap: EarlyTap = EarlyTap.None,
+    onConsumeEarlyTap: () -> Unit = {},
+) {
     val wide =
         with(androidx.compose.ui.platform.LocalDensity.current) {
             androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() >=
@@ -248,6 +354,15 @@ private fun Logbook.Home(b: Book) {
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var choose by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(earlyTap) {
+        when (earlyTap) {
+            EarlyTap.TabJournal -> { page = 1; onConsumeEarlyTap() }
+            EarlyTap.TabHives -> { page = 2; onConsumeEarlyTap() }
+            EarlyTap.Settings -> { settings = true; onConsumeEarlyTap() }
+            EarlyTap.HivePicker -> { choose = true; onConsumeEarlyTap() }
+            EarlyTap.FocusNotes, EarlyTap.None -> Unit
+        }
+    }
     val preferences = settings || !b.ready
     val tab = if (preferences) 3 else page
     val titles =

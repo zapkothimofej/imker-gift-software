@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -48,13 +50,6 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.*
-
-private val todayFormatDe by lazy(LazyThreadSafetyMode.NONE) {
-    DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY)
-}
-private val todayFormatRu by lazy(LazyThreadSafetyMode.NONE) {
-    DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru"))
-}
 
 private object LocalPhotoCache {
     private val cache =
@@ -326,8 +321,7 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
         }
     val showPlan = plan || d.next.isNotEmpty()
     val todayDate = LocalDate.now()
-    val today =
-        remember(todayDate, ru) { todayDate.format(if (ru) todayFormatRu else todayFormatDe) }
+    val today = remember(todayDate, ru) { BootCache.today(todayDate, ru) }
     val lastDate = remember(last?.createdAt, ru, todayDate) { last?.let { shortDate(it.createdAt) } }
     val reminderText =
         remember(last, ru, todayDate) {
@@ -391,18 +385,31 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
     val notebookTextStyle = remember(ink) { notebookBaseStyle.copy(color = ink) }
     val notebookCursor = remember(ochre) { SolidColor(ochre) }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val needed =
-            (if (last != null || b.journal.notes.isEmpty()) 68 else 0) +
-                236 +
-                66 +
-                (if (showPlan) 102 else 0) +
-                (if (d.photos.isEmpty()) 0 else 92) +
-                (if (hasCyrillic(d.done) || hasCyrillic(d.next)) 100 else 0)
-        val height = maxOf(maxHeight, needed.dp)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = height)
-        ) {
+    val neededDp =
+        ((if (last != null || b.journal.notes.isEmpty()) 68 else 0) +
+            236 +
+            66 +
+            (if (showPlan) 102 else 0) +
+            (if (d.photos.isEmpty()) 0 else 92) +
+            (if (hasCyrillic(d.done) || hasCyrillic(d.next)) 100 else 0))
+            .dp
+    val outerScroll = rememberScrollState()
+    val viewportHeight = remember { intArrayOf(0) }
+    // Single-pass viewport-minimum layout: avoids BoxWithConstraints' SubcomposeLayout
+    // (which triggers a second Compose:recompose + applyChanges during onMeasure on Frame 1).
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(outerScroll).layout { measurable, constraints ->
+                    val minH = maxOf(viewportHeight[0], neededDp.roundToPx())
+                    val placeable =
+                        measurable.measure(
+                            constraints.copy(minHeight = maxOf(constraints.minHeight, minH))
+                        )
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }
+            ) {
             if (last != null) {
                 Row(
                     Modifier.fillMaxWidth()
@@ -677,6 +684,11 @@ fun Logbook.Inspection(b: Book, busy: (Boolean) -> Unit, saved: () -> Unit) {
                 save()
             }
         }
+        },
+    ) { measurables, constraints ->
+        viewportHeight[0] = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
+        val placeable = measurables.single().measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
     if (options) Sheet({ options = false }) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

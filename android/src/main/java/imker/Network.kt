@@ -15,7 +15,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 object Network {
     const val origin = "https://imker.thimofej.de"
-    val client = OkHttpClient.Builder().readTimeout(40, TimeUnit.SECONDS).build()
+    val client by lazy {
+        try {
+            ClerkBridge.initOkHttp(Imker.instance)
+        } catch (_: Throwable) {}
+        OkHttpClient.Builder().readTimeout(40, TimeUnit.SECONDS).build()
+    }
     private val jsonMediaType = "application/json".toMediaType()
 
     fun body(value: Any) = wire.toJson(value).toRequestBody(jsonMediaType)

@@ -1,6 +1,7 @@
 package imker.android
 
 import android.app.Application
+import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import androidx.compose.runtime.*
@@ -9,14 +10,53 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.clerk.api.Clerk
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
+internal object BootCache {
+    private val fmtDe by lazy(LazyThreadSafetyMode.NONE) {
+        DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY)
+    }
+    private val fmtRu by lazy(LazyThreadSafetyMode.NONE) {
+        DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru"))
+    }
+    @Volatile private var cachedDay: LocalDate? = null
+    @Volatile private var cachedDe: String? = null
+    @Volatile private var cachedRu: String? = null
+
+    fun warmToday(ru: Boolean) {
+        val d = LocalDate.now()
+        cachedDay = d
+        if (ru) cachedRu = d.format(fmtRu) else cachedDe = d.format(fmtDe)
+    }
+
+    fun today(date: LocalDate, ru: Boolean): String {
+        if (date == cachedDay) {
+            (if (ru) cachedRu else cachedDe)?.let { return it }
+        }
+        val formatted = date.format(if (ru) fmtRu else fmtDe)
+        cachedDay = date
+        if (ru) cachedRu = formatted else cachedDe = formatted
+        return formatted
+    }
+}
+
 internal object ClerkBridge {
+    fun initOkHttp(app: Context) {
+        try {
+            okhttp3.internal.platform.PlatformRegistry.applicationContext = app
+        } catch (_: Throwable) {}
+    }
+
     fun start(app: Imker, scope: CoroutineScope, accountId: MutableStateFlow<String>) {
+        initOkHttp(app)
         Clerk.initialize(app, "pk_live_Y2xlcmsuaW1rZXIudGhpbW9mZWouZGUk")
         scope.launch {
             Clerk.userFlow.collect { accountId.value = it?.id.orEmpty() }
@@ -25,12 +65,31 @@ internal object ClerkBridge {
 }
 
 class Imker : Application() {
+    companion object {
+        @Volatile internal lateinit var instance: Imker
+    }
+
     val db: Books by lazy { BooksDb(this) }
     val settingsPrefs: SharedPreferences by lazy { getSharedPreferences("settings", 0) }
-    val accountId = MutableStateFlow("")
-    internal val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var prefetchedLoad: Deferred<Triple<String, Storage, Book>>? = null
+    val accountId: MutableStateFlow<String> by lazy { MutableStateFlow("") }
+    internal val startupScope: CoroutineScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+
+    @Volatile private var prefetchedResult: Triple<String, Storage, Book>? = null
+    private val prefetchLatch = CountDownLatch(1)
+    @Volatile internal var earlySnapshot: FirstFrameSnapshot? = null
+    private val snapshotLatch = CountDownLatch(1)
+    @Volatile private var bootStarted = false
     @Volatile private var clerkStarted = false
+    @Volatile private var postStartupDone = false
+
+    internal fun peekEarlySnapshot(): FirstFrameSnapshot {
+        if (snapshotLatch.count != 0L) {
+            try {
+                snapshotLatch.await(8, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {}
+        }
+        return earlySnapshot ?: FirstFrameSnapshot.default(false)
+    }
 
     internal fun ensureClerkInitialized() {
         if (clerkStarted) return
@@ -38,36 +97,94 @@ class Imker : Application() {
         ClerkBridge.start(this, startupScope, accountId)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun runPostStartupTasks() {
+        if (postStartupDone) return
+        postStartupDone = true
+        Thread({
+            InstantAssets.warmDeferredFonts()
+            try {
+                Thread.sleep(3000L)
+            } catch (_: InterruptedException) {
+                return@Thread
+            }
+            // Write baseline profile for sideloaded installs without blocking cold start.
+            try {
+                val cls = Class.forName("androidx.profileinstaller.ProfileInstaller")
+                val method = cls.getMethod("writeProfile", Context::class.java)
+                method.invoke(null, this@Imker)
+            } catch (_: Throwable) {}
+        }, "imker-post").start()
+    }
+
     internal fun takeReadyPrefetch(owner: String): Pair<Storage, Book>? {
-        val deferred = prefetchedLoad ?: return null
-        if (!deferred.isCompleted) return null
-        val (prefetchedOwner, store, book) =
-            runCatching { deferred.getCompleted() }.getOrNull() ?: return null
+        if (prefetchLatch.count != 0L) return null
+        val (prefetchedOwner, store, book) = prefetchedResult ?: return null
         if (prefetchedOwner != owner) return null
-        prefetchedLoad = null
+        prefetchedResult = null
         return store to book
     }
 
     internal suspend fun takePrefetched(owner: String): Pair<Storage, Book>? {
-        val deferred = prefetchedLoad ?: return null
-        val (prefetchedOwner, store, book) =
-            runCatching { deferred.await() }.getOrNull() ?: return null
+        if (prefetchLatch.count != 0L) {
+            withContext(Dispatchers.IO) { prefetchLatch.await() }
+        }
+        val (prefetchedOwner, store, book) = prefetchedResult ?: return null
         if (prefetchedOwner != owner) return null
-        prefetchedLoad = null
+        prefetchedResult = null
         return store to book
+    }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        instance = this
+        startEarlyBoot()
+    }
+
+    private fun startEarlyBoot() {
+        if (bootStarted) return
+        bootStarted = true
+        // Single contention-free high-priority Thread: avoids kotlinx.coroutines init on main thread
+        // AND avoids AssetManager lock contention between font & icon decoding.
+        Thread({
+            val snap = FirstFrameSnapshot.read(this@Imker)
+            earlySnapshot = snap
+            snapshotLatch.countDown()
+
+            val snapRu = snap?.ru ?: false
+            BootCache.warmToday(snapRu)
+            InstantAssets.warmFontsSync(this@Imker)
+            InstantAssets.warmIconsSync(this@Imker)
+
+            try {
+                val prefs = settingsPrefs
+                val ru = prefs.getBoolean("ru", snapRu)
+                if (ru != snapRu) BootCache.warmToday(ru)
+                val initialOwner = prefs.getString("lastAccount", "").orEmpty()
+                val store = Storage(this@Imker, initialOwner) { db }
+                val loaded = store.loadSync()
+                prefetchedResult = Triple(initialOwner, store, loaded)
+                if (snap == null) {
+                    FirstFrameSnapshot.write(
+                        this@Imker,
+                        FirstFrameSnapshot.fromBook(
+                            loaded,
+                            ru = ru,
+                            hasAccount = initialOwner.isNotEmpty(),
+                            synced = !loaded.dirty && loaded.uploads.isEmpty(),
+                        ),
+                    )
+                }
+            } catch (_: Throwable) {
+                prefetchedResult = null
+            } finally {
+                prefetchLatch.countDown()
+            }
+        }, "imker-boot").apply { priority = Thread.MAX_PRIORITY }.start()
     }
 
     override fun onCreate() {
         super.onCreate()
-        AlloFonts.warmUp(this, startupScope)
-        IconBitmaps.warmUp(this, startupScope)
-        prefetchedLoad =
-            startupScope.async {
-                val initialOwner = settingsPrefs.getString("lastAccount", "").orEmpty()
-                val store = Storage(this@Imker, initialOwner) { db }
-                Triple(initialOwner, store, store.load())
-            }
+        startEarlyBoot()
     }
 }
 
@@ -161,12 +278,29 @@ class Logbook(app: Application) : AndroidViewModel(app) {
             }
     }
 
+    fun saveFirstFrameSnapshot() {
+        val b = book ?: return
+        val app = getApplication<Imker>()
+        val isRu = ru
+        val hasAccount = owner.isNotEmpty()
+        val synced = issue.isEmpty() && !b.dirty && b.uploads.isEmpty()
+        Thread({
+            FirstFrameSnapshot.write(
+                app,
+                FirstFrameSnapshot.fromBook(b, isRu, hasAccount, synced),
+            )
+        }, "imker-snap").start()
+    }
+
     fun flushDraft() {
         draftFlushJob?.cancel()
         draftFlushJob = null
-        val item = pendingDraft ?: return
-        pendingDraft = null
-        enqueueWrite(item)
+        val item = pendingDraft
+        if (item != null) {
+            pendingDraft = null
+            enqueueWrite(item)
+        }
+        saveFirstFrameSnapshot()
     }
 
     override fun onCleared() {
@@ -182,7 +316,18 @@ class Logbook(app: Application) : AndroidViewModel(app) {
         // A later snapshot contains all prior edits to this same book.
         if (storage === store && book !== value) return
         try {
-            withContext(Dispatchers.IO) { store.saveBook(value) }
+            withContext(Dispatchers.IO) {
+                store.saveBook(value)
+                FirstFrameSnapshot.write(
+                    getApplication(),
+                    FirstFrameSnapshot.fromBook(
+                        value,
+                        ru = ru,
+                        hasAccount = store.owner.isNotEmpty(),
+                        synced = issue.isEmpty() && !value.dirty && value.uploads.isEmpty(),
+                    ),
+                )
+            }
             if (storage === store && book === value) {
                 storageProblem = false
                 pending = false
