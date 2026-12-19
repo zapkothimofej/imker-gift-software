@@ -436,8 +436,22 @@ private fun DockSlot(
     enabled: Boolean,
     select: (Int) -> Unit,
 ) {
-    if (visible && !WindowInsets.isImeVisible) Dock(page, titles, enabled, select)
-    else Spacer(Modifier.height(12.dp))
+    if (!visible) {
+        Spacer(Modifier.height(12.dp))
+        return
+    }
+    // safeDrawingPadding already removes the animated IME inset. Let the
+    // keyboard cover the dock before it starts pushing the form upwards.
+    val keyboard = WindowInsets.ime.exclude(WindowInsets.navigationBars)
+    Layout(content = { Dock(page, titles, enabled, select) }, modifier = Modifier.clipToBounds()) {
+        measurables, constraints ->
+        val dock = measurables.single().measure(constraints)
+        val remaining = dock.height - keyboard.getBottom(this)
+        val height = remaining.coerceAtLeast(12.dp.roundToPx()).coerceAtMost(dock.height)
+        layout(dock.width, height) {
+            if (remaining > 12.dp.roundToPx()) dock.place(0, 0)
+        }
+    }
 }
 
 @Composable
